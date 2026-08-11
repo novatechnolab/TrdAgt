@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>F&O Quarterly Results Analyzer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  :root{
+    --bg:#0b0f14;
+    --panel:#11161d;
+    --panel-2:#151b23;
+    --border:#232b35;
+    --text:#dbe4ee;
+    --dim:#7c8a9a;
+    --green:#2ecc71;
+    --green-dim:#1f7a48;
+    --red:#ff5c5c;
+    --red-dim:#8f2f2f;
+    --amber:#e8a33d;
+    --cyan:#3ec6c6;
+    --mono: "JetBrains Mono","SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:var(--mono); font-size:13px; line-height:1.5;
+  }
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:14px 22px; border-bottom:1px solid var(--border);
+    background:linear-gradient(180deg,#0d1218,#0b0f14);
+  }
+  .brand{display:flex; align-items:center; gap:10px;}
+  .brand .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);}
+  .brand h1{font-size:15px; margin:0; letter-spacing:.04em; font-weight:700; color:var(--text);}
+  .brand .sub{color:var(--dim); font-size:11px;}
+  .status{font-size:11px; color:var(--dim);}
+
+  main{padding:20px 22px; max-width:1400px; margin:0 auto;}
+
+  .panel{
+    background:var(--panel); border:1px solid var(--border);
+    border-radius:6px; padding:16px 18px; margin-bottom:18px;
+  }
+  .panel h2{
+    font-size:11px; text-transform:uppercase; letter-spacing:.08em;
+    color:var(--dim); margin:0 0 12px 0; font-weight:600;
+  }
+
+  .input-row{display:flex; gap:10px; flex-wrap:wrap; align-items:flex-start;}
+  textarea{
+    flex:1; min-width:280px; min-height:74px; resize:vertical;
+    background:var(--panel-2); border:1px solid var(--border); color:var(--text);
+    font-family:var(--mono); font-size:13px; padding:10px 12px; border-radius:4px;
+    outline:none;
+  }
+  textarea:focus{border-color:var(--cyan);}
+  textarea::placeholder{color:#4a5665;}
+
+  .btn-col{display:flex; flex-direction:column; gap:8px; min-width:150px;}
+  button{
+    font-family:var(--mono); font-size:12px; font-weight:600;
+    border:1px solid var(--border); border-radius:4px; padding:9px 14px;
+    cursor:pointer; background:var(--panel-2); color:var(--text);
+    transition:all .12s ease;
+  }
+  button:hover{border-color:var(--cyan); color:var(--cyan);}
+  button.primary{background:var(--cyan); color:#04211f; border-color:var(--cyan);}
+  button.primary:hover{filter:brightness(1.1); color:#04211f;}
+  button:disabled{opacity:.4; cursor:not-allowed;}
+
+  .hint{color:var(--dim); font-size:11px; margin-top:8px;}
+  .hint b{color:var(--amber);}
+
+  table{width:100%; border-collapse:collapse; font-size:12.5px;}
+  thead th{
+    text-align:left; padding:9px 10px; border-bottom:1px solid var(--border);
+    color:var(--dim); font-weight:600; text-transform:uppercase; font-size:10.5px;
+    letter-spacing:.05em; white-space:nowrap; position:sticky; top:0; background:var(--panel);
+  }
+  tbody td{padding:9px 10px; border-bottom:1px solid #1a2029; white-space:nowrap;}
+  tbody tr:hover{background:#141a22;}
+  .sym{font-weight:700; color:var(--text); letter-spacing:.02em;}
+  .fno-tag{
+    font-size:9.5px; padding:1px 5px; border-radius:3px; margin-left:6px;
+    background:#1c2733; color:var(--cyan); border:1px solid #22394a;
+  }
+  .non-fno-tag{
+    font-size:9.5px; padding:1px 5px; border-radius:3px; margin-left:6px;
+    background:#2a1c1c; color:var(--red); border:1px solid #4a2222;
+  }
+  .num-pos{color:var(--green);}
+  .num-neg{color:var(--red);}
+  .num-flat{color:var(--dim);}
+  .verdict{
+    font-weight:700; padding:3px 9px; border-radius:3px; font-size:11px;
+    display:inline-block;
+  }
+  .v-strong-positive{background:rgba(46,204,113,.15); color:var(--green); border:1px solid var(--green-dim);}
+  .v-positive{background:rgba(46,204,113,.08); color:#6bd99a; border:1px solid #2a5c42;}
+  .v-neutral{background:rgba(232,163,61,.1); color:var(--amber); border:1px solid #5c4a24;}
+  .v-negative{background:rgba(255,92,92,.08); color:#e88888; border:1px solid #5c2a2a;}
+  .v-strong-negative{background:rgba(255,92,92,.15); color:var(--red); border:1px solid var(--red-dim);}
+  .v-failed, .v-insufficient{background:#1c2028; color:var(--dim); border:1px solid var(--border);}
+
+  .quarter{color:var(--dim); font-size:11px;}
+  .reasons{color:var(--dim); font-size:11px; max-width:280px; white-space:normal;}
+  .cache-tag{color:#4a5665; font-size:10px;}
+  .stale-tag{color:var(--amber); font-size:10px;}
+
+  .empty{padding:40px 20px; text-align:center; color:var(--dim);}
+  .spinner{
+    display:inline-block; width:12px; height:12px; border:2px solid var(--border);
+    border-top-color:var(--cyan); border-radius:50%; animation:spin .7s linear infinite;
+    margin-right:6px; vertical-align:-1px;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  .progress{color:var(--dim); font-size:11px; margin-top:10px;}
+  .legend{display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; font-size:10.5px; color:var(--dim);}
+  .legend span{display:inline-flex; align-items:center; gap:5px;}
+  .swatch{width:8px;height:8px;border-radius:2px;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="dot"></span>
+    <div>
+      <h1>F&amp;O QUARTERLY RESULTS ANALYZER</h1>
+      <div class="sub">Source: screener.in &middot; always pulls the latest reported quarter (Q1/Q2/Q3/Q4) &middot; auto-classified vs YoY/QoQ trend</div>
+    </div>
+  </div>
+  <div class="status" id="statusLine">Idle</div>
+</header>
+
+<main>
+  <div class="panel">
+    <h2>Stock List</h2>
+    <div class="input-row">
+      <textarea id="symbolInput" placeholder="Paste NSE symbols, comma or newline separated&#10;e.g. COALINDIA, BEL, TATAPOWER, HUDCO, COFORGE, CANBK"></textarea>
+      <div class="btn-col">
+        <button class="primary" id="analyzeBtn">▶ Analyze</button>
+        <button id="refreshBtn" title="Ignore cache, force re-fetch">⟳ Force Refresh</button>
+        <button id="fnoOnlyBtn" title="Load full tracked F&O universe">Load F&amp;O List</button>
+      </div>
+    </div>
+    <div class="hint">Works for any quarter — always shows whatever screener.in's <b>latest reported column</b> is per stock, so in a mixed run some rows may show Q1 FY27 while a laggard still shows Q4 FY26. Always check the <b>Quarter</b> column per row. Non-F&amp;O symbols are still analyzed but flagged <b>NON-F&amp;O</b>. Cached results reused if fetched within 6h.</div>
+    <div class="progress" id="progressLine"></div>
+  </div>
+
+  <div class="panel" style="padding:0; overflow:hidden;">
+    <div style="overflow-x:auto;">
+    <table id="resultsTable">
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Quarter</th>
+          <th>Revenue (₹Cr)</th>
+          <th>Rev YoY</th>
+          <th>Rev QoQ</th>
+          <th>Net Profit (₹Cr)</th>
+          <th>Profit YoY</th>
+          <th>Profit QoQ</th>
+          <th>OPM %</th>
+          <th>OPM Δ YoY</th>
+          <th>Verdict</th>
+          <th>Why</th>
+        </tr>
+      </thead>
+      <tbody id="resultsBody">
+        <tr><td colspan="12" class="empty">Paste symbols above and click Analyze. Results populate here.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><span class="swatch" style="background:var(--green)"></span> Strong Positive / Positive</span>
+    <span><span class="swatch" style="background:var(--amber)"></span> Neutral</span>
+    <span><span class="swatch" style="background:var(--red)"></span> Negative / Strong Negative</span>
+    <span><span class="swatch" style="background:var(--dim)"></span> Not yet reported / fetch failed</span>
+  </div>
+</main>
+
+<script>
+const analyzeBtn = document.getElementById('analyzeBtn');
+const refreshBtn = document.getElementById('refreshBtn');
+const fnoOnlyBtn = document.getElementById('fnoOnlyBtn');
+const symbolInput = document.getElementById('symbolInput');
+const resultsBody = document.getElementById('resultsBody');
+const statusLine = document.getElementById('statusLine');
+const progressLine = document.getElementById('progressLine');
+
+function parseSymbols(raw){
+  return [...new Set(raw.split(/[,\n\r\t ]+/).map(s=>s.trim().toUpperCase()).filter(Boolean))];
+}
+
+function fmtNum(v, suffix=''){
+  if(v === null || v === undefined) return '<span class="num-flat">—</span>';
+  const cls = v > 0 ? 'num-pos' : (v < 0 ? 'num-neg' : 'num-flat');
+  const sign = v > 0 ? '+' : '';
+  return `<span class="${cls}">${sign}${v}${suffix}</span>`;
+}
+
+function verdictClass(v){
+  const map = {
+    'Strong Positive':'v-strong-positive','Positive':'v-positive','Neutral':'v-neutral',
+    'Negative':'v-negative','Strong Negative':'v-strong-negative',
+    'Fetch Failed':'v-failed','Insufficient Data':'v-insufficient'
+  };
+  return map[v] || 'v-neutral';
+}
+
+function renderRow(r){
+  const fnoTag = r.is_fno ? '<span class="fno-tag">F&O</span>' : '<span class="non-fno-tag">NON-F&O</span>';
+  const cacheTag = r.from_cache ? `<span class="cache-tag">cached ${r.age_hours ?? ''}h</span>` : '';
+  const reasons = (r.reasons || []).join('; ');
+  return `<tr>
+    <td><span class="sym">${r.symbol}</span>${fnoTag} ${cacheTag}</td>
+    <td class="quarter">${r.quarter_label || '—'}</td>
+    <td>${r.revenue ?? '—'}</td>
+    <td>${fmtNum(r.revenue_yoy,'%')}</td>
+    <td>${fmtNum(r.revenue_qoq,'%')}</td>
+    <td>${r.net_profit ?? '—'}</td>
+    <td>${fmtNum(r.profit_yoy,'%')}</td>
+    <td>${fmtNum(r.profit_qoq,'%')}</td>
+    <td>${r.opm ?? '—'}</td>
+    <td>${fmtNum(r.opm_yoy_delta,' pts')}</td>
+    <td><span class="verdict ${verdictClass(r.verdict)}">${r.verdict}</span></td>
+    <td class="reasons">${reasons}</td>
+  </tr>`;
+}
+
+async function runAnalysis(forceRefresh){
+  const symbols = parseSymbols(symbolInput.value);
+  if(symbols.length === 0){
+    alert('Enter at least one NSE symbol.');
+    return;
+  }
+  analyzeBtn.disabled = true; refreshBtn.disabled = true;
+  statusLine.innerHTML = `<span class="spinner"></span> Fetching ${symbols.length} symbol(s)...`;
+  progressLine.textContent = `This can take a while for large lists (screener.in is rate-limited politely, ~0.5s/stock).`;
+  resultsBody.innerHTML = `<tr><td colspan="12" class="empty"><span class="spinner"></span> Working...</td></tr>`;
+
+  try{
+    const resp = await fetch('/api/analyze', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({symbols, force_refresh: forceRefresh})
+    });
+    const data = await resp.json();
+    if(!Array.isArray(data) || data.length === 0){
+      resultsBody.innerHTML = `<tr><td colspan="12" class="empty">No results returned.</td></tr>`;
+    } else {
+      resultsBody.innerHTML = data.map(renderRow).join('');
+    }
+    statusLine.textContent = `Done — ${data.length} symbol(s) at ${new Date().toLocaleTimeString()}`;
+    progressLine.textContent = '';
+  }catch(err){
+    resultsBody.innerHTML = `<tr><td colspan="12" class="empty">Request failed: ${err}. Is the Flask backend running?</td></tr>`;
+    statusLine.textContent = 'Error';
+  }finally{
+    analyzeBtn.disabled = false; refreshBtn.disabled = false;
+  }
+}
+
+analyzeBtn.addEventListener('click', ()=>runAnalysis(false));
+refreshBtn.addEventListener('click', ()=>runAnalysis(true));
+
+fnoOnlyBtn.addEventListener('click', async ()=>{
+  const resp = await fetch('/api/fno-symbols');
+  const list = await resp.json();
+  symbolInput.value = list.join(', ');
+});
+</script>
+</body>
+</html>

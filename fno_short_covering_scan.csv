@@ -1,0 +1,212 @@
+Symbol,Pct_Change,OI_Spurt_Pct,Fut_Buildup,Bias,Option_Strikes_Count,ATM_Strike_PCR,Bias
+MUTHOOTFIN,-7.98,48.66,Short Buildup,Bearish,SB6,0.54,Bearish
+GAIL,-4.65,40.88,Short Buildup,Bearish,SB6,0.41,Bearish
+PAYTM,5.33,34.73,Long Buildup,Bullish,LB6 SC0,0.55,Bullish
+CAMS,0.22,31.62,Long Buildup,Bullish,LB0 SC0,0.46,Bullish
+KEI,0.84,23.8,Long Buildup,Bullish,LB2 SC0,0.53,Bullish
+APLAPOLLO,6.44,21.97,Long Buildup,Bullish,LB4 SC1,0.32,Bullish
+UPL,1.39,21.83,Long Buildup,Bullish,LB6 SC0,0.64,Bullish
+DIXON,-0.75,19.92,Short Buildup,Bearish,SB0,1.16,Bearish
+IEX,-3.33,18.55,Short Buildup,Bearish,SB6,0.34,Bearish
+GODFRYPHLP,5.83,17.98,Short Covering,Bullish,SC5 LB0,0.13,Bullish
+CDSL,-0.46,16.71,Short Buildup,Bearish,SB0,1.1,Bearish
+DIVISLAB,4.22,14.63,Short Covering,Bullish,SC0 LB6,0.58,Bullish
+LUPIN,-1.88,13.34,Short Buildup,Bearish,SB6,0.43,Bearish
+MANAPPURAM,-2.06,13.31,Short Buildup,Bearish,SB4,0.77,Bearish
+LTM,7.22,13.14,Short Covering,Bullish,SC0 LB6,0.27,Bullish
+MCX,-2.6,13.12,Short Buildup,Bearish,SB6,0.89,Bearish
+ABCAPITAL,3.69,12.88,Long Buildup,Bullish,LB4 SC2,0.65,Bullish
+LICHSGFIN,-2.32,12.58,Short Buildup,Bearish,SB5,3.36,Bearish
+PNBHOUSING,2.88,11.67,Long Buildup,Bullish,LB5 SC1,0.84,Bullish
+NIFTY,0.87,11.27,Short Covering,Bullish,SC4 LB2,0.21,Bullish
+JUBLFOOD,7.74,10.39,Short Covering,Bullish,SC2 LB4,0.57,Bullish
+HDFCAMC,-1.6,9.69,Long Unwinding,Bearish,LB5 LU0,0.63,Bearish
+ONGC,-0.78,9.55,Short Buildup,Bearish,SB4,1.18,Bearish
+JIOFIN,2.39,9.46,Long Buildup,Bullish,LB6 SC0,0.69,Bullish
+INDIGO,4.21,9.31,Long Buildup,Bullish,LB5 SC1,0.28,Bullish
+FORTIS,-0.64,8.98,Short Buildup,Bearish,SB3,4.19,Bearish
+APOLLOHOSP,-1.77,8.95,Short Buildup,Bearish,SB3,1.28,Bearish
+ITC,2.08,8.42,Short Covering,Bullish,SC0 LB3,0.64,Bullish
+BSE,-2.44,8.14,Short Buildup,Bearish,SB3,0.77,Bearish
+MARICO,0.93,7.97,Long Buildup,Bullish,LB5 SC1,0.51,Bullish
+MARUTI,-0.67,7.89,Long Unwinding,Bearish,LB0 LU3,0.45,Bearish
+DLF,1.1,7.88,Short Covering,Bullish,SC0 LB6,0.49,Bullish
+DELHIVERY,-1.75,7.54,Short Buildup,Bearish,SB5,0.34,Bearish
+NBCC,-0.14,7.32,Short Buildup,Bearish,SB0,1.3,Bearish
+CHOLAFIN,0.75,7.24,Long Buildup,Bullish,LB6 SC0,0.51,Bullish
+MIDCPNIFTY,0.25,7.23,Long Buildup,Bullish,LB1 SC0,0.83,Bullish
+ZYDUSLIFE,-1.28,6.97,Short Buildup,Bearish,SB4,0.87,Bearish
+BAJAJHLDNG,0.48,6.79,Long Buildup,Bullish,LB0 SC0,1,Bullish
+SHRIRAMFIN,3.18,6.66,Long Buildup,Bullish,LB6 SC0,0.27,Bullish
+INDIANB,1.03,6.65,Long Buildup,Bullish,LB5 SC0,0.32,Bullish
+PFC,-1.54,6.4,Short Buildup,Bearish,SB6,1,Bearish
+RADICO,2.17,6.29,Long Buildup,Bullish,LB3 SC2,1.67,Bullish
+PGEL,0.82,6.13,Short Covering,Bullish,SC1 LB4,0.45,Bullish
+GLENMARK,-1.01,5.95,Short Buildup,Bearish,SB1,0.57,Bearish
+KFINTECH,-0.04,5.93,Short Buildup,Bearish,SB1,0.91,Bearish
+PERSISTENT,-0.42,5.72,Long Unwinding,Bearish,LB0 LU1,1.02,Bearish
+PIDILITIND,1.16,5.38,Long Buildup,Bullish,LB6 SC0,0.4,Bullish
+POLYCAB,-0.87,5.21,Long Unwinding,Bearish,LB3 LU0,0.47,Bearish
+GODREJPROP,-1.36,5.2,Short Buildup,Bearish,SB6,2.96,Bearish
+AUROPHARMA,-2.46,5.19,Short Buildup,Bearish,SB5,4.14,Bearish
+NHPC,0.91,4.97,Long Buildup,Bullish,LB4 SC2,0.34,Bullish
+FINNIFTY,0.78,4.93,Long Buildup,Bullish,LB2 SC1,0.6,Bullish
+MFSL,1.91,4.85,Long Buildup,Bullish,LB4 SC1,0.67,Bullish
+CGPOWER,-1.12,4.84,Short Buildup,Bearish,SB6,0.47,Bearish
+NIFTYNXT50,0.59,4.61,Long Buildup,Bullish,LB0 SC0,0,Bullish
+GODREJCP,1.19,4.5,Long Buildup,Bullish,LB4 SC1,1.17,Bullish
+ABB,4.06,4.48,Short Covering,Bullish,SC1 LB3,0.33,Bullish
+ULTRACEMCO,0.62,4.43,Short Covering,Bullish,SC0 LB5,0.11,Bullish
+ALKEM,-1.12,4.29,Short Buildup,Bearish,SB3,0.84,Bearish
+NYKAA,2.02,4.26,Short Covering,Bullish,SC1 LB5,0.36,Bullish
+HINDZINC,1.61,4.13,Long Buildup,Bullish,LB5 SC1,0.3,Bullish
+JINDALSTEL,0.94,4.09,Long Buildup,Bullish,LB2 SC4,0.39,Bullish
+UNOMINDA,2.62,4.02,Long Buildup,Bullish,LB5 SC1,0.05,Bullish
+BANKNIFTY,0.79,3.97,Long Buildup,Bullish,LB1 SC5,0.78,Bullish
+ASHOKLEY,5.31,3.91,Long Buildup,Bullish,LB5 SC0,0.38,Bullish
+SONACOMS,1.1,3.81,Long Buildup,Bullish,LB5 SC1,0.37,Bullish
+SBIN,1.07,3.74,Long Buildup,Bullish,LB6 SC0,0.71,Bullish
+BAJAJ-AUTO,-0.1,3.7,Short Buildup,Bearish,SB0,0.67,Bearish
+INOXWIND,1.64,3.68,Long Buildup,Bullish,LB4 SC2,0.56,Bullish
+BIOCON,-0.75,3.57,Short Buildup,Bearish,SB4,0.67,Bearish
+COLPAL,-0.23,3.54,Short Buildup,Bearish,SB0,1.12,Bearish
+DALBHARAT,1.52,3.42,Short Covering,Bullish,SC2 LB3,0.22,Bullish
+INFY,4.26,3.38,Short Covering,Bullish,SC1 LB5,0.58,Bullish
+NATIONALUM,3.96,3.37,Long Buildup,Bullish,LB6 SC0,0.43,Bullish
+SUNPHARMA,-1.76,3.37,Long Unwinding,Bearish,LB3 LU0,0.9,Bearish
+NMDC,-1.88,3.3,Short Buildup,Bearish,SB5,3.03,Bearish
+TMPV,1.89,3.28,Short Covering,Bullish,SC1 LB5,0.51,Bullish
+POLICYBZR,1.84,3.21,Short Covering,Bullish,SC0 LB4,0.2,Bullish
+MOTHERSON,2.24,3.18,Long Buildup,Bullish,LB5 SC1,0.1,Bullish
+BOSCHLTD,0.27,3.12,Short Covering,Bullish,SC0 LB0,0.82,Bullish
+ANGELONE,0.92,3.07,Long Buildup,Bullish,LB5 SC1,0.96,Bullish
+TATASTEEL,0.15,3.03,Long Buildup,Bullish,LB1 SC0,0.43,Bullish
+PIIND,3.04,2.91,Long Buildup,Bullish,LB4 SC1,0,Bullish
+IOC,2.08,2.91,Long Buildup,Bullish,LB1 SC4,0.69,Bullish
+BHARATFORG,-0.36,2.86,Short Buildup,Bearish,SB1,0.38,Bearish
+PATANJALI,1.74,2.85,Long Buildup,Bullish,LB4 SC2,0.84,Bullish
+POWERINDIA,-0.09,2.76,Long Unwinding,Bearish,LB0 LU1,0.37,Bearish
+GVT&D,0.39,2.68,Short Covering,Bullish,SC0 LB3,0.59,Bullish
+360ONE,0.73,2.67,Long Buildup,Bullish,LB2 SC2,0.82,Bullish
+HINDALCO,1.83,2.63,Long Buildup,Bullish,LB5 SC1,0.25,Bullish
+ADANIPOWER,0.21,2.59,Long Buildup,Bullish,LB2 SC0,0.54,Bullish
+PETRONET,0.6,2.58,Long Buildup,Bullish,LB4 SC2,0.63,Bullish
+KAYNES,0.25,2.53,Long Buildup,Bullish,LB0 SC0,0.49,Bullish
+SHREECEM,3.68,2.5,Long Buildup,Bullish,LB2 SC2,0.79,Bullish
+CUMMINSIND,-0.43,2.43,Long Unwinding,Bearish,LB3 LU0,1.29,Bearish
+NAUKRI,2.62,2.4,Short Covering,Bullish,SC1 LB4,0.58,Bullish
+LAURUSLABS,-0.07,2.36,Long Unwinding,Bearish,LB0 LU1,0.48,Bearish
+HDFCLIFE,0.34,2.32,Long Buildup,Bullish,LB4 SC1,0.55,Bullish
+TCS,3.7,2.3,Short Covering,Bullish,SC0 LB6,0.5,Bullish
+AMBER,-0.02,2.29,Long Unwinding,Bearish,LB0 LU3,0.58,Bearish
+BLUESTARCO,2.69,2.25,Long Buildup,Bullish,LB5 SC0,0.1,Bullish
+BHEL,0.43,2.25,Long Buildup,Bullish,LB2 SC1,0.47,Bullish
+BHARTIARTL,-0.75,2.24,Long Unwinding,Bearish,LB3 LU0,0.44,Bearish
+NTPC,-0.16,2.23,Long Unwinding,Bearish,LB0 LU3,0.9,Bearish
+UNIONBANK,0.99,2.17,Short Covering,Bullish,SC1 LB5,1.12,Bullish
+SOLARINDS,0.81,2.14,Short Covering,Bullish,SC3 LB3,0.21,Bullish
+AUBANK,-0.03,2.1,Short Buildup,Bearish,SB0,0.32,Bearish
+RBLBANK,1.17,1.95,Short Covering,Bullish,SC0 LB6,0.76,Bullish
+PAGEIND,-0.01,1.86,Long Unwinding,Bearish,LB0 LU0,2.7,Bearish
+BPCL,1.7,1.82,Long Buildup,Bullish,LB5 SC1,0.51,Bullish
+PRESTIGE,0.11,1.82,Long Buildup,Bullish,LB0 SC0,1.5,Bullish
+IDFCFIRSTB,0.34,1.79,Long Buildup,Bullish,LB4 SC2,0.8,Bullish
+VOLTAS,0.96,1.79,Short Covering,Bullish,SC1 LB4,0.34,Bullish
+OBEROIRLTY,0.15,1.79,Short Covering,Bullish,SC0 LB0,0.5,Bullish
+RVNL,3.23,1.71,Short Covering,Bullish,SC0 LB6,0.26,Bullish
+MAZDOCK,0.19,1.65,Long Buildup,Bullish,LB0 SC0,0.5,Bullish
+LICI,0.89,1.64,Short Covering,Bullish,SC1 LB5,0.61,Bullish
+ADANIPORTS,-0.19,1.58,Long Unwinding,Bearish,LB0 LU2,0.96,Bearish
+PNB,0.6,1.56,Short Covering,Bullish,SC2 LB4,1.2,Bullish
+POWERGRID,0.18,1.55,Long Buildup,Bullish,LB5 SC1,0.94,Bullish
+VEDL,0.45,1.55,Long Buildup,Bullish,LB4 SC2,0.8,Bullish
+BEL,0.17,1.55,Short Covering,Bullish,SC3 LB2,0.78,Bullish
+TORNTPHARM,-1.67,1.55,Long Unwinding,Bearish,LB2 LU0,0.86,Bearish
+MAXHEALTH,-0.68,1.54,Short Buildup,Bearish,SB4,1.26,Bearish
+AMBUJACEM,2.4,1.53,Long Buildup,Bullish,LB4 SC2,0.67,Bullish
+VBL,0.66,1.5,Long Buildup,Bullish,LB1 SC2,0.64,Bullish
+HCLTECH,1.63,1.49,Long Buildup,Bullish,LB3 SC3,0.34,Bullish
+HINDPETRO,0.86,1.47,Short Covering,Bullish,SC2 LB4,0.32,Bullish
+SBICARD,1.15,1.44,Short Covering,Bullish,SC2 LB4,0.18,Bullish
+IRFC,1.79,1.42,Short Covering,Bullish,SC1 LB5,0.32,Bullish
+HAL,0.42,1.36,Long Buildup,Bullish,LB4 SC2,0.72,Bullish
+GMRAIRPORT,0.43,1.36,Short Covering,Bullish,SC1 LB5,0.73,Bullish
+TITAN,0.08,1.27,Short Covering,Bullish,SC1 LB5,0.39,Bullish
+RECLTD,-1.2,1.25,Short Buildup,Bearish,SB2,0.66,Bearish
+WAAREEENER,0.29,1.15,Long Buildup,Bullish,LB0 SC1,0.71,Bullish
+IREDA,4.13,1.12,Short Covering,Bullish,SC0 LB6,0.47,Bullish
+TATACONSUM,1.06,1.11,Long Buildup,Bullish,LB4 SC2,0.75,Bullish
+HEROMOTOCO,0.72,1.08,Long Buildup,Bullish,LB3 SC2,0.55,Bullish
+NAM-INDIA,0.13,0.97,Short Covering,Bullish,SC1 LB0,0.78,Bullish
+FEDERALBNK,0.31,0.95,Long Buildup,Bullish,LB5 SC1,0.76,Bullish
+BANKBARODA,1.6,0.9,Long Buildup,Bullish,LB6 SC0,0.42,Bullish
+PREMIERENE,0.89,0.88,Short Covering,Bullish,SC1 LB5,0.83,Bullish
+MOTILALOFS,1.87,0.85,Long Buildup,Bullish,LB2 SC4,0.23,Bullish
+IDEA,-0.69,0.82,Short Buildup,Bearish,SB2,0.82,Bearish
+LTF,2.6,0.81,Short Covering,Bullish,SC2 LB4,0.49,Bullish
+VMM,3.69,0.75,Long Buildup,Bullish,LB3 SC1,0,Bullish
+HDFCBANK,0.28,0.66,Short Covering,Bullish,SC1 LB3,0.61,Bullish
+ETERNAL,2.09,0.63,Short Covering,Bullish,SC3 LB3,0.41,Bullish
+TRENT,1.17,0.58,Short Covering,Bullish,SC2 LB4,0.3,Bullish
+RELIANCE,0.21,0.55,Short Covering,Bullish,SC0 LB6,0.71,Bullish
+BAJAJFINSV,2.02,0.54,Long Buildup,Bullish,LB5 SC1,0.3,Bullish
+COFORGE,2.46,0.48,Short Covering,Bullish,SC2 LB4,0.5,Bullish
+JSWSTEEL,0.42,0.45,Short Covering,Bullish,SC2 LB4,0.87,Bullish
+ICICIBANK,1.29,0.44,Short Covering,Bullish,SC4 LB2,0.34,Bullish
+TATAPOWER,0.22,0.44,Short Covering,Bullish,SC0 LB2,0.31,Bullish
+INDUSINDBK,0.61,0.42,Short Covering,Bullish,SC2 LB4,0.28,Bullish
+DMART,1.92,0.37,Short Covering,Bullish,SC2 LB4,0.77,Bullish
+COCHINSHIP,1.37,0.33,Short Covering,Bullish,SC1 LB3,0.2,Bullish
+CROMPTON,2.48,0.31,Long Buildup,Bullish,LB5 SC1,0.45,Bullish
+CONCOR,-0.74,0.29,Short Buildup,Bearish,SB3,0.48,Bearish
+INDHOTEL,0.88,0.28,Short Covering,Bullish,SC3 LB3,0.4,Bullish
+GRASIM,2.19,0.18,Short Covering,Bullish,SC1 LB4,0.08,Bullish
+OIL,-1.85,0.13,Long Unwinding,Bearish,LB2 LU0,1.52,Bearish
+TVSMOTOR,0.19,0.1,Short Covering,Bullish,SC0 LB5,0.51,Bullish
+SRF,0.69,0.09,Long Buildup,Bullish,LB3 SC2,0.98,Bullish
+YESBANK,0.61,0.03,Short Covering,Bullish,SC0 LB2,1.01,Bullish
+HYUNDAI,0.73,0.01,Long Buildup,Bullish,LB1 SC2,1.97,Bullish
+SAIL,0.44,-0.06,Short Covering,Bullish,SC1 LB1,0.52,Bullish
+INDUSTOWER,0,-0.21,Long Unwinding,Bearish,LB0 LU4,1.26,Bearish
+NESTLEIND,0.05,-0.22,Short Covering,Bullish,SC5 LB0,0.27,Bullish
+AXISBANK,1.72,-0.34,Long Buildup,Bullish,LB4 SC2,0.49,Bullish
+BANDHANBNK,-0.31,-0.34,Short Buildup,Bearish,SB0,0.65,Bearish
+KOTAKBANK,0.97,-0.41,Short Covering,Bullish,SC3 LB3,0.15,Bullish
+SIEMENS,5.69,-0.5,Short Covering,Bullish,SC1 LB5,0,Bullish
+BDL,0.95,-0.63,Short Covering,Bullish,SC5 LB1,0.94,Bullish
+LODHA,-0.02,-0.71,Long Unwinding,Bearish,LB0 LU5,0.67,Bearish
+KALYANKJIL,-0.86,-0.72,Long Unwinding,Bearish,LB2 LU1,0.74,Bearish
+M&M,0.19,-0.76,Short Covering,Bullish,SC0 LB0,0.63,Bullish
+SWIGGY,1.16,-0.79,Short Covering,Bullish,SC5 LB0,0.97,Bullish
+JSWENERGY,1.79,-0.87,Short Covering,Bullish,SC1 LB5,0.18,Bullish
+CANBK,1.41,-0.96,Short Covering,Bullish,SC2 LB4,0.5,Bullish
+CIPLA,-0.77,-1,Long Unwinding,Bearish,LB2 LU0,0.77,Bearish
+COALINDIA,0.18,-1.12,Short Covering,Bullish,SC0 LB0,0.64,Bullish
+ICICIPRULI,0.38,-1.18,Long Buildup,Bullish,LB3 SC2,0.42,Bullish
+UNITDSPR,0.7,-1.22,Short Covering,Bullish,SC3 LB2,0.46,Bullish
+SBILIFE,1.42,-1.29,Short Covering,Bullish,SC4 LB2,0.75,Bullish
+PHOENIXLTD,1.3,-1.32,Long Buildup,Bullish,LB2 SC4,0.48,Bullish
+BANKINDIA,1.34,-1.39,Short Covering,Bullish,SC4 LB2,0.76,Bullish
+FORCEMOT,3.04,-1.46,Short Covering,Bullish,SC0 LB6,0.29,Bullish
+SUPREMEIND,1.42,-1.5,Short Covering,Bullish,SC3 LB3,0.16,Bullish
+SUZLON,2.33,-1.64,Short Covering,Bullish,SC4 LB2,0.47,Bullish
+ADANIGREEN,0.58,-1.82,Short Covering,Bullish,SC0 LB1,0.62,Bullish
+ASTRAL,1.96,-1.92,Short Covering,Bullish,SC3 LB2,0.89,Bullish
+HINDUNILVR,0.57,-2.09,Short Covering,Bullish,SC2 LB4,0.87,Bullish
+ADANIENT,1.47,-2.1,Short Covering,Bullish,SC3 LB3,0.86,Bullish
+OFSS,2.42,-2.12,Short Covering,Bullish,SC5 LB1,0.44,Bullish
+BAJFINANCE,0.2,-2.28,Short Covering,Bullish,SC0 LB0,0.49,Bullish
+TECHM,0.26,-2.51,Short Covering,Bullish,SC0 LB1,0.79,Bullish
+MANKIND,0.32,-2.86,Short Covering,Bullish,SC2 LB0,0.49,Bullish
+HAVELLS,1.6,-2.89,Short Covering,Bullish,SC1 LB4,0.3,Bullish
+BRITANNIA,1.06,-2.9,Short Covering,Bullish,SC4 LB2,0.56,Bullish
+DABUR,0.9,-3.16,Short Covering,Bullish,SC5 LB1,0.49,Bullish
+LT,1.73,-3.2,Short Covering,Bullish,SC2 LB2,0.51,Bullish
+ICICIGI,1.58,-3.41,Short Covering,Bullish,SC4 LB2,0.7,Bullish
+ASIANPAINT,1.44,-3.93,Short Covering,Bullish,SC6 LB0,0.38,Bullish
+WIPRO,2.7,-4.09,Short Covering,Bullish,SC3 LB2,0.37,Bullish
+TATAELXSI,1.96,-4.62,Short Covering,Bullish,SC3 LB3,0.62,Bullish
+EICHERMOT,1.56,-4.64,Short Covering,Bullish,SC3 LB3,0.34,Bullish
+DRREDDY,1.11,-4.94,Short Covering,Bullish,SC3 LB3,0.27,Bullish
+MPHASIS,3.28,-5.68,Short Covering,Bullish,SC6 LB0,0.5,Bullish
+KPITTECH,3.76,-11.88,Short Covering,Bullish,SC6 LB0,0.54,Bullish
