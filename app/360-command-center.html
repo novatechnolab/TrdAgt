@@ -4,10 +4,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+  <!-- Fix #15: theme-color for mobile browser chrome -->
+  <meta name="theme-color" content="#0c1932" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
   <title>360° Command Center v2 — TradeSignal</title>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-    rel="stylesheet" />
+  <!-- Fix #5: Non-blocking font load – subsetted weights only -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap"
+        rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet"></noscript>
   <style>
     :root,
     [data-theme="dark"] {
@@ -478,6 +484,9 @@
       flex: 1;
       overflow-y: auto;
       padding: 6px;
+      /* Fix #11: skip paint for off-screen scroll panels */
+      content-visibility: auto;
+      contain-intrinsic-size: auto 600px;
     }
 
     .cb::-webkit-scrollbar {
@@ -608,6 +617,9 @@
       display: flex;
       flex-direction: column;
       gap: 3px;
+      /* Fix #11: skip paint when dock is off-screen/collapsed */
+      content-visibility: auto;
+      contain-intrinsic-size: auto 500px;
     }
 
     .oi-dock-item {
@@ -3896,6 +3908,10 @@
         flex-wrap: nowrap;
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;
+        /* Fix #7: disable GPU-intensive backdrop-filter on mobile */
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        background: var(--tb-bg);
       }
 
       .mkt {
@@ -4172,6 +4188,21 @@
         grid-template-columns: repeat(3, 1fr) !important;
       }
 
+      /* Fix #14: 8-factor bars readable on mobile (4 cols instead of 8) */
+      .cfbs {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 3px;
+      }
+
+      .cfb-bar-wrap {
+        height: 16px;
+      }
+
+      .cfb-lbl {
+        font-size: 6px;
+      }
+
       #prem-milestone-modal {
         width: 100% !important;
         max-width: 100% !important;
@@ -4316,6 +4347,11 @@
 
       <!-- ══ SPLIT CONTAINER: DOCKED OI SPURT + MASTER BOARD ══ -->
       <div class="board-split-wrap">
+
+        <!-- Fix #13: OI dock backdrop for tap-outside-to-close on mobile -->
+        <div id="oi-dock-backdrop"
+          onclick="toggleOIDock()"
+          style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:48;-webkit-tap-highlight-color:transparent;"></div>
 
         <!-- ══ 1. DOCKED OI SPURT SIDEBAR (LEFT) ══ -->
         <div class="oi-dock-panel" id="oi-dock-panel">
@@ -6805,11 +6841,14 @@
     function toggleOIDock() {
       const panel = document.getElementById('oi-dock-panel');
       const btn = document.getElementById('btn-toggle-oi-dock');
+      const backdrop = document.getElementById('oi-dock-backdrop'); // Fix #13
       if (!panel) return;
       const isMobile = window.innerWidth < 768;
       if (isMobile) {
         const isOpen = panel.classList.toggle('open-mobile');
         if (btn) btn.classList.toggle('on', isOpen);
+        // Fix #13: show/hide backdrop with drawer
+        if (backdrop) backdrop.style.display = isOpen ? 'block' : 'none';
       } else {
         _dockedOISidebarVisible = !_dockedOISidebarVisible;
         if (_dockedOISidebarVisible) {
@@ -6898,7 +6937,8 @@
     function startOIHeatmapAutoRefresh() {
       stopOIHeatmapAutoRefresh();
       _oiHeatmapAutoRefreshTimer = setInterval(() => {
-        if (_activeAlertTab === 'oi_heatmap' && _activeOIHeatmapSym) {
+        // Fix #8: skip refresh while page is hidden
+        if (!_pageHidden && _activeAlertTab === 'oi_heatmap' && _activeOIHeatmapSym) {
           loadOIHeatmapData(_activeOIHeatmapSym, true);
         }
       }, 30000);
@@ -7742,6 +7782,7 @@
       }
       initSocketIO();
       startPolling();
+      initVisibilityGuard(); // Fix #4/#8/#16: pause pollers when page hidden
     });
 
     // ═══════════════════════════════════════════════════════════════
@@ -8182,9 +8223,23 @@
       };
     }
 
+    /* ── Fix #4/#8/#16: visibilitychange guard ── */
+    let _pageHidden = false;
+    function initVisibilityGuard() {
+      document.addEventListener('visibilitychange', () => {
+        _pageHidden = document.hidden;
+        if (!document.hidden) {
+          // Resume: immediately refresh all data missed while hidden
+          fetchAll();
+          fetchPremSpikes();
+        }
+      });
+    }
+
     function initSocketIO() {
       try {
-        const socket = io('/', { transports: ['polling'], reconnectionAttempts: 10, reconnectionDelay: 3000 });
+        // Fix #1: allow WebSocket upgrade (polling = fallback only)
+        const socket = io('/', { transports: ['websocket', 'polling'], reconnectionAttempts: 10, reconnectionDelay: 3000 });
         socket.on('connect', async () => {
           if (!_boardLoading && !_isEodMode) setStatusMode('live');
           // Fetch authoritative market status from server
@@ -8246,6 +8301,7 @@
     let _fetchingBoard = false;
     async function fetchBoard() {
       if (_fetchingBoard) return;
+      if (_pageHidden) return; // Fix #4/#8/#16: skip REST poll while page hidden
       _fetchingBoard = true;
       try {
         const [board, futRes, crossRes, spurtRes] = await Promise.all([
@@ -8289,9 +8345,13 @@
 
         if (window.innerWidth <= 767 && typeof _activeMobileColIdx !== 'undefined' && _activeMobileColIdx !== 0) {
           _pendingBoardRender = true;
+          // Fix #12: show badge on Board nav button when new data arrives
+          const _boardNavBtn = document.getElementById('mcn-0');
+          if (_boardNavBtn) _boardNavBtn.innerHTML = '📊 Board <span style="background:#ef4444;color:#fff;border-radius:8px;padding:0 4px;font-size:8px;margin-left:2px;vertical-align:middle;">NEW</span>';
         } else {
           _pendingBoardRender = false;
-          renderBoard();
+          // Fix #3: schedule DOM write at next animation frame to avoid blocking touch events
+          requestAnimationFrame(() => { renderBoard(); });
         }
         /* renderHotZone removed */
         renderOIBoard();
@@ -8354,6 +8414,7 @@
     }
 
     async function fetchLiveBreakouts() {
+      if (_pageHidden) return; // Fix #4/#8/#16
       try {
         const res = await fetch('/api/live-breakouts');
         if (!res.ok) return;
@@ -8377,6 +8438,7 @@
     }
 
     async function fetchQuotes() {
+      if (_pageHidden) return; // Fix #4/#8/#16
       try {
         const q = await fetch('/kite/global-quotes').then(r => r.json());
         updateMarketBar(q);
@@ -8388,6 +8450,7 @@
     /* ── Premium Spike Alerts poller ─────────────────────────────────────────── */
     async function fetchPremSpikes() {
       if (_isEodMode) return; // Guard: skip polling live endpoint during EOD mode
+      if (_pageHidden) return; // Fix #4/#8/#16: skip while page hidden
       try {
         const res = await fetch('/api/option-gainers-alerts?after=' + _lastPremSeq);
         if (!res.ok) return;
@@ -8421,17 +8484,19 @@
     function startPolling() {
       fetchAll();
       fetchPremSpikes();                      // initial load on start
-      setInterval(fetchBoard, 30000); // also updates breakouts from crossRes
-      setInterval(fetchLiveBreakouts, 15000);
-      setInterval(fetchQuotes, 15000);
-      setInterval(fetchPremSpikes, 20000); // poll every 20s
-      setInterval(fetchEMAConv, 30000); // EMA PreCross convergence, every 30s
+      // Fix #2: stagger timer starts to prevent simultaneous connection bursts
+      setTimeout(() => setInterval(fetchBoard, 30000), 0);       // t+0s
+      setTimeout(() => setInterval(fetchLiveBreakouts, 15000), 5000);  // t+5s
+      setTimeout(() => setInterval(fetchQuotes, 15000), 8000);         // t+8s
+      setTimeout(() => setInterval(fetchPremSpikes, 20000), 12000);    // t+12s
+      setTimeout(() => setInterval(fetchEMAConv, 30000), 16000);       // t+16s
     }
 
     /* ── EMA PreCross Convergence Watchlist ─────────────────────────────────── */
     let _convData = [];   // last fetched watchlist
 
     async function fetchEMAConv() {
+      if (_pageHidden) return; // Fix #4/#8/#16
       try {
         const res = await fetch('/api/ema_convergence_watchlist');
         if (!res.ok) return;
@@ -8512,7 +8577,8 @@
 
       if (_pmRefreshTimer) clearInterval(_pmRefreshTimer);
       _pmRefreshTimer = setInterval(() => {
-        if (modal.classList.contains('active')) {
+        // Fix #16: skip milestone refresh while page is hidden
+        if (!_pageHidden && modal.classList.contains('active')) {
           fetchMilestoneTimeline(true);
         }
       }, 15000);
@@ -9109,6 +9175,11 @@
         const btn = document.getElementById('mcn-' + i);
         if (btn) btn.classList.toggle('active', i === idx);
       });
+      // Fix #12: clear NEW badge when user switches to Board column
+      if (idx === 0) {
+        const boardBtn = document.getElementById('mcn-0');
+        if (boardBtn) boardBtn.innerHTML = '📊 Board';
+      }
       if (idx === 0 && _pendingBoardRender) {
         _pendingBoardRender = false;
         requestAnimationFrame(() => { if (typeof renderBoard === 'function') renderBoard(); });
