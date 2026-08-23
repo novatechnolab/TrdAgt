@@ -1141,6 +1141,25 @@
       color: var(--t3);
     }
 
+    .oi-hm-refresh-ts {
+      font-family: var(--mono);
+      font-size: 8px;
+      color: var(--t3);
+      transition: color .3s, text-shadow .3s;
+    }
+
+    .oi-hm-refresh-ts.oi-refresh-glow {
+      color: #38bdf8 !important;
+      text-shadow: 0 0 8px rgba(56, 189, 248, 0.8), 0 0 14px rgba(56, 189, 248, 0.4);
+      animation: oipulse 1.2s ease-out infinite;
+    }
+
+    .oi-hm-refresh-ts.oi-refresh-flash {
+      color: #22c55e !important;
+      text-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+      animation: oipulse 1s ease-out 1;
+    }
+
     /* MASTER TABLE */
     .tbl {
       width: 100%;
@@ -7161,6 +7180,32 @@
       }
     }
 
+    function formatRefreshDT(d) {
+      if (!d) {
+        const now = new Date();
+        const Y = now.getFullYear();
+        const M = String(now.getMonth() + 1).padStart(2, '0');
+        const D = String(now.getDate()).padStart(2, '0');
+        const h = String(now.getHours()).padStart(2, '0');
+        const m = String(now.getMinutes()).padStart(2, '0');
+        const s = String(now.getSeconds()).padStart(2, '0');
+        return `${Y}-${M}-${D} ${h}:${m}:${s}`;
+      }
+      try {
+        const dt = typeof d === 'string' ? new Date(d) : (d instanceof Date ? d : new Date());
+        if (isNaN(dt.getTime())) return formatRefreshDT(null);
+        const Y = dt.getFullYear();
+        const M = String(dt.getMonth() + 1).padStart(2, '0');
+        const D = String(dt.getDate()).padStart(2, '0');
+        const h = String(dt.getHours()).padStart(2, '0');
+        const m = String(dt.getMinutes()).padStart(2, '0');
+        const s = String(dt.getSeconds()).padStart(2, '0');
+        return `${Y}-${M}-${D} ${h}:${m}:${s}`;
+      } catch (e) {
+        return formatRefreshDT(null);
+      }
+    }
+
     async function loadOIHeatmapData(sym, isInitial = false) {
       const container = document.getElementById('oi-hm-content');
       if (!container) return;
@@ -7169,17 +7214,24 @@
         renderOIHeatmapCard(_cachedOIHeatmapData[sym]);
       }
 
+      // Add glow animation while refreshing
+      const tsEl = document.getElementById('oi-hm-refresh-ts');
+      if (tsEl) tsEl.classList.add('oi-refresh-glow');
+
       try {
         const res = await fetch(`/api/oi/symbol/${encodeURIComponent(sym)}`);
         if (!res.ok) throw new Error('API error ' + res.status);
         const data = await res.json();
+        if (!data.timestamp) data.timestamp = new Date().toISOString();
         _cachedOIHeatmapData[sym] = data;
         // Only render if still on the requested symbol and on the heatmap tab
         if (_activeOIHeatmapSym === sym && _activeAlertTab === 'oi_heatmap') {
-          renderOIHeatmapCard(data);
+          renderOIHeatmapCard(data, true);
         }
       } catch (e) {
         console.warn('[360] OI Heatmap fetch error:', e);
+        const errTsEl = document.getElementById('oi-hm-refresh-ts');
+        if (errTsEl) errTsEl.classList.remove('oi-refresh-glow');
         if (container && !_cachedOIHeatmapData[sym]) {
           container.innerHTML = `<div class="empty" style="padding:24px 8px;">
             <div class="ei">⚠️</div>
@@ -7190,7 +7242,7 @@
       }
     }
 
-    function renderOIHeatmapCard(data) {
+    function renderOIHeatmapCard(data, justRefreshed = false) {
       const container = document.getElementById('oi-hm-content');
       if (!container || !data) return;
 
@@ -7202,6 +7254,7 @@
       const isIndex = data.is_index || ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX'].includes(sym);
       const tagStr = isIndex ? 'Index F&O' : 'Stock F&O';
       const expStr = data.expiry ? `Exp: ${data.expiry}` : '';
+      const refreshStr = formatRefreshDT(data.timestamp || data.data_as_of);
 
       // Spurt / OI Stats
       const spurtRow = (typeof OI_SPURTS !== 'undefined' && Array.isArray(OI_SPURTS)) ? (OI_SPURTS.find(s => s.sym === sym) || {}) : {};
@@ -7339,7 +7392,7 @@
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
               <div>
                 <span style="font-size:16px;font-weight:900;color:#38bdf8;letter-spacing:.03em;">${sym}</span>
-                <span style="font-size:8.5px;color:var(--t3);margin-left:6px;">${tagStr} · ${expStr}</span>
+                <span style="font-size:8.5px;color:var(--t3);margin-left:6px;">${tagStr}${expStr ? ` · ${expStr}` : ''} · <span id="oi-hm-refresh-ts" class="oi-hm-refresh-ts ${justRefreshed ? 'oi-refresh-flash' : ''}">${refreshStr}</span></span>
               </div>
               <div style="font-size:8.5px;color:#22c55e;font-weight:700;display:flex;align-items:center;gap:3px;">
                 <span style="width:6px;height:6px;border-radius:50%;background:#22c55e;display:inline-block;animation:sdpulse 1.5s infinite;"></span> LIVE F&amp;O

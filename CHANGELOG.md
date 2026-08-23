@@ -1,5 +1,19 @@
 # TradeSignal — Change Log
 
+## 2026-08-23 — 360° Command Center: OI Heatmap Refresh Timestamp & Glow Effect
+
+**Goal:** Display real-time refresh date-time in `YYYY-MM-DD HH:MM:SS` format directly after expiry in the OI Heatmap header, with a live glowing animation while fetching/refreshing.
+
+**Files changed:**
+- `app/360-command-center.html` [MODIFY]
+
+**Agent reuse decision:** 100% frontend UI modification in HTML/CSS/JS. No agent or backend files touched.
+
+**Summary:**
+- **Refresh Timestamp Display:** Formatted timestamp as `YYYY-MM-DD HH:MM:SS` (via `formatRefreshDT`), displayed inline after expiry in `renderOIHeatmapCard` header.
+- **Dynamic Glow Effect:** Reused the existing TradeSignal `oipulse` keyframe animation via `.oi-refresh-glow` and `.oi-refresh-flash` on `#oi-hm-refresh-ts`, activating cyan glow during in-flight fetches in `loadOIHeatmapData()` and flashing green on completion.
+- **Zero Backend/API Changes:** 100% scoped to OI Heatmap UI with zero regressions to any other component.
+
 ## 2026-08-23 — 360° Command Center: Performance & Mobile Parity (15 Fixes, Zero Functional Impact)
 
 **Goal:** Audit and fix all performance issues in `360-command-center.html` causing degraded mobile experience. Achieve feature/latency parity between laptop and mobile.
