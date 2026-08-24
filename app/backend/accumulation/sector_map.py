@@ -154,21 +154,23 @@ def _symbols_from_sector_map() -> list:
         syms.extend(data["followers"])
     return list(set(syms))
 
-def refresh_fno_symbols(kite) -> dict:
+def refresh_fno_symbols(kite=None) -> dict:
     """
-    Fetch current FnO-eligible symbols from Kite instruments API.
-    Returns dict with added/removed lists and updates fno_symbols.json.
+    Refresh the FnO-eligible symbol list from the SQLite instruments DB.
+    Computes added/removed diffs vs the existing fno_symbols.json and updates it.
+    Note: kite parameter is retained for API compatibility but is no longer used —
+    instruments are always sourced from tradesignal_cache.db (populated by daily sync).
     """
     try:
-        instruments = kite.instruments("NFO")
-        fno_syms = set()
-        for inst in instruments:
-            if inst.get("instrument_type") == "FUT" and inst.get("exchange") == "NFO":
-                underlying = inst.get("tradingsymbol", "")
-                # Strip expiry suffix — keep underlying name
-                name = "".join([c for c in underlying if not c.isdigit()]).rstrip("FUT").strip()
-                if name:
-                    fno_syms.add(name)
+        import sys, os as _os
+        _backend = _os.path.abspath(_os.path.join(_os.path.dirname(__file__), '..'))
+        if _backend not in sys.path:
+            sys.path.insert(0, _backend)
+        from db_instruments import get_fno_symbols
+        fno_syms = set(get_fno_symbols())
+
+        if not fno_syms:
+            return {"success": False, "error": "No FnO symbols found in SQLite DB — run instrument sync first."}
 
         existing = set(load_fno_symbols())
         added = list(fno_syms - existing)
@@ -179,7 +181,7 @@ def refresh_fno_symbols(kite) -> dict:
         if removed:
             log.info(f"FnO list: {len(removed)} symbols removed: {removed}")
 
-        new_symbols = list(fno_syms)
+        new_symbols = sorted(fno_syms)
         payload = {
             "symbols": new_symbols,
             "refreshed_at": datetime.now().isoformat(),

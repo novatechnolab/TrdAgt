@@ -1,5 +1,135 @@
 # TradeSignal — Change Log
 
+## 2026-08-25 — Fix Remaining SQLite Bypass in accumulation/ Subpackage
+
+**Goal:** Eliminate the last two places in the backend that called `kite.instruments()` directly instead of reading from SQLite.
+
+**Files changed:**
+- `app/backend/accumulation/oi_engine.py` [MODIFY]
+- `app/backend/accumulation/sector_map.py` [MODIFY]
+
+**Changes:**
+
+1. **`oi_engine.py` — `fetch_options_chain()`:** Replaced `kite.instruments("NFO")` direct Kite REST API call (which fired every hour via TTL logic) with `get_cached_instruments("NFO")` from `db_instruments`. The module-level cache is retained to avoid repeated DB reads within a scan cycle but is no longer re-fetched from Kite on a TTL — the SQLite DB is kept fresh by the daily sync job. Empty DB case now returns `[]` with a log error instead of raising an exception.
+
+2. **`sector_map.py` — `refresh_fno_symbols()`:** Replaced `kite.instruments("NFO")` + manual symbol-name extraction with `get_fno_symbols()` from `db_instruments`. Added `sys.path` injection to ensure the parent `app/backend/` directory is on path (consistent with how other accumulation files import from `server`). The `kite` parameter is retained with default `None` for API compatibility. Added explicit empty-result guard.
+
+**Verification:**
+- `py_compile`: SYNTAX OK for both files ✅
+- No remaining `kite.instruments()` calls in any backend file outside of `server.py`'s deliberate weekly sync route ✅
+
+**Agent reuse decision:** No new agents created. Changes made to existing non-agent files.
+
+---
+
+## 2026-08-25 — Fix 4 Bugs Introduced During Token Elimination Refactor
+
+**Goal:** Fix bugs introduced in the previous session that would prevent server startup, break the daily chart for all live users, crash background scanner threads, and leave dead code.
+
+**Files changed:**
+- `app/backend/server.py` [MODIFY]
+
+**Bugs fixed:**
+
+1. **BUG 1 — CRITICAL (server crash):** `SYNTHETIC_VOLUME_INDICES` was built at module load time using `INSTRUMENT_TOKENS['NIFTY50']`, but `INSTRUMENT_TOKENS` is now an empty dict until `_seed_instrument_tokens_from_db()` runs at startup → `KeyError` on import. Fixed by declaring `SYNTHETIC_VOLUME_INDICES: dict = {}` at module level and populating it inside `_seed_instrument_tokens_from_db()` after seeding, using `.get('NIFTY 50')` to match the actual stored tradingsymbol.
+
+2. **BUG 2 — HIGH (scanner crash):** `get_historical_candles()` called `_resolve_token(symbol)` without a `db` argument, causing `get_db()` (Flask `g`-based) to be invoked from background scanner threads with no Flask request context → `RuntimeError: Working outside of application context`. Fixed by opening `sqlite3.connect(DB_PATH)` directly inside the helper, matching the pattern used in `_seed_instrument_tokens_from_db()`.
+
+3. **BUG 3 — MEDIUM (daily chart broken):** The offline `return jsonify({...})` was dedented one level outside the `if not kite:` block (Python indent bug from the string-replace patch). This caused the offline response to **always fire**, making `kite.historical_data()` unreachable even with an active Kite session. Fixed by ensuring all 3 offline-return statements are indented exactly 4 spaces deeper than their enclosing `if not kite:` — verified programmatically.
+
+4. **BUG 4 — LOW (dead code):** `if not candles or len(candles) < 5:` in traction-board had redundant inner `if not token: continue` followed unconditionally by another `continue`. Since token was already resolved before the block, the inner check was always unreachable. Simplified to a single `continue`.
+
+**Verification:**
+- `py_compile`: SYNTAX OK
+- Indentation audit: all 3 offline-return statements confirmed inside `if not kite:` blocks ✅
+- No remaining `INSTRUMENT_TOKENS['...']` key access at module level ✅
+- `get_historical_candles()` uses `sqlite3.connect(DB_PATH)` directly ✅
+
+**Agent reuse decision:** No new agents created or modified.
+
+---
+
+## 2026-08-25 — Eliminate All Hardcoded Instrument Tokens: Always Use SQLite DB
+
+**Goal:** Remove all hardcoded instrument token fallbacks, static `INSTRUMENT_TOKENS` dictionary entries, and fake `generate_demo_candles()` calls from the live analytics stack. Root cause fix for the SOLARINDS historical analysis showing Reliance data (token `738561` fallback bug).
+
+**Files changed:**
+- `app/backend/server.py` [MODIFY]
+
+**Changes made:**
+1. Added `_resolve_token(symbol, db)` — canonical SQLite-only token resolver (NSE equity → NSE index alias → BSE equity, returns `None` never a fallback token).
+2. Added `_INDEX_ALIASES` dict mapping shorthand names (e.g. `NIFTY50`) to their stored tradingsymbol in `instruments` table (`NIFTY 50`).
+3. Emptied `INSTRUMENT_TOKENS` hardcoded dict (was 11 stocks + indices). Added `_seed_instrument_tokens_from_db()` to populate it from SQLite `INDICES` segment at startup.
+4. **`/api/historical-analytics`**: Replaced 26-line hardcoded token block + Reliance fallback with single `_resolve_token()` call. Returns 404 if symbol not in DB. Removed `generate_demo_candles()` call.
+5. **`/api/historical-analytics-bulk`**: Same pattern — `_resolve_token()` per symbol, returns per-row error if not found. Removed `generate_demo_candles()`.
+6. **`/api/traction-board`**: Replaced `INSTRUMENT_TOKENS.get()` + `_instruments_cache` loop with `_resolve_token()`. Removed `generate_demo_candles()`.
+7. **`/kite/historical`**: Token resolved via `_resolve_token()` when not explicitly provided.
+8. **`/kite/screener`**: Removed `INSTRUMENT_TOKENS.keys()` as default symbol list (now requires explicit `symbols` param). Token per symbol via `_resolve_token()`.
+9. **`/kite/ws/start`**: Default tokens now seeded from DB-populated `INSTRUMENT_TOKENS` dict, not hardcoded.
+10. **`/kite/instruments` GET**: Empty-search now queries `instruments` table for indices rather than returning hardcoded dict.
+11. **`/api/equity-list`**: Removed 3-stock hardcoded demo list. Returns `503` if instruments table is empty.
+12. **`/api/historical` (chart widget)**: Replaced all 3 `generate_demo_candles()` calls with explicit empty + offline source response.
+13. **`get_historical_candles()` internal helper**: Replaced multi-source `_instruments_cache` loading with single `_resolve_token()` call.
+
+**Verification:**
+- `py_compile`: SYNTAX OK
+- Smoke tests: `SOLARINDS=3412993 ✓`, `NIFTY50=256265 ✓`, `BANKNIFTY=260105 ✓`, `RELIANCE=738561 ✓`, `HDFCBANK=341249 ✓`, `FAKESTOCK=None ✓` — ALL PASS
+- Zero remaining hardcoded `token = XXXXXX` assignments in any analytics route.
+
+**Agent reuse decision:** No new agents created. All changes are backend data-layer fixes to token resolution in existing `server.py` routes.
+
+---
+
+## 2026-08-24 — Autonomous Agentic Architecture: MaxPainAgent & 360° Command Center Integration
+
+**Goal:** Create a dedicated domain agent `MaxPainAgent` under `app/backend/agents/` that coordinates the 30-minute option chain evaluation, executes multi-factor directional alignment scoring rules, dynamic median PCR confirmation, and plain-English institutional thesis generation, exposed in `360-command-center.html` with zero regressions to existing tabs.
+
+**Files changed:**
+- `app/backend/agents/max_pain_agent.py` [NEW]
+- `app/backend/agents/__init__.py` [MODIFY]
+- `app/backend/server.py` [MODIFY]
+- `app/360-command-center.html` [MODIFY]
+- `app/backend/tests/test_max_pain_agent.py` [NEW]
+
+**Agent reuse decision:** 
+- Audited `app/backend/agents/`. Built dedicated `MaxPainAgent` subclassing `BaseAgent` with 30-minute background scheduling loop and message bus event publication to `signals/maxpain_deviation`.
+- Reverted any modifications to `oi_spurt_routes.py` to preserve pure data-layer responsibility.
+- Registered with `Orchestrator` (`orchestrator.py`), seamlessly composing live scanner helper functions (`fetch_oi_spurt`, `get_ltp_and_pivots`, `get_option_chain`, `compute_max_pain_cached`, `compute_pcr`, `_classify_fut_buildup`).
+
+**Summary:**
+- **Dedicated Autonomous Agent:** Implemented `MaxPainAgent` with 1800s (30m) cache TTL, thread-safe access `get_latest_deviation_matrix(force=False)`, and event publishing.
+- **Directional Alignment & Scoring Engine:**
+  - *Direction:* `UP` (`Max Pain > ATM`) vs `DOWN` (`ATM > Max Pain`) vs `PIN` (`ATM == Max Pain`).
+  - *Achievability:* $\le 1.0\%$ (HIGH: +2), $\le 2.5\%$ (MEDIUM: +1), $> 2.5\%$ (LOW: 0, auto-capped at `WEAK`).
+  - *Buildup Alignment:* `UP` + `[LB, SC]` or `DOWN` + `[SB, LU]` $\to$ `ALIGNED` (+2), Contra $\to$ (-2), Flat $\to$ (0).
+  - *Dynamic Median PCR:* Computes live median PCR across universe (+1 if confirming, -1 if contra).
+  - *OI Spurt Kicker:* $\ge 20\%$ in aligned direction (+1).
+  - *Conviction Bucketing:* $\ge 4$ `STRONG`, $2-3$ `MODERATE`, $0-1$ `WEAK`, $< 0$ `CONTRA`.
+  - *Plain-English Thesis Read:* Contextual natural language summary.
+- **API Endpoint:** Added `GET /api/maxpain/deviation` in `server.py` delegating cleanly to `MaxPainAgent`.
+- **UI Integration in 360 Command Center:**
+  - Added tab button `🎯 Max Pain Dev` next to `✅ TF Aligned`.
+  - Added interactive KPI filter cards: 🟢 `STRONG UPWARD`, 🔴 `STRONG DOWNWARD`, 🎯 `HIGH ACHIEVE (≤1%)`, 📊 `ALL DEVIATIONS`, and `↻ 30M REFRESH` button.
+  - Formatted responsive table with full column sorting and color-coded conviction badges.
+  - Zero functional regressions to existing 8 tabs (`PremGain`, `Futures Buildup`, `NSE Heatmap`, `Bullish ≥4`, `Bearish ≥4`, `OI≥15%`, `Gain≥100%`, `TF Aligned`).
+
+## 2026-08-24 — OI Spurt Scanner: Max Pain vs ATM & Futures Buildup Export
+
+**Goal:** Query the live OI spurt scanner, calculate ATM vs Max Pain across all active F&O contracts (both Max Pain > ATM and ATM > Max Pain), calculate Layer 1 Futures Buildup (`LB`, `SC`, `LU`, `SB`, `Flat`), and save standalone scanner script `mxpaindeviation.py`.
+
+**Files changed:**
+- `maxpaindiff.csv` [MODIFY]
+- `mxpaindeviation.py` [NEW]
+
+**Agent reuse decision:** Reused live `oi_spurt_routes.py` and `server.py` calculations (`fetch_oi_spurt`, `get_ltp_and_pivots`, `get_option_chain`, `compute_max_pain`, `compute_pcr`, `_classify_fut_buildup`) with zero new code debt.
+
+**Summary:**
+- Created standalone scanner script `mxpaindeviation.py` supporting CLI flags (`-o`, `-m`, `--no-summary`).
+- Scanned all 192 active F&O contracts across the live OI spurt feed.
+- Evaluated Pain Bias: 84 Max Pain > ATM, 81 ATM > Max Pain, and 27 ATM == Max Pain.
+- Classified futures buildup according to Layer 1 noise thresholds: `LB` (Long Buildup), `SC` (Short Covering), `LU` (Long Unwinding), `SB` (Short Buildup), and `Flat`.
+- Regenerated `maxpaindiff.csv` with full schema (`Symbol`, `Spot_LTP`, `ATM_Strike`, `Max_Pain`, `Spread_Pts`, `Spread_Pct`, `Pain_Bias`, `Fut_Buildup`, `OI_Spurt_Pct`, `PCR`, `Expiry`), sorted by `Spread_Pct` descending.
+
 ## 2026-08-23 — 360° Command Center: OI Heatmap Refresh Timestamp & Glow Effect
 
 **Goal:** Display real-time refresh date-time in `YYYY-MM-DD HH:MM:SS` format directly after expiry in the OI Heatmap header, with a live glowing animation while fetching/refreshing.

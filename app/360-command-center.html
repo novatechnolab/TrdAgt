@@ -11,9 +11,14 @@
   <!-- Fix #5: Non-blocking font load – subsetted weights only -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap"
-        rel="stylesheet" media="print" onload="this.media='all'">
-  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet"></noscript>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap"
+    rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap"
+      rel="stylesheet">
+  </noscript>
   <style>
     :root,
     [data-theme="dark"] {
@@ -2519,6 +2524,96 @@
       color: var(--t2);
     }
 
+    /* Max Pain Stats Bar */
+    .maxpain-stats-bar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--stat-bar-bg);
+      border-bottom: 1px solid var(--b);
+    }
+
+    .mp-stat-card {
+      background: var(--card);
+      border: 1px solid var(--b);
+      border-radius: 8px;
+      padding: 7px 10px;
+      text-align: center;
+      cursor: pointer;
+      transition: all .18s cubic-bezier(.4, 0, .2, 1);
+      user-select: none;
+    }
+
+    .mp-stat-card:hover {
+      border-color: var(--bhi);
+      transform: translateY(-1px);
+    }
+
+    .mp-stat-card.active {
+      background: var(--accg);
+      border-color: var(--acc);
+      box-shadow: 0 0 12px var(--accg);
+    }
+
+    .mp-stat-lbl {
+      font-size: 8px;
+      font-weight: 800;
+      letter-spacing: .06em;
+      color: #ffffff;
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+
+    .mp-stat-val {
+      font-size: 16px;
+      font-weight: 800;
+      font-family: var(--mono);
+      line-height: 1;
+    }
+
+    .mp-stat-val.val-bull { color: var(--bull); }
+    .mp-stat-val.val-bear { color: var(--bear); }
+    .mp-stat-val.val-achieve { color: var(--cyn); }
+    .mp-stat-val.val-total { color: #f8fafc; }
+
+    .mp-stat-sub {
+      font-size: 7.5px;
+      color: var(--t3);
+      margin-top: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mp-refresh-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      border-style: dashed;
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+
+    .mp-refresh-ts {
+      font-size: 11px;
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--cyn);
+    }
+
+    .cbadge.tag-green { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); font-weight: 700; }
+    .cbadge.tag-red { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); font-weight: 700; }
+    .cbadge.tag-blue { background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); font-weight: 700; }
+    .cbadge.tag-purple { background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.35); font-weight: 700; }
+    .cbadge.tag-muted { background: rgba(148, 163, 184, 0.1); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.25); }
+
+    @media (max-width: 768px) {
+      .maxpain-stats-bar {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
     /* NSE Heatmap Styles */
     .heatmap-container {
       display: none;
@@ -4368,9 +4463,9 @@
       <div class="board-split-wrap">
 
         <!-- Fix #13: OI dock backdrop for tap-outside-to-close on mobile -->
-        <div id="oi-dock-backdrop"
-          onclick="toggleOIDock()"
-          style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:48;-webkit-tap-highlight-color:transparent;"></div>
+        <div id="oi-dock-backdrop" onclick="toggleOIDock()"
+          style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:48;-webkit-tap-highlight-color:transparent;">
+        </div>
 
         <!-- ══ 1. DOCKED OI SPURT SIDEBAR (LEFT) ══ -->
         <div class="oi-dock-panel" id="oi-dock-panel">
@@ -4398,8 +4493,10 @@
             <button class="fbtn" onclick="fil('oi',this)">⚡ OI≥15%</button>
             <button class="fbtn" onclick="fil('prem',this)">🔥 Gain≥100%</button>
             <button class="fbtn" onclick="fil('aligned',this)">✅ TF Aligned</button>
+            <button class="fbtn" onclick="fil('maxpain',this)">🎯 Max Pain Dev</button>
           </div>
           <div id="futbld-stats-container" style="display:none;"></div>
+          <div id="maxpain-stats-container" style="display:none;"></div>
           <div id="conf-legend-bar" style="padding:4px 8px;font-size:8px;color:#cbd5e1;border-bottom:1px solid var(--b);
           display:flex;gap:10px;align-items:center;background:rgba(3,9,18,.5);flex-shrink:0;">
             <span style="color:#ffffff;font-weight:700;">Confluence Dots:</span>
@@ -5188,6 +5285,42 @@
       renderBoard();
     }
 
+    /* MAX PAIN DEVIATION AGENT STATE */
+    let _maxpainData = [];
+    let _maxpainCounts = { strong_up: 0, strong_down: 0, high_achieve: 0, total: 0 };
+    let _maxpainMedianPcr = 0.60;
+    let _maxpainFetchedAt = '';
+    let _maxpainLoading = false;
+    let _subPainFilter = 'ALL'; // 'ALL' | 'STRONG_UP' | 'STRONG_DOWN' | 'HIGH_ACHIEVE'
+
+    function setPainSubFilter(code) {
+      if (_subPainFilter === code) _subPainFilter = 'ALL';
+      else _subPainFilter = code;
+      renderBoard();
+    }
+
+    async function loadMaxPainDevData(force = false) {
+      if (_maxpainLoading) return;
+      _maxpainLoading = true;
+      if (activeFilter === 'maxpain') renderBoard();
+      try {
+        const url = `/api/maxpain/deviation${force ? '?force=1' : ''}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data.ok) {
+          _maxpainData = data.data || [];
+          _maxpainCounts = data.counts || {};
+          _maxpainMedianPcr = data.median_pcr || 0.60;
+          _maxpainFetchedAt = data.fetched_at || '';
+        }
+      } catch (err) {
+        console.warn('[MaxPainDev] Failed to fetch deviation data:', err);
+      } finally {
+        _maxpainLoading = false;
+        if (activeFilter === 'maxpain') renderBoard();
+      }
+    }
+
     function getFiltered() {
       let d = [...STOCKS];
       if (activeFilter === 'all') d = d.filter(s => s.hasOptionGain);
@@ -5203,17 +5336,30 @@
       else if (activeFilter === 'oi') d = d.filter(s => s.oiChg >= 15);
       else if (activeFilter === 'prem') d = d.filter(s => s.gain >= 100);
       else if (activeFilter === 'aligned') d = d.filter(s => { const a = s.conf.slice(0, 3); return a.every(c => c === a[0] && c !== 'n'); });
+      else if (activeFilter === 'maxpain') {
+        let mpList = [..._maxpainData];
+        if (_subPainFilter === 'STRONG_UP') {
+          mpList = mpList.filter(s => s.direction === 'UP' && (s.conviction === 'STRONG' || s.conviction === 'MODERATE') && s.buildup_align === 'ALIGNED');
+        } else if (_subPainFilter === 'STRONG_DOWN') {
+          mpList = mpList.filter(s => s.direction === 'DOWN' && (s.conviction === 'STRONG' || s.conviction === 'MODERATE') && s.buildup_align === 'ALIGNED');
+        } else if (_subPainFilter === 'HIGH_ACHIEVE') {
+          mpList = mpList.filter(s => s.achievability === 'HIGH');
+        }
+        return mpList;
+      }
       return d;
     }
 
     function renderBoard() {
       const statsContainer = document.getElementById('futbld-stats-container');
+      const mpContainer = document.getElementById('maxpain-stats-container');
       const confLeg = document.getElementById('conf-legend-bar');
       const boardTbl = document.getElementById('board-tbl');
       const hmContainer = document.getElementById('heatmap-container');
 
       if (activeFilter === 'heatmap') {
         if (statsContainer) statsContainer.style.display = 'none';
+        if (mpContainer) mpContainer.style.display = 'none';
         if (confLeg) confLeg.style.display = 'none';
         if (boardTbl) boardTbl.style.display = 'none';
         if (hmContainer) hmContainer.style.display = 'block';
@@ -5224,7 +5370,127 @@
         return;
       }
 
+      if (activeFilter === 'maxpain') {
+        if (hmContainer) hmContainer.style.display = 'none';
+        if (boardTbl) boardTbl.style.display = 'table';
+        if (confLeg) confLeg.style.display = 'none';
+        if (statsContainer) statsContainer.style.display = 'none';
+
+        if (mpContainer) {
+          mpContainer.style.display = 'block';
+          mpContainer.innerHTML = `
+        <div class="maxpain-stats-bar">
+          <div class="mp-stat-card ${_subPainFilter === 'STRONG_UP' ? 'active' : ''}" onclick="setPainSubFilter('STRONG_UP')">
+            <div class="mp-stat-lbl">🟢 STRONG UPWARD</div>
+            <div class="mp-stat-val val-bull">${_maxpainCounts.strong_up || 0}</div>
+            <div class="mp-stat-sub">Small Gap + Aligned Buildup</div>
+          </div>
+          <div class="mp-stat-card ${_subPainFilter === 'STRONG_DOWN' ? 'active' : ''}" onclick="setPainSubFilter('STRONG_DOWN')">
+            <div class="mp-stat-lbl">🔴 STRONG DOWNWARD</div>
+            <div class="mp-stat-val val-bear">${_maxpainCounts.strong_down || 0}</div>
+            <div class="mp-stat-sub">Small Gap + Aligned Buildup</div>
+          </div>
+          <div class="mp-stat-card ${_subPainFilter === 'HIGH_ACHIEVE' ? 'active' : ''}" onclick="setPainSubFilter('HIGH_ACHIEVE')">
+            <div class="mp-stat-lbl">🎯 HIGH ACHIEVE (≤1%)</div>
+            <div class="mp-stat-val val-achieve">${_maxpainCounts.high_achieve || 0}</div>
+            <div class="mp-stat-sub">Optimal Expiry Pull Magnet</div>
+          </div>
+          <div class="mp-stat-card ${_subPainFilter === 'ALL' ? 'active' : ''}" onclick="setPainSubFilter('ALL')">
+            <div class="mp-stat-lbl">📊 ALL DEVIATIONS</div>
+            <div class="mp-stat-val val-total">${_maxpainCounts.total || _maxpainData.length}</div>
+            <div class="mp-stat-sub">Median PCR: ${_maxpainMedianPcr.toFixed(2)}</div>
+          </div>
+          <div class="mp-stat-card mp-refresh-card" onclick="loadMaxPainDevData(true)">
+            <div class="mp-stat-lbl">↻ 30M REFRESH</div>
+            <div class="mp-refresh-ts">${_maxpainFetchedAt || 'Live'}</div>
+            <div class="mp-stat-sub" style="color:var(--acc);">Click to Refresh</div>
+          </div>
+        </div>`;
+        }
+
+        const thead = document.querySelector('#board-tbl thead');
+        const _sc = (key) => {
+          const asc = _sortDir > 0 ? 'sort-asc' : 'sort-desc';
+          return `sortable${_sortCol === key ? ' ' + asc : ''}`;
+        };
+        if (thead) {
+          thead.innerHTML = `<tr>
+        <th>#</th><th>SYMBOL</th>
+        <th class="${_sc('spot_ltp')}" onclick="sortBoard('spot_ltp')">SPOT LTP</th>
+        <th class="${_sc('atm_strike')}" onclick="sortBoard('atm_strike')">ATM</th>
+        <th class="${_sc('max_pain')}" onclick="sortBoard('max_pain')">MAX PAIN</th>
+        <th class="${_sc('spread_pct')}" onclick="sortBoard('spread_pct')">SPREAD%</th>
+        <th class="${_sc('score')}" onclick="sortBoard('score')">CONVICTION</th>
+        <th class="${_sc('fut_buildup')}" onclick="sortBoard('fut_buildup')">FUT B/U</th>
+        <th class="${_sc('pcr')}" onclick="sortBoard('pcr')">PCR</th>
+        <th class="${_sc('oi_spurt_pct')}" onclick="sortBoard('oi_spurt_pct')">OI%</th>
+        <th>INSTITUTIONAL THESIS / READ</th>
+      </tr>`;
+        }
+
+        const rows = getFiltered();
+        if (_sortCol) {
+          const _sortFn = {
+            spot_ltp: s => s.spot_ltp || 0,
+            atm_strike: s => s.atm_strike || 0,
+            max_pain: s => s.max_pain || 0,
+            spread_pct: s => s.spread_pct || 0,
+            score: s => s.score || 0,
+            fut_buildup: s => (s.fut_buildup || '').charCodeAt(0) || 0,
+            pcr: s => s.pcr || 0,
+            oi_spurt_pct: s => s.oi_spurt_pct || 0,
+          }[_sortCol];
+          if (_sortFn) rows.sort((a, b) => _sortDir * (_sortFn(b) - _sortFn(a)));
+        }
+
+        const mcEl = document.getElementById('mc');
+        if (mcEl) mcEl.textContent = rows.length;
+        const tbody = document.getElementById('board-rows');
+        if (!tbody) return;
+
+        if (_maxpainLoading && rows.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;padding:48px 16px;color:var(--t2);">
+            <div style="font-size:24px;margin-bottom:8px;">⏳</div>
+            <div style="font-size:12px;font-weight:700;color:var(--t1);margin-bottom:4px;">Scanning Option Chains for Max Pain Deviation…</div>
+            <div style="font-size:10px;color:var(--t2);">Evaluating 192 F&O instruments and directional alignment.</div>
+          </td></tr>`;
+          return;
+        }
+
+        if (rows.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;padding:48px 16px;color:var(--t2);">
+            <div style="font-size:24px;margin-bottom:8px;">🔍</div>
+            <div style="font-size:12px;font-weight:700;color:var(--t1);margin-bottom:4px;">No stocks match current Max Pain filter</div>
+            <div style="font-size:10px;color:var(--t2);">Try selecting 'ALL DEVIATIONS' on the stats bar above.</div>
+          </td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = rows.map((s, idx) => {
+          const spreadCls = s.spread_pct > 0 ? 'bull' : (s.spread_pct < 0 ? 'bear' : '');
+          const spreadSign = s.spread_pct > 0 ? '+' : '';
+          const convCls = s.conviction === 'STRONG' ? (s.direction === 'UP' ? 'tag-green' : 'tag-red') : (s.conviction === 'MODERATE' ? 'tag-blue' : (s.conviction === 'CONTRA' ? 'tag-purple' : 'tag-muted'));
+          const biasArrow = s.direction === 'UP' ? '▲' : (s.direction === 'DOWN' ? '▼' : '—');
+
+          return `<tr>
+            <td class="rank">${idx + 1}</td>
+            <td class="sym" style="font-weight:800;color:var(--t1);">${s.symbol}</td>
+            <td class="mono">₹${s.spot_ltp.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+            <td class="mono neu">${s.atm_strike.toLocaleString('en-IN')}</td>
+            <td class="mono" style="font-weight:700;color:var(--cyn);">${s.max_pain.toLocaleString('en-IN')}</td>
+            <td class="mono ${spreadCls}" style="font-weight:800;">${spreadSign}${s.spread_pct.toFixed(2)}%</td>
+            <td><span class="cbadge ${convCls}" style="font-size:9px;padding:2px 6px;">${biasArrow} ${s.conviction} (${s.score > 0 ? '+' : ''}${s.score})</span></td>
+            <td>${futBadge(s.fut_buildup)}</td>
+            <td class="mono" style="color:${s.pcr_status === 'CONFIRMS' ? 'var(--bull)' : 'var(--t2)'};">${s.pcr != null ? s.pcr.toFixed(3) : '—'}</td>
+            <td class="mono ${s.oi_spurt_pct > 0 ? 'bull' : (s.oi_spurt_pct < 0 ? 'bear' : '')}">${s.oi_spurt_pct > 0 ? '+' : ''}${s.oi_spurt_pct}%</td>
+            <td style="font-size:10px;color:#cbd5e1;text-align:left;max-width:320px;">${_escapeHtml(s.read)}</td>
+          </tr>`;
+        }).join('');
+        return;
+      }
+
       // Regular Master Board / Futures Buildup view
+      if (mpContainer) mpContainer.style.display = 'none';
       if (hmContainer) hmContainer.style.display = 'none';
       if (boardTbl) boardTbl.style.display = 'table';
       if (confLeg) confLeg.style.display = 'flex';
@@ -6335,6 +6601,12 @@
     function fil(type, btn) {
       activeFilter = type;
       _subBuildupFilter = 'all';
+      if (type === 'maxpain') {
+        _subPainFilter = 'ALL';
+        if (!_maxpainData.length) {
+          loadMaxPainDevData();
+        }
+      }
       document.querySelectorAll('.fb .fbtn').forEach(b => b.classList.remove('on'));
       if (btn) btn.classList.add('on');
       renderBoard();

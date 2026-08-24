@@ -220,16 +220,25 @@ def fetch_options_chain(kite, symbol: str, expiry_date=None) -> list:
     Fetch options chain for `symbol` from Kite.
     Returns list of {strike, ce_oi, ce_bid, ce_ask, pe_oi, pe_bid, pe_ask}.
     Handles failures gracefully, returns [] on error.
+    Instruments are always loaded from SQLite (tradesignal_cache.db) — never
+    from a direct kite.instruments() call, which bypasses the local DB and
+    is subject to Kite rate-limits and session availability.
     """
     global _nfo_instruments_cache, _nfo_instruments_fetch_time
     try:
         time.sleep(API_CALL_DELAY_SEC)
-        # Fetch instruments only once per hour to avoid rate limits
-        now = datetime.now()
-        if _nfo_instruments_cache is None or _nfo_instruments_fetch_time is None or (now - _nfo_instruments_fetch_time).total_seconds() > 3600:
-            _nfo_instruments_cache = kite.instruments("NFO")
-            _nfo_instruments_fetch_time = now
-            
+        # Load NFO instruments from SQLite DB (populated by daily sync job).
+        # Re-use module-level cache to avoid repeated DB reads within a scan cycle.
+        if _nfo_instruments_cache is None:
+            try:
+                from db_instruments import get_cached_instruments
+                _nfo_instruments_cache = get_cached_instruments("NFO")
+                _nfo_instruments_fetch_time = datetime.now()
+                log.info(f"[oi_engine] Loaded {len(_nfo_instruments_cache)} NFO instruments from SQLite.")
+            except Exception as db_err:
+                log.error(f"[oi_engine] Failed to load NFO instruments from SQLite: {db_err}")
+                return []
+
         instruments = _nfo_instruments_cache
         sym_instruments = [
             i for i in instruments

@@ -13,6 +13,7 @@ from .market_agent import MarketAgent
 from .prediction_agent import PredictionAgent
 from .alert_dispatch_agent import AlertDispatchAgent
 from .ema_convergence_agent import EMAConvergenceAgent
+from .max_pain_agent import MaxPainAgent
 
 __all__ = [
     'BaseAgent',
@@ -28,4 +29,6 @@ __all__ = [
     'PredictionAgent',
     'AlertDispatchAgent',
     'EMAConvergenceAgent',
+    'MaxPainAgent',
 ]
+

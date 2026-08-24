@@ -97,13 +97,13 @@ def get_agentic_orchestrator():
                     from agents import (
                         Orchestrator, KiteDataAgent, SynergyAgent, EMAAgent,
                         FNOTrapAgent, MarketAgent, PredictionAgent, AlertDispatchAgent,
-                        EMAConvergenceAgent
+                        EMAConvergenceAgent, MaxPainAgent
                     )
                 except ImportError:
                     from app.backend.agents import (
                         Orchestrator, KiteDataAgent, SynergyAgent, EMAAgent,
                         FNOTrapAgent, MarketAgent, PredictionAgent, AlertDispatchAgent,
-                        EMAConvergenceAgent
+                        EMAConvergenceAgent, MaxPainAgent
                     )
                 orch = Orchestrator()
                 data_agent = KiteDataAgent(name="KiteDataAgent")
@@ -113,6 +113,7 @@ def get_agentic_orchestrator():
                 market_agent = MarketAgent(name="MarketAgent")
                 prediction_agent = PredictionAgent(name="PredictionAgent")
                 convergence_agent = EMAConvergenceAgent(name="EMAConvergenceAgent")
+                max_pain_agent = MaxPainAgent(name="MaxPainAgent")
                 dispatch_agent = AlertDispatchAgent(
                     name="AlertDispatchAgent",
                     telegram_token=os.environ.get('TELEGRAM_BOT_TOKEN', '').strip() or None,
@@ -128,6 +129,7 @@ def get_agentic_orchestrator():
                 orch.register_agent(prediction_agent)
                 orch.register_agent(dispatch_agent)
                 orch.register_agent(convergence_agent)
+                orch.register_agent(max_pain_agent)
 
                 dispatch_agent.attach_socketio(socketio)
                 orch.start_all()
@@ -144,6 +146,9 @@ def get_agentic_orchestrator():
                 # Cache convergence agent reference for REST endpoint
                 global _agentic_convergence_agent
                 _agentic_convergence_agent = orch.get_agent("EMAConvergenceAgent")
+                # Cache MaxPainAgent reference for REST endpoint
+                global _agentic_max_pain_agent
+                _agentic_max_pain_agent = orch.get_agent("MaxPainAgent")
                 # D9: Register graceful shutdown hook
                 import atexit as _atexit
                 _atexit.register(lambda: _global_orchestrator.stop_all(timeout=2.0) if _global_orchestrator else None)
@@ -239,6 +244,27 @@ def ema_convergence_watchlist():
     })
 
 
+@app.route('/api/maxpain/deviation')
+def api_maxpain_deviation():
+    """GET /api/maxpain/deviation?force=0  →  Returns the 30-minute cached Max Pain deviation matrix."""
+    force = request.args.get('force', '0') in ('1', 'true', 'True')
+    agent = _agentic_max_pain_agent
+    if agent is None:
+        orch = get_agentic_orchestrator()
+        if orch:
+            agent = orch.get_agent('MaxPainAgent')
+    if agent is None:
+        try:
+            from agents.max_pain_agent import MaxPainAgent
+            agent = MaxPainAgent()
+        except ImportError:
+            from app.backend.agents.max_pain_agent import MaxPainAgent
+            agent = MaxPainAgent()
+
+    result = agent.get_latest_deviation_matrix(force=force)
+    return jsonify(result)
+
+
 @app.route('/api/backend-version')
 def backend_version():
     return jsonify({
@@ -262,13 +288,35 @@ KITE_INTERVAL_MAP = {
     '60': '60minute', 'D': 'day'
 }
 OI_INSTRUMENTS = {'NIFTY50', 'BANKNIFTY', 'FINNIFTY'}
-INSTRUMENT_TOKENS = {
-    'NIFTY50': 256265, 'BANKNIFTY': 260105, 'FINNIFTY': 257801,
-    'SENSEX': 265,                          # BSE Sensex index token
-    'RELIANCE': 738561, 'HDFCBANK': 341249, 'INFY': 408065,
-    'TCS': 2953217, 'ICICIBANK': 1270529, 'SBIN': 779521, 'AXISBANK': 1510401,
-}
-EXCHANGE_MAP = {k: 'NSE' for k in INSTRUMENT_TOKENS}
+# INSTRUMENT_TOKENS — seeded at startup from SQLite (no hardcoded values).
+# Used only for WebSocket subscription management via /kite/instruments API.
+INSTRUMENT_TOKENS: dict = {}
+EXCHANGE_MAP: dict = {}
+
+def _seed_instrument_tokens_from_db():
+    """Populate INSTRUMENT_TOKENS with NSE indices from SQLite at startup."""
+    global INSTRUMENT_TOKENS, EXCHANGE_MAP
+    try:
+        with sqlite3.connect(DB_PATH) as conn:
+            rows = conn.execute(
+                "SELECT tradingsymbol, instrument_token, exchange FROM instruments "
+                "WHERE segment = 'INDICES' AND exchange IN ('NSE', 'BSE')"
+            ).fetchall()
+            for sym, tok, exch in rows:
+                INSTRUMENT_TOKENS[sym] = int(tok)
+                EXCHANGE_MAP[sym] = exch
+        logging.info(f"[Startup] Seeded {len(INSTRUMENT_TOKENS)} index tokens from SQLite DB.")
+        # Populate SYNTHETIC_VOLUME_INDICES after INSTRUMENT_TOKENS is seeded
+        global SYNTHETIC_VOLUME_INDICES
+        nifty50_tok = INSTRUMENT_TOKENS.get('NIFTY 50') or INSTRUMENT_TOKENS.get('NIFTY50')
+        sensex_tok  = INSTRUMENT_TOKENS.get('SENSEX')
+        if nifty50_tok:
+            SYNTHETIC_VOLUME_INDICES[nifty50_tok] = 'NIFTY50'
+        if sensex_tok:
+            SYNTHETIC_VOLUME_INDICES[sensex_tok] = 'SENSEX'
+        logging.info(f"[Startup] SYNTHETIC_VOLUME_INDICES seeded: {list(SYNTHETIC_VOLUME_INDICES.values())}")
+    except Exception as e:
+        logging.warning(f"[Startup] Could not seed INSTRUMENT_TOKENS from DB: {e}")
 
 _kite_candle_cache: dict = {}
 _kite_cache_lock = threading.Lock()
@@ -305,11 +353,9 @@ INDEX_CONSTITUENTS = {
 }
 
 # Maps instrument token → index name for automatic synthetic volume intercept.
-# Add new indices here; the engine picks them up automatically.
-SYNTHETIC_VOLUME_INDICES = {
-    INSTRUMENT_TOKENS['NIFTY50']: 'NIFTY50',
-    INSTRUMENT_TOKENS['SENSEX']:  'SENSEX',
-}
+# Populated by _seed_instrument_tokens_from_db() at startup — empty until then.
+# Cannot be populated at module load time because INSTRUMENT_TOKENS is empty until seeded.
+SYNTHETIC_VOLUME_INDICES: dict = {}
 
 _nifty_volume_cache = {}          # TTL cache: (token, date_str, interval) → (timestamp, candles)
 CACHE_TTL_SECONDS = 300           # 5-minute TTL
@@ -537,22 +583,64 @@ def _chart_tick_broadcaster(ticks):
             except Exception as _e:
                 pass
 
-def _resolve_sym_token(sym):
-    """Resolve a symbol string to its NSE instrument token using the cached instruments list."""
-    global _instruments_cache
-    if not _instruments_cache:
-        try:
+# ── Canonical symbol→index aliases for NSE indices ──
+_INDEX_ALIASES: dict[str, str] = {
+    'NIFTY50':        'NIFTY 50',
+    'NIFTY':          'NIFTY 50',
+    'BANKNIFTY':      'NIFTY BANK',
+    'NIFTYBANK':      'NIFTY BANK',
+    'FINNIFTY':       'NIFTY FIN SERVICE',
+    'NIFTYFINSERVICE':'NIFTY FIN SERVICE',
+    'INDIAVIX':       'INDIA VIX',
+    'SENSEX':         'SENSEX',
+}
+
+def _resolve_token(symbol: str, db=None) -> int | None:
+    """
+    Canonical token resolver. Queries ONLY the SQLite instruments table.
+    Returns None if symbol is not found — never returns a hardcoded fallback.
+    Priority: NSE equity → NSE index alias → BSE equity.
+    """
+    if not symbol:
+        return None
+    sym = symbol.strip().upper()
+    try:
+        if db is None:
             db = get_db()
-            rows = db.execute(
-                "SELECT instrument_token, tradingsymbol FROM instruments WHERE exchange='NSE'"
-            ).fetchall()
-            _instruments_cache = [dict(r) for r in rows]
-        except Exception:
-            return None
-    for inst in (_instruments_cache or []):
-        if inst.get('tradingsymbol') == sym or inst.get('symbol') == sym:
-            return inst.get('instrument_token')
+        # 1. Direct NSE equity / F&O match
+        row = db.execute(
+            "SELECT instrument_token FROM instruments "
+            "WHERE tradingsymbol = ? AND exchange = 'NSE' LIMIT 1", (sym,)
+        ).fetchone()
+        if row:
+            return int(row[0])
+        # 2. NSE index alias (e.g. NIFTY50 → 'NIFTY 50')
+        alias = _INDEX_ALIASES.get(sym)
+        if alias:
+            row = db.execute(
+                "SELECT instrument_token FROM instruments "
+                "WHERE tradingsymbol = ? AND exchange = 'NSE' LIMIT 1", (alias,)
+            ).fetchone()
+            if row:
+                return int(row[0])
+        # 3. BSE equity fallback
+        row = db.execute(
+            "SELECT instrument_token FROM instruments "
+            "WHERE tradingsymbol = ? AND exchange = 'BSE' LIMIT 1", (sym,)
+        ).fetchone()
+        if row:
+            return int(row[0])
+    except Exception as e:
+        logging.warning(f"[_resolve_token] DB lookup failed for '{sym}': {e}")
     return None
+
+
+def _resolve_sym_token(sym: str) -> int | None:
+    """Legacy alias — delegates to _resolve_token via app context."""
+    try:
+        return _resolve_token(sym, get_db())
+    except Exception:
+        return None
 
 # ── Database path ─
 DB_PATH = os.path.join(os.path.dirname(__file__), 'tradesignal_cache.db')
@@ -1840,9 +1928,13 @@ def kite_historical():
     from_str = request.args.get('from', '')
     to_str = request.args.get('to', '')
     include_oi = request.args.get('oi', '0') == '1' and symbol in OI_INSTRUMENTS
-    token = int(token) if token else INSTRUMENT_TOKENS.get(symbol)
+    if token:
+        token = int(token)
+    else:
+        db = get_db()
+        token = _resolve_token(symbol, db)
     if not token:
-        return jsonify({'status': 'error', 'message': f"Unknown symbol '{symbol}'."}), 400
+        return jsonify({'status': 'error', 'message': f"Unknown symbol '{symbol}'. Not found in instrument database."}), 400
     interval = KITE_INTERVAL_MAP.get(str(interval_raw), '5minute')
     from_dt = _parse_datetime(from_str) if from_str else dt.now(IST).replace(hour=9, minute=15, second=0, microsecond=0)
     to_dt = _parse_datetime(to_str) if to_str else dt.now(IST)
@@ -1908,7 +2000,9 @@ def kite_ltp():
 
 @app.route('/kite/screener', methods=['GET'])
 def kite_screener():
-    symbols_raw = request.args.get('symbols', ','.join(INSTRUMENT_TOKENS.keys()))
+    symbols_raw = request.args.get('symbols', '')
+    if not symbols_raw:
+        return jsonify({'status': 'error', 'message': 'symbols parameter is required (comma-separated list)'}), 400
     interval_raw = request.args.get('interval', '5')
     symbols = [s.strip().upper() for s in symbols_raw.split(',') if s.strip()]
     entry_iv = KITE_INTERVAL_MAP.get(str(interval_raw), '5minute')
@@ -1918,9 +2012,10 @@ def kite_screener():
     kite = get_kite()
     if not kite:
         return jsonify({'status': 'error', 'message': 'No Kite session available.'}), 401
+    db = get_db()
     results = []
     for i, sym in enumerate(symbols):
-        token = INSTRUMENT_TOKENS.get(sym)
+        token = _resolve_token(sym, db)
         if not token:
             continue
         if i > 0:
@@ -1970,7 +2065,10 @@ def kite_screener():
 def kite_ws_start():
     global _kite_ws_thread, _kite_ws_running, _kite_ws_stop_flag
     data = request.get_json(force=True) or {}
-    tokens = [int(t) for t in data.get('tokens', list(INSTRUMENT_TOKENS.values()))]
+    tokens = [int(t) for t in data.get('tokens', [])]
+    if not tokens:
+        # Default to all seeded index tokens if caller sends no tokens
+        tokens = list(INSTRUMENT_TOKENS.values())
     if _kite_ws_running:
         return jsonify({'status': 'ok', 'message': 'WebSocket already running'})
     _kite_ws_stop_flag = False
@@ -2102,10 +2200,17 @@ def kite_instruments_get():
     search = request.args.get('search', '').upper()
     exchange = request.args.get('exchange', 'NSE').upper()
     if not search:
-        return jsonify({'status': 'ok', 'instruments': [
-            {'symbol': k, 'token': v, 'exchange': EXCHANGE_MAP.get(k, 'NSE')}
-            for k, v in INSTRUMENT_TOKENS.items()
-        ]})
+        try:
+            db = get_db()
+            rows = db.execute(
+                "SELECT tradingsymbol, instrument_token, exchange FROM instruments "
+                "WHERE segment = 'INDICES' AND exchange IN ('NSE', 'BSE') ORDER BY tradingsymbol LIMIT 100"
+            ).fetchall()
+            return jsonify({'status': 'ok', 'instruments': [
+                {'symbol': r[0], 'token': r[1], 'exchange': r[2]} for r in rows
+            ]})
+        except Exception as e:
+            return jsonify({'status': 'error', 'message': str(e)}), 502
     try:
         db = get_db()
         if exchange == 'ALL':
@@ -2162,26 +2267,16 @@ def kite_instruments_remove(symbol):
 
 def get_historical_candles(kite, symbol, interval, days_back=1, limit=None):
     """Get historical candles for a symbol with short-lived in-memory caching and live price stitching."""
-    global _instruments_cache, _historical_candle_cache
-    if not _instruments_cache:
-        try:
-            from db_instruments import get_cached_instruments
-            _instruments_cache = get_cached_instruments("NSE") + get_cached_instruments("NFO") + get_cached_instruments("BSE")
-        except Exception as e:
-            logging.error(f"Error loading instruments cache in get_historical_candles: {e}")
+    global _historical_candle_cache
 
-    # Find token — NSE primary, BSE fallback
-    token = None
-    if _instruments_cache:
-        for inst in _instruments_cache:
-            if inst.get('tradingsymbol') == symbol and inst.get('exchange') == 'NSE':
-                token = inst.get('instrument_token')
-                break
-        if not token:
-            for inst in _instruments_cache:
-                if inst.get('tradingsymbol') == symbol and inst.get('exchange') == 'BSE':
-                    token = inst.get('instrument_token')
-                    break
+    # Resolve token via direct SQLite connection (not get_db() — this runs in background threads
+    # outside Flask request context, so Flask's g object is unavailable).
+    try:
+        with sqlite3.connect(DB_PATH) as _conn:
+            token = _resolve_token(symbol, _conn)
+    except Exception as e:
+        logging.error(f"[get_historical_candles] Token resolution failed for '{symbol}': {e}")
+        token = None
 
     cache_key = (symbol, interval, days_back, limit)
     now = dt.now()
@@ -3321,13 +3416,7 @@ def equity_list():
             _instruments_cache = cache_get_instruments(db)
             
         if not _instruments_cache:
-            # Return minimal demo F&O stocks for offline mode
-            demo_stocks = [
-                {'tradingsymbol': 'RELIANCE', 'name': 'RELIANCE INDUSTRIES LTD', 'instrument_token': 738561, 'exchange': 'NSE'},
-                {'tradingsymbol': 'TCS', 'name': 'TATA CONSULTANCY SERVICES LTD', 'instrument_token': 2953217, 'exchange': 'NSE'},
-                {'tradingsymbol': 'ITC', 'name': 'ITC LTD', 'instrument_token': 424961, 'exchange': 'NSE'}
-            ]
-            return jsonify({'stocks': demo_stocks})
+            return jsonify({'error': 'Instrument database not loaded. Please sync instruments first via Settings → Sync Instruments.'}), 503
 
         fno_names = set()
         for i in _instruments_cache:
@@ -3628,9 +3717,8 @@ def historical():
                 stale = cache_get_ohlcv(db, token, from_date_str, to_date_str, interval)
                 if stale:
                     return jsonify({'candles': stale, 'source': 'stale_cache'})
-                # Generate demo data for offline mode
-                demo_candles = generate_demo_candles(token, from_date, to_date, interval)
-                return jsonify({'candles': demo_candles, 'source': 'demo'})
+                # No demo data — return empty with offline indicator
+                return jsonify({'candles': [], 'source': 'offline', 'error': 'No Kite session and no cached data available for this token'})
 
             # Extend to_date to end-of-day so today's intraday bars (9:15–15:30) are included.
             to_date_intraday = to_date.replace(hour=23, minute=59, second=59)
@@ -3691,9 +3779,8 @@ def historical():
                     stale = cache_get_ohlcv(db, token, from_date_str, to_date_str, interval)
                     if stale:
                         return jsonify({'candles': stale, 'source': 'stale_cache'})
-                    # Generate demo data for offline mode
-                    demo_candles = generate_demo_candles(token, from_date, to_date, interval)
-                    return jsonify({'candles': demo_candles, 'source': 'demo'})
+                    # No Kite and no cache — return empty offline response
+                    return jsonify({'candles': [], 'source': 'offline', 'error': 'No Kite session and no cached data available for this token'})
 
                 data = kite.historical_data(token, from_date, to_date, interval)
                 cache_store_ohlcv(db, token, data, interval)
@@ -3711,9 +3798,8 @@ def historical():
                 stale = cache_get_ohlcv(db, token, from_date_str, to_date_str, interval)
                 if stale:
                     return jsonify({'candles': stale, 'source': 'stale_cache'})
-                # Generate demo data for offline mode
-                demo_candles = generate_demo_candles(token, from_date, to_date, interval)
-                return jsonify({'candles': demo_candles, 'source': 'demo'})
+                # No Kite and no cache — return empty offline response
+                return jsonify({'candles': [], 'source': 'offline', 'error': 'No Kite session and no cached data available for this token'})
 
             data = kite.historical_data(token, from_date, to_date, interval)
             cache_store_ohlcv(db, token, data, interval)
@@ -3930,36 +4016,13 @@ def historical_analytics():
         days_str = request.args.get('days', '90')
         days = int(days_str)
 
-        # 1. Resolve Symbol to Token
-        token = None
-        normalized_symbol = symbol.replace(' ', '').upper()
-        
-        # Handle Indices
-        if normalized_symbol == 'NIFTY50' or normalized_symbol == 'NIFTY50':
-            token = 256265
-        elif normalized_symbol == 'NIFTYBANK' or normalized_symbol == 'BANKNIFTY':
-            token = 260105
-        elif normalized_symbol == 'NIFTYFINSERVICE' or normalized_symbol == 'FINNIFTY':
-            token = 257801
-        elif normalized_symbol == 'INDIAVIX':
-            token = 264969
-        elif normalized_symbol in INSTRUMENT_TOKENS:
-            token = INSTRUMENT_TOKENS[normalized_symbol]
-        else:
-            # Look up in global instruments cache
-            global _instruments_cache
-            if _instruments_cache:
-                for inst in _instruments_cache:
-                    if inst.get('tradingsymbol') == symbol:
-                        token = inst.get('instrument_token')
-                        break
-            
-            # Default fallback token if not found
-            if not token:
-                token = 738561  # RELIANCE fallback
+        # 1. Resolve Symbol to Token — always via SQLite, no hardcoded fallback
+        db = get_db()
+        token = _resolve_token(symbol, db)
+        if not token:
+            return jsonify({'error': f"Symbol '{symbol}' not found in instrument database. Please check the symbol and try again."}), 404
 
         # 2. Retrieve Historical Daily Candles
-        db = get_db()
         # Fetch at least 365 calendar days to allow the 200 EMA to fully mature and stabilize
         from_date = dt.now() - timedelta(days=max(days + 40, 365))
         to_date = dt.now()
@@ -3985,12 +4048,9 @@ def historical_analytics():
             # Offline mode / cache retrieval
             candles = cache_get_ohlcv(db, token, from_date_str, to_date_str, 'day')
 
-        # Generate fallback demo candles if no cache and no Kite
+        # No demo candles — return clear error if no real data available
         if not candles:
-            candles = generate_demo_candles(token, from_date, to_date, 'day')
-
-        if not candles:
-            return jsonify({'error': 'No historical data found for symbol'}), 404
+            return jsonify({'error': f'No historical data found for {symbol}. Ensure Kite session is active or data is cached.'}), 404
 
         # 3. Perform Advanced Quantitative Calculations
         # Sort ascending to calculate indicators chronologically
@@ -4427,32 +4487,11 @@ def historical_analytics_bulk():
         for symbol in symbols:
             row = {'symbol': symbol, 'status': 'OK'}
             try:
-                # ── Resolve token ──
-                token = None
-                normalized_symbol = symbol.replace(' ', '').upper()
-
-                if normalized_symbol in ('NIFTY50', 'NIFTY'):
-                    token = 256265
-                elif normalized_symbol in ('NIFTYBANK', 'BANKNIFTY'):
-                    token = 260105
-                elif normalized_symbol in ('NIFTYFINSERVICE', 'FINNIFTY'):
-                    token = 257801
-                elif normalized_symbol == 'INDIAVIX':
-                    token = 264969
-                elif normalized_symbol in INSTRUMENT_TOKENS:
-                    token = INSTRUMENT_TOKENS[normalized_symbol]
-                else:
-                    global _instruments_cache
-                    if not _instruments_cache:
-                        _instruments_cache = cache_get_instruments(db)
-                    if _instruments_cache:
-                        for inst in _instruments_cache:
-                            if inst.get('tradingsymbol') == symbol and inst.get('exchange') == 'NSE':
-                                token = inst.get('instrument_token')
-                                break
+                # ── Resolve token via SQLite — no hardcoded fallback ──
+                token = _resolve_token(symbol, db)
 
                 if not token:
-                    row['status'] = 'ERROR: Token not found'
+                    row['status'] = f'ERROR: Symbol not found in instrument database'
                     results.append(row)
                     continue
 
@@ -4476,10 +4515,7 @@ def historical_analytics_bulk():
                         candles = cache_get_ohlcv(db, token, from_date_str, to_date_str, 'day')
                 else:
                     candles = cache_get_ohlcv(db, token, from_date_str, to_date_str, 'day')
-
-                if not candles:
-                    candles = generate_demo_candles(token, from_date, to_date, 'day')
-
+                # No demo candles — report as insufficient data if not available
                 if not candles or len(candles) < 10:
                     row['status'] = 'ERROR: Insufficient data'
                     results.append(row)
@@ -4905,17 +4941,7 @@ def api_traction_board():
 
         for symbol in symbols:
             try:
-                norm_sym = re.sub(r'[^A-Z0-9]', '', symbol)
-                token = INSTRUMENT_TOKENS.get(symbol) or INSTRUMENT_TOKENS.get(norm_sym)
-                if not token:
-                    global _instruments_cache
-                    if not _instruments_cache:
-                        _instruments_cache = cache_get_instruments(db)
-                    if _instruments_cache:
-                        for inst in _instruments_cache:
-                            if inst.get('tradingsymbol') == symbol and inst.get('exchange') == 'NSE':
-                                token = inst.get('instrument_token')
-                                break
+                token = _resolve_token(symbol, db)
 
                 from_date = dt.now() - timedelta(days=max(period + 40, 120))
                 to_date = dt.now()
@@ -4938,10 +4964,7 @@ def api_traction_board():
                     candles = cache_get_ohlcv(db, token, from_date_str, to_date_str, 'day')
 
                 if not candles or len(candles) < 5:
-                    if token:
-                        candles = generate_demo_candles(token, from_date, to_date, 'day')
-                    else:
-                        continue
+                    continue  # No token resolved or no real data available — skip symbol
 
                 candles.sort(key=lambda x: str(x.get('date', '')))
                 window_candles = candles[-period:] if len(candles) >= period else candles
@@ -12407,6 +12430,9 @@ if __name__ == '__main__':
     try:
         # Instruments DB sync (weekly, no Kite calls at boot)
         start_instruments_sync_scheduler()
+
+        # Seed WebSocket index token map from SQLite DB (no hardcoded values)
+        _seed_instrument_tokens_from_db()
 
         # Expiry engine (disabled)
         # from expiry_engine import start_expiry_engine
