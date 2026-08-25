@@ -2524,6 +2524,111 @@
       color: var(--t2);
     }
 
+    /* ── WATCHLIST PANEL ── */
+    #watchlist-container {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .wl-panel {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      height: 100%;
+      background: var(--bg);
+    }
+    .wl-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--b);
+      background: rgba(3,9,18,.7);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+    .wl-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--t1);
+      white-space: nowrap;
+    }
+    .wl-search-wrap {
+      flex: 1;
+      min-width: 180px;
+      max-width: 340px;
+    }
+    .wl-search {
+      width: 100%;
+      box-sizing: border-box;
+      background: rgba(15,23,42,.8);
+      border: 1px solid var(--b);
+      border-radius: 6px;
+      color: var(--t1);
+      font-size: 11px;
+      padding: 6px 10px;
+      outline: none;
+      transition: border-color .2s;
+    }
+    .wl-search:focus {
+      border-color: var(--acc);
+      box-shadow: 0 0 0 2px rgba(99,102,241,.2);
+    }
+    .wl-suggestions {
+      position: absolute;
+      top: calc(100% + 2px);
+      left: 0;
+      right: 0;
+      background: #0f172a;
+      border: 1px solid var(--b);
+      border-radius: 6px;
+      z-index: 999;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0,0,0,.5);
+    }
+    .wl-sug-item {
+      padding: 7px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--t1);
+      cursor: pointer;
+      transition: background .12s;
+    }
+    .wl-sug-item:hover {
+      background: rgba(99,102,241,.2);
+      color: var(--acc);
+    }
+    .wl-rm-btn {
+      background: transparent;
+      border: 1px solid rgba(239,68,68,.4);
+      border-radius: 4px;
+      color: #ef4444;
+      font-size: 10px;
+      padding: 2px 6px;
+      cursor: pointer;
+      transition: background .15s;
+      min-width: 28px;
+      min-height: 24px;
+    }
+    .wl-rm-btn:hover {
+      background: rgba(239,68,68,.15);
+    }
+    .wl-table-wrap {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: auto;
+    }
+    .wl-table-wrap::-webkit-scrollbar { width: 3px; }
+    .wl-table-wrap::-webkit-scrollbar-thumb { background: var(--b); border-radius: 2px; }
+    @media (max-width: 600px) {
+      .wl-header { flex-direction: column; align-items: stretch; }
+      .wl-search-wrap { max-width: 100%; }
+    }
+
     /* Max Pain Stats Bar */
     .maxpain-stats-bar {
       display: grid;
@@ -4494,9 +4599,11 @@
             <button class="fbtn" onclick="fil('prem',this)">🔥 Gain≥100%</button>
             <button class="fbtn" onclick="fil('aligned',this)">✅ TF Aligned</button>
             <button class="fbtn" onclick="fil('maxpain',this)">🎯 Max Pain Dev</button>
+            <button class="fbtn" onclick="fil('watchlist',this)">📋 Watch List</button>
           </div>
           <div id="futbld-stats-container" style="display:none;"></div>
           <div id="maxpain-stats-container" style="display:none;"></div>
+          <div id="watchlist-container" style="display:none;"></div>
           <div id="conf-legend-bar" style="padding:4px 8px;font-size:8px;color:#cbd5e1;border-bottom:1px solid var(--b);
           display:flex;gap:10px;align-items:center;background:rgba(3,9,18,.5);flex-shrink:0;">
             <span style="color:#ffffff;font-weight:700;">Confluence Dots:</span>
@@ -4643,6 +4750,10 @@
   <script>
     // --- LIVE DATA (populated by fetchAll + Socket.IO) ---
     let STOCKS = [];
+    let _watchlistSymbols = JSON.parse(localStorage.getItem('ts_watchlist') || '[]');
+    let _wlSearchQuery = '';
+    let _wlSortCol = null;
+    let _wlSortDir = -1; // -1 = desc, +1 = asc
     let ALERTS = [];
     let PREM_ALERTS = [];       // Premium Spike Alerts from /api/option-gainers-alerts
     let _premExpanded = new Set(); // Expanded stock symbols for grouped Prem Spikes
@@ -5351,6 +5462,20 @@
     }
 
     function renderBoard() {
+      if (activeFilter === 'watchlist') {
+        const statsContainer = document.getElementById('futbld-stats-container');
+        const mpContainer = document.getElementById('maxpain-stats-container');
+        const confLeg = document.getElementById('conf-legend-bar');
+        const boardBody = document.getElementById('board-body');
+        const wlContainer = document.getElementById('watchlist-container');
+        if (statsContainer) statsContainer.style.display = 'none';
+        if (mpContainer) mpContainer.style.display = 'none';
+        if (confLeg) confLeg.style.display = 'none';
+        if (boardBody) boardBody.style.display = 'none';
+        if (wlContainer) wlContainer.style.display = 'flex';
+        renderWatchlist();
+        return;
+      }
       const statsContainer = document.getElementById('futbld-stats-container');
       const mpContainer = document.getElementById('maxpain-stats-container');
       const confLeg = document.getElementById('conf-legend-bar');
@@ -5363,6 +5488,8 @@
         if (confLeg) confLeg.style.display = 'none';
         if (boardTbl) boardTbl.style.display = 'none';
         if (hmContainer) hmContainer.style.display = 'block';
+        const _wlC = document.getElementById('watchlist-container'); if (_wlC) _wlC.style.display = 'none';
+        const _bbH = document.getElementById('board-body'); if (_bbH) _bbH.style.display = 'flex';
 
         const mcEl = document.getElementById('mc');
         if (mcEl) mcEl.textContent = STOCKS.length;
@@ -5375,6 +5502,8 @@
         if (boardTbl) boardTbl.style.display = 'table';
         if (confLeg) confLeg.style.display = 'none';
         if (statsContainer) statsContainer.style.display = 'none';
+        const _wlC = document.getElementById('watchlist-container'); if (_wlC) _wlC.style.display = 'none';
+        const _bbM = document.getElementById('board-body'); if (_bbM) _bbM.style.display = 'flex';
 
         if (mpContainer) {
           mpContainer.style.display = 'block';
@@ -5494,6 +5623,8 @@
       if (hmContainer) hmContainer.style.display = 'none';
       if (boardTbl) boardTbl.style.display = 'table';
       if (confLeg) confLeg.style.display = 'flex';
+      const _boardBody = document.getElementById('board-body'); if (_boardBody) _boardBody.style.display = 'flex';
+      const _wlC2 = document.getElementById('watchlist-container'); if (_wlC2) _wlC2.style.display = 'none';
 
       if (statsContainer) {
         if (activeFilter === 'futbld') {
@@ -5543,17 +5674,17 @@
         <th>#</th><th>SYMBOL</th>
         <th class="${_sc('cap')}" onclick="sortBoard('cap')">CAP</th>
         <th class="${_sc('spot')}" onclick="sortBoard('spot')">SPOT%</th>
+        <th class="${_sc('fut')}" onclick="sortBoard('fut')">FUT B/U</th>
+        <th class="${_sc('oiChg')}" onclick="sortBoard('oiChg')">OI%</th>
         <th>SPOT PRICE</th>
         <th class="${_sc('futChg')}" onclick="sortBoard('futChg')">FUT%</th>
         <th class="${_sc('dxcnt')}" onclick="sortBoard('dxcnt')">DXCNT</th>
         <th class="${_sc('gap')}" onclick="sortBoard('gap')">GAP%</th>
         <th class="${_sc('inst')}" onclick="sortBoard('inst')">INST</th>
-        <th class="${_sc('fut')}" onclick="sortBoard('fut')">FUT B/U</th>
         <th class="${_sc('rvol')}" onclick="sortBoard('rvol')">RVOL</th>
         <th class="${_sc('fhS')}" onclick="sortBoard('fhS')">FH VOL</th>
         <th class="${_sc('e9h')}" onclick="sortBoard('e9h')">E9H</th>
         <th class="${_sc('tf')}" onclick="sortBoard('tf')">TF</th>
-        <th class="${_sc('oiChg')}" onclick="sortBoard('oiChg')">OI%</th>
         <th class="${_sc('score')}" onclick="sortBoard('score')">SCORE</th>
       </tr>`;
         } else {
@@ -5561,17 +5692,17 @@
         <th>#</th><th>SYMBOL</th>
         <th class="${_sc('cap')}" onclick="sortBoard('cap')">CAP</th>
         <th class="${_sc('spot')}" onclick="sortBoard('spot')">SPOT%</th>
+        <th class="${_sc('fut')}" onclick="sortBoard('fut')">FUT B/U</th>
+        <th class="${_sc('oiChg')}" onclick="sortBoard('oiChg')">OI%</th>
         <th class="${_sc('lin')}" onclick="sortBoard('lin')">LIN%</th>
         <th class="${_sc('dxcnt')}" onclick="sortBoard('dxcnt')">DXCNT</th>
         <th class="${_sc('gain')}" onclick="sortBoard('gain')">GAIN%</th>
         <th class="${_sc('gap')}" onclick="sortBoard('gap')">GAP%</th>
         <th class="${_sc('inst')}" onclick="sortBoard('inst')">INST</th>
-        <th class="${_sc('fut')}" onclick="sortBoard('fut')">FUT B/U</th>
         <th class="${_sc('rvol')}" onclick="sortBoard('rvol')">RVOL</th>
         <th class="${_sc('fhS')}" onclick="sortBoard('fhS')">FH VOL</th>
         <th class="${_sc('e9h')}" onclick="sortBoard('e9h')">E9H</th>
         <th class="${_sc('tf')}" onclick="sortBoard('tf')">TF</th>
-        <th class="${_sc('oiChg')}" onclick="sortBoard('oiChg')">OI%</th>
         <th class="${_sc('score')}" onclick="sortBoard('score')">SCORE</th>
       </tr>`;
         }
@@ -5707,17 +5838,17 @@
         <td class="rank">${s.rank}</td><td class="sym">${expChartIcon}${s.sym}</td>
         <td>${capBadge(s.cap)}</td>
         <td class="mono"><div class="gain-cell"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span>${sp}</div></td>
+        <td>${futBadge(s.fut)}</td>
+        <td class="mono ${oiCls}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
         <td class="mono" style="color:var(--t1);font-weight:700;">&#8377;${spotPriceFormatted}</td>
         <td class="mono"><span class="spot-badge ${fCls}">${futChgStr}</span></td>
         <td class="mono ${dCls}">${s.dxcnt > 0 ? '+' : ''}${s.dxcnt}D</td>
         <td class="mono ${s.gap > 0 ? 'bull' : s.gap < 0 ? 'bear' : ''}">${s.gap > 0 ? '+' : ''}${s.gap}%</td>
         <td class="mono" style="font-size:9px;color:${s.instHi ? 'var(--cyn)' : 'var(--t1)'};">${s.inst}</td>
-        <td>${futBadge(s.fut)}</td>
         <td class="mono"><span class="${s.rvol >= 3 ? 'bull' : s.rvol < 1 ? 'bear' : ''}">${s.rvol >= 3 ? '▲' : '▽'} ${s.rvol}x</span></td>
         <td class="mono" style="font-size:9px;"><span class="bull">${s.fhS}x</span><br/><span style="color:var(--t3);">${s.fhC}x</span></td>
         <td class="mono" style="font-size:9px;"><span class="${s.e9hCls}">${s.e9hText}</span></td>
         <td style="white-space:nowrap;">${tfBadge(s.conf[0], '15m')}${tfBadge(s.conf[1], '1H')}${tfBadge(s.conf[2], 'D')}</td>
-        <td class="mono ${oiCls}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
         <td><span class="${gc}">${sc}</span></td>
       </tr>${chartSubrowHtml}`;
         }
@@ -5773,17 +5904,17 @@
       <td class="rank">${s.rank}</td><td class="sym">${expIcon}${s.sym}</td>
       <td>${capBadge(s.cap)}</td>
       <td class="mono"><div class="gain-cell"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span></div></td>
+      <td>${futBadge(s.fut)}</td>
+      <td class="mono ${oiCls}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
       <td class="mono neu">${s.lin}%</td>
       <td class="mono ${dCls}">${s.dxcnt > 0 ? '+' : ''}${s.dxcnt}D</td>
       <td><div class="gain-cell"><span class="gbadge">${s.gain}%</span>${sp}</div></td>
       <td class="mono ${s.gap > 0 ? 'bull' : s.gap < 0 ? 'bear' : ''}">${s.gap > 0 ? '+' : ''}${s.gap}%</td>
       <td class="mono" style="font-size:9px;color:${s.instHi ? 'var(--cyn)' : 'var(--t1)'};">${s.inst}</td>
-      <td>${futBadge(s.fut)}</td>
       <td class="mono"><span class="${s.rvol >= 3 ? 'bull' : s.rvol < 1 ? 'bear' : ''}">${s.rvol >= 3 ? '▲' : '▽'} ${s.rvol}x</span></td>
       <td class="mono" style="font-size:9px;"><span class="bull">${s.fhS}x</span><br/><span style="color:var(--t3);">${s.fhC}x</span></td>
       <td class="mono" style="font-size:9px;"><span class="${s.e9hCls}">${s.e9hText}</span></td>
       <td style="white-space:nowrap;">${tfBadge(s.conf[0], '15m')}${tfBadge(s.conf[1], '1H')}${tfBadge(s.conf[2], 'D')}</td>
-      <td class="mono ${oiCls}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
       <td><span class="${gc}">${sc}</span></td>
     </tr>${subrowHtml}`;
       }).join('');
@@ -6610,6 +6741,174 @@
       document.querySelectorAll('.fb .fbtn').forEach(b => b.classList.remove('on'));
       if (btn) btn.classList.add('on');
       renderBoard();
+    }
+
+    /* ── WATCHLIST HELPERS ── */
+    function _saveWatchlist() {
+      localStorage.setItem('ts_watchlist', JSON.stringify(_watchlistSymbols));
+    }
+    function wlAddSymbol(sym) {
+      sym = sym.toUpperCase().trim();
+      if (!sym || _watchlistSymbols.includes(sym)) return;
+      _watchlistSymbols.push(sym);
+      _saveWatchlist();
+      renderWatchlist();
+    }
+    function wlRemoveSymbol(sym) {
+      _watchlistSymbols = _watchlistSymbols.filter(s => s !== sym);
+      _saveWatchlist();
+      renderWatchlist();
+    }
+    function sortWatchlist(col) {
+      if (_wlSortCol === col) _wlSortDir *= -1;
+      else { _wlSortCol = col; _wlSortDir = -1; }
+      renderWatchlist();
+    }
+
+    function renderWatchlist() {
+      const wlContainer = document.getElementById('watchlist-container');
+      if (!wlContainer) return;
+
+      // Build autocomplete suggestions from STOCKS not already in watchlist
+      const suggestions = STOCKS
+        .map(s => s.sym)
+        .filter(sym => sym && !_watchlistSymbols.includes(sym))
+        .sort();
+
+      const _wlSc = (key) => {
+        const asc = _wlSortDir > 0 ? 'sort-asc' : 'sort-desc';
+        return `sortable${_wlSortCol === key ? ' ' + asc : ''}`;
+      };
+
+      // Apply sort to rows
+      let sortedWlSyms = [..._watchlistSymbols];
+      if (_wlSortCol) {
+        const _wlSortFn = {
+          sym:   s => s.sym || '',
+          spot:  s => s.spot || 0,
+          fut:   s => (s.fut || '').charCodeAt(0) || 0,
+          gap:   s => s.gap || 0,
+          rvol:  s => s.rvol || 0,
+          fhS:   s => s.fhS || 0,
+          tf:    s => (s.conf || []).filter(c => c === 'b').length,
+          oiChg: s => s.oiChg || 0,
+          score: s => calcScore(s),
+        }[_wlSortCol];
+        if (_wlSortFn) {
+          sortedWlSyms.sort((a, b) => {
+            const sa = STOCKS.find(x => x.sym === a);
+            const sb = STOCKS.find(x => x.sym === b);
+            if (!sa && !sb) return 0;
+            if (!sa) return 1;
+            if (!sb) return -1;
+            const va = _wlSortFn(sa), vb = _wlSortFn(sb);
+            if (typeof va === 'string') return _wlSortDir * va.localeCompare(vb);
+            return _wlSortDir * (vb - va);
+          });
+        }
+      }
+
+      // Build rows using sorted symbol list
+      const rows = sortedWlSyms.map((sym, idx) => {
+        const s = STOCKS.find(x => x.sym === sym);
+        if (!s) {
+          return `<tr>
+           <td class="rank">${idx + 1}</td>
+            <td class="sym" style="font-weight:800;color:var(--t1);">${sym}</td>
+            <td class="mono" style="color:var(--t3);">—</td>
+            <td>—</td>
+            <td class="mono" style="color:var(--t3);">—</td>
+            <td class="mono" style="color:var(--t3);">—</td>
+            <td class="mono" style="color:var(--t3);">—</td>
+            <td>—</td>
+            <td class="mono" style="color:var(--t3);">—</td>
+            <td style="color:var(--t3);">—</td>
+            <td><button class="wl-rm-btn" onclick="wlRemoveSymbol('${sym}')" title="Remove from watchlist">✕</button></td>
+          </tr>`;
+        }
+        const sc = calcScore(s);
+        const gc = gradeClass(sc);
+        const sCls = s.spot > 0 ? 'bull' : s.spot < 0 ? 'bear' : '';
+        const gapCls = s.gap > 0 ? 'bull' : s.gap < 0 ? 'bear' : '';
+        const rvolCls = s.rvol >= 3 ? 'bull' : s.rvol < 1 ? 'bear' : '';
+        return `<tr>
+          <td class="rank">${idx + 1}</td>
+          <td class="sym" style="font-weight:800;color:var(--t1);cursor:pointer;" onclick="flashSymbolInBoard('${sym}')">${sym}</td>
+          <td class="mono"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span></td>
+          <td>${futBadge(s.fut)}</td>
+          <td class="mono ${s.oiChg > 0 ? 'bull' : s.oiChg < 0 ? 'bear' : 'oi-zero'}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
+          <td class="mono ${gapCls}">${s.gap > 0 ? '+' : ''}${s.gap}%</td>
+          <td class="mono"><span class="${rvolCls}">${s.rvol >= 3 ? '▲' : '▽'} ${s.rvol}x</span></td>
+          <td class="mono" style="font-size:9px;"><span class="bull">${s.fhS}x</span><br/><span style="color:var(--t3);">${s.fhC}x</span></td>
+          <td style="white-space:nowrap;">${tfBadge(s.conf[0], '15m')}${tfBadge(s.conf[1], '1H')}${tfBadge(s.conf[2], 'D')}</td>
+          <td><span class="${gc}">${sc}</span></td>
+          <td><button class="wl-rm-btn" onclick="wlRemoveSymbol('${sym}')" title="Remove from watchlist">✕</button></td>
+        </tr>`;
+      }).join('');
+
+      const emptyHtml = _watchlistSymbols.length === 0 ? `
+        <tr><td colspan="11" style="text-align:center;padding:48px 16px;color:var(--t2);">
+          <div style="font-size:24px;margin-bottom:8px;">📋</div>
+          <div style="font-size:12px;font-weight:700;color:var(--t1);margin-bottom:4px;">Your watchlist is empty</div>
+          <div style="font-size:10px;color:var(--t2);">Search for a symbol above and click to add it.</div>
+        </td></tr>` : '';
+
+      const suggestionItems = suggestions.slice(0, 8).map(sym =>
+        `<div class="wl-sug-item" onclick="wlAddSymbol('${sym}'); document.getElementById('wl-search-inp').value=''; document.getElementById('wl-suggestions').style.display='none';">${sym}</div>`
+      ).join('');
+
+      wlContainer.innerHTML = `
+        <div class="wl-panel">
+          <div class="wl-header">
+            <div class="wl-title">📋 Watch List <span style="color:var(--t3);font-weight:400;font-size:10px;">(${_watchlistSymbols.length} symbols)</span></div>
+            <div class="wl-search-wrap" style="position:relative;">
+              <input id="wl-search-inp" type="text" class="wl-search" placeholder="🔍 Search & add symbol…"
+                value="${_wlSearchQuery}"
+                oninput="_wlSearchQuery=this.value; _renderWlSuggestions(this.value)"
+                onkeydown="if(event.key==='Enter'){const v=this.value.trim().toUpperCase();if(v){wlAddSymbol(v);this.value='';_wlSearchQuery='';document.getElementById('wl-suggestions').style.display='none';}}" />
+              <div id="wl-suggestions" class="wl-suggestions" style="display:none;">${suggestionItems}</div>
+            </div>
+          </div>
+          <div class="wl-table-wrap">
+            <table class="tbl" style="width:100%;">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th class="${_wlSc('sym')}" onclick="sortWatchlist('sym')">SYMBOL</th>
+                  <th class="${_wlSc('spot')}" onclick="sortWatchlist('spot')">SPOT%</th>
+                  <th class="${_wlSc('fut')}" onclick="sortWatchlist('fut')">FUT B/U</th>
+                  <th class="${_wlSc('oiChg')}" onclick="sortWatchlist('oiChg')">OI%</th>
+                  <th class="${_wlSc('gap')}" onclick="sortWatchlist('gap')">GAP%</th>
+                  <th class="${_wlSc('rvol')}" onclick="sortWatchlist('rvol')">RVOL</th>
+                  <th class="${_wlSc('fhS')}" onclick="sortWatchlist('fhS')">FH VOL</th>
+                  <th class="${_wlSc('tf')}" onclick="sortWatchlist('tf')">TF</th>
+                  <th class="${_wlSc('score')}" onclick="sortWatchlist('score')">SCORE</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>${rows || emptyHtml}</tbody>
+            </table>
+          </div>
+        </div>`;
+
+      // Re-attach live suggestion filter
+      const inp = document.getElementById('wl-search-inp');
+      if (inp) inp.focus();
+    }
+
+    function _renderWlSuggestions(q) {
+      const box = document.getElementById('wl-suggestions');
+      if (!box) return;
+      if (!q || q.length < 1) { box.style.display = 'none'; return; }
+      const matches = STOCKS
+        .map(s => s.sym)
+        .filter(sym => sym && sym.toUpperCase().includes(q.toUpperCase()) && !_watchlistSymbols.includes(sym))
+        .slice(0, 8);
+      if (!matches.length) { box.style.display = 'none'; return; }
+      box.innerHTML = matches.map(sym =>
+        `<div class="wl-sug-item" onclick="wlAddSymbol('${sym}'); document.getElementById('wl-search-inp').value=''; _wlSearchQuery=''; this.parentElement.style.display='none';">${sym}</div>`
+      ).join('');
+      box.style.display = 'block';
     }
 
     function sortBoard(col) {

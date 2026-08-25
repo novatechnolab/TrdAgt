@@ -1544,3 +1544,73 @@ Agent background threads ran their 200ms `on_tick` loops continuously without ve
 
 **Agent Reuse:** Guarded existing agents (`AlertDispatchAgent`, `EMAAgent`, `FNOTrapAgent`, `MarketAgent`, `SynergyAgent`). No new agents created.
 **Agent Reuse:** Guarded existing agents (`AlertDispatchAgent`, `EMAAgent`, `FNOTrapAgent`, `MarketAgent`, `SynergyAgent`). No new agents created.
+
+## 2026-08-25 — Watchlist Tab in 360 Command Center
+
+**Goal:** Add a persistent personal Watch List tab to the 360 Command Center master board.
+
+**Files Changed:**
+- `app/360-command-center.html` — sole file modified (pure frontend change, no backend)
+
+**Summary:**
+- Added `📋 Watch List` tab button next to `🎯 Max Pain Dev` in the filter bar
+- Added `#watchlist-container` div to the board main content area
+- Added JS state: `_watchlistSymbols` (persisted via `localStorage['ts_watchlist']`) and `_wlSearchQuery`
+- Added `renderWatchlist()` — renders the full watchlist panel with search bar + table
+- Added `_renderWlSuggestions(q)` — live autocomplete from STOCKS array filtered by query
+- Added `wlAddSymbol(sym)` / `wlRemoveSymbol(sym)` / `_saveWatchlist()` helpers
+- Hooked `renderBoard()` to short-circuit to `renderWatchlist()` when `activeFilter === 'watchlist'`
+- Ensured `watchlist-container` is hidden in all non-watchlist branches (heatmap, maxpain, regular board)
+- Table columns: **S.NO, SYMBOL, SPOT%, FUT B/U, GAP%, RVOL, FH VOL, TF, SCORE** — all sourced live from `STOCKS` array (same as Futures Buildup view), auto-refreshed on every socket tick
+- Symbols not in `STOCKS` (e.g. added before data loads) show `—` placeholders
+- Symbol name in each row is clickable → `flashSymbolInBoard()` highlights it in the main board
+- Responsive: search bar stacks vertically on mobile (≤600px breakpoint)
+- `localStorage` persistence survives page refresh
+- Agent reuse decision: No agents created/modified — all data already flows from existing socket/STOCKS pipeline
+
+
+## 2026-08-25 — Watchlist Tab Fixes (full-height layout + sortable columns)
+
+**Goal:** Fix two follow-up issues after initial watchlist tab implementation.
+
+**Files Changed:**
+- `app/360-command-center.html` — sole file modified
+
+**Fix 1 — Full-height layout:**
+- Root cause: `#board-body` (flex:1) remained visible when watchlist was active, competing for space
+- Watchlist branch now explicitly hides `#board-body`; all other branches restore it with `display:flex`
+- Added `min-height:0` to `#watchlist-container` and `.wl-panel` (critical for flex child height constraints)
+- Replaced inline `overflow:auto;flex:1` div with `.wl-table-wrap` CSS class for proper scrollable fill
+
+**Fix 2 — Sortable columns:**
+- Added `_wlSortCol` / `_wlSortDir` state variables
+- Added `sortWatchlist(col)` function — toggles asc/desc on same column, resets on new column
+- Updated `renderWatchlist()` thead to use `_wlSc()` helper for `sortable sort-asc/sort-desc` CSS classes + onclick handlers
+- Sort applied to `sortedWlSyms` array before row rendering; handles unloaded symbols (pushed to bottom)
+- Sortable columns: SYMBOL, SPOT%, FUT B/U, GAP%, RVOL, FH VOL, TF, SCORE
+- Brace balance verified: 1537/1537 delta=0
+
+## 2026-08-25 — Watchlist OI% Column & Global Column Reordering (FUT B/U & OI% after SPOT%)
+
+**Goal:** Add sortable OI% column to Watch List and standardize column sequence across all Master Board views.
+
+**Files Changed:**
+- `app/360-command-center.html` — sole file modified
+
+**Changes:**
+1. **Watchlist OI% Column:**
+   - Added `oiChg` sort comparator to `_wlSortFn` in `renderWatchlist()`.
+   - Added sortable `OI%` `<th>` with onclick `sortWatchlist('oiChg')`.
+   - Added color-coded `OI%` `<td>` (`bull`, `bear`, `oi-zero`) in both found and placeholder rows.
+   - Updated empty state colspan from 10 to 11.
+
+2. **Global Column Order Standardization:**
+   - Reordered table headers and row data cells across all board tabs to place `FUT B/U` and `OI%` immediately following `SPOT%`:
+     - **Futures Buildup View:** `SPOT%` → `FUT B/U` → `OI%` → `SPOT PRICE` → `FUT%` → `DXCNT` → `GAP%` → `INST` → `RVOL` → `FH VOL` → `E9H` → `TF` → `SCORE`
+     - **Regular / PremGain View:** `SPOT%` → `FUT B/U` → `OI%` → `LIN%` → `DXCNT` → `GAIN%` → `GAP%` → `INST` → `RVOL` → `FH VOL` → `E9H` → `TF` → `SCORE`
+     - **Watch List View:** `SPOT%` → `FUT B/U` → `OI%` → `GAP%` → `RVOL` → `FH VOL` → `TF` → `SCORE`
+   - Verified that all `<th>` and `<td>` indices and sort keys stay 100% synchronized.
+   - Verified JS syntax and brace balance: `1541/1541 delta=0`.
+
+**Agent reuse decision:** No backend agents modified; pure client-side layout standardization.
+
