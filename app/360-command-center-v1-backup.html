@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>360° Command Center — TradeSignal</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#050c1a; --bg2:rgba(10,20,40,.88); --card:rgba(13,26,52,.75); --card2:rgba(18,36,72,.55);
+  --b:rgba(55,110,210,.2); --bhi:rgba(80,155,255,.38);
+  --acc:#3b82f6; --accg:rgba(59,130,246,.28);
+  --bull:#22c55e; --bulld:rgba(34,197,94,.14);
+  --bear:#ef4444; --beard:rgba(239,68,68,.13);
+  --neu:#eab308;  --neud:rgba(234,179,8,.14);
+  --t1:#e2e8f0; --t2:#64748b; --t3:#334155;
+  --amb:#f59e0b; --pur:#a855f7; --cyn:#06b6d4; --grn:#10b981;
+  --mono:'JetBrains Mono',monospace;
+  --r:10px; --rs:6px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--t1);min-height:100vh;overflow:hidden;
+  background-image:radial-gradient(ellipse 80% 40% at 50% -10%,rgba(59,130,246,.07) 0%,transparent 60%),
+  radial-gradient(ellipse 40% 30% at 85% 85%,rgba(168,85,247,.05) 0%,transparent 50%);}
+
+/* ── TOPBAR ── */
+.tb{display:flex;align-items:center;padding:8px 16px;background:rgba(3,9,18,.96);
+  border-bottom:1px solid var(--b);backdrop-filter:blur(10px);position:sticky;top:0;z-index:200;gap:14px;height:48px;}
+.logo{width:28px;height:28px;border-radius:7px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+  display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#fff;flex-shrink:0;}
+.brand{font-size:13px;font-weight:700;color:#fff;}
+.brand-s{font-size:9px;color:var(--t2);letter-spacing:.07em;text-transform:uppercase;}
+.pill{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:16px;
+  font-size:10px;font-weight:600;border:1px solid;}
+.pill.eod{background:rgba(234,179,8,.08);border-color:rgba(234,179,8,.28);color:var(--amb);}
+.pill.live{background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.28);color:var(--bull);}
+.sdot{width:6px;height:6px;border-radius:50%;background:currentColor;}
+.sdot.p{animation:pulse 1.8s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.mkt{display:flex;gap:18px;}
+.mi .lbl{font-size:9px;color:var(--t2);text-transform:uppercase;letter-spacing:.05em;}
+.mi .v{font-size:12px;font-weight:700;font-family:var(--mono);}
+.mi .v.b{color:var(--bull);}.mi .v.r{color:var(--bear);}.mi .v.a{color:var(--amb);}
+.clk{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--acc);white-space:nowrap;margin-left:auto;}
+
+/* ── OI TICKER ── */
+.otk{height:28px;display:flex;align-items:center;border-bottom:1px solid var(--b);background:rgba(168,85,247,.04);overflow:hidden;}
+.otk-lbl{padding:0 10px;font-size:9px;font-weight:700;color:var(--pur);text-transform:uppercase;
+  letter-spacing:.07em;white-space:nowrap;border-right:1px solid var(--b);height:100%;display:flex;align-items:center;}
+.otk-wrap{overflow:hidden;flex:1;}
+.otk-scroll{display:flex;gap:20px;white-space:nowrap;animation:tkscroll 25s linear infinite;padding:0 10px;}
+@keyframes tkscroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.ti{display:inline-flex;align-items:center;gap:5px;font-size:10px;}
+.ti .ts{font-weight:700;color:var(--t1);}.ti .tp{font-weight:700;color:var(--pur);font-family:var(--mono);}
+
+/* ── LAYOUT ── */
+.lay{display:grid;grid-template-columns:1fr 340px 260px;height:calc(100vh - 76px);overflow:hidden;}
+.col{border-right:1px solid var(--b);display:flex;flex-direction:column;overflow:hidden;}
+.col:last-child{border-right:none;}
+
+/* ── COL HEADER ── */
+.ch{padding:9px 12px;border-bottom:1px solid var(--b);background:rgba(8,16,34,.7);
+  display:flex;align-items:center;justify-content:space-between;flex-shrink:0;gap:8px;}
+.ct{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;display:flex;align-items:center;gap:7px;}
+.cbadge{font-size:9px;font-weight:600;padding:2px 7px;border-radius:10px;background:var(--card2);color:var(--acc);border:1px solid var(--b);}
+.cb{flex:1;overflow-y:auto;padding:6px;}
+.cb::-webkit-scrollbar{width:3px;}
+.cb::-webkit-scrollbar-thumb{background:var(--b);border-radius:2px;}
+
+/* ── FILTER BAR ── */
+.fb{padding:6px;display:flex;gap:5px;flex-wrap:wrap;border-bottom:1px solid var(--b);flex-shrink:0;}
+.fbtn{padding:3px 9px;border-radius:5px;border:1px solid var(--b);font-size:9px;font-weight:600;
+  cursor:pointer;background:var(--card);color:var(--t2);transition:all .14s;}
+.fbtn:hover,.fbtn.on{background:var(--accg);border-color:var(--acc);color:#fff;}
+
+/* ── MASTER TABLE ── */
+.tbl{width:100%;border-collapse:collapse;font-size:10px;}
+.tbl thead th{
+  padding:5px 6px;font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+  color:var(--t2);border-bottom:1px solid var(--b);white-space:nowrap;background:rgba(5,12,26,.8);
+  position:sticky;top:0;z-index:10;text-align:left;}
+.tbl tbody tr{border-bottom:1px solid rgba(55,110,210,.1);transition:background .12s;cursor:pointer;}
+.tbl tbody tr:hover{background:rgba(59,130,246,.05);}
+.tbl tbody tr.selected{background:rgba(59,130,246,.1)!important;}
+.tbl td{padding:5px 6px;white-space:nowrap;vertical-align:middle;}
+
+/* Left border by direction */
+.tbl tbody tr.BR td:first-child{border-left:3px solid var(--bull);}
+.tbl tbody tr.BE td:first-child{border-left:3px solid var(--bear);}
+.tbl tbody tr.NE td:first-child{border-left:3px solid var(--neu);}
+
+/* field styles */
+.rank{font-size:9px;color:var(--t2);font-family:var(--mono);font-weight:700;}
+.sym{font-weight:700;font-size:11px;}
+.sub{font-size:8px;color:var(--t2);}
+.mono{font-family:var(--mono);}
+.bull{color:var(--bull);}.bear{color:var(--bear);}.neu{color:var(--neu);}
+.amb{color:var(--amb);}.pur{color:var(--pur);}.cyn{color:var(--cyn);}
+.cap-l{background:rgba(59,130,246,.18);color:var(--acc);font-size:8px;font-weight:700;
+  padding:1px 4px;border-radius:3px;border:1px solid rgba(59,130,246,.3);}
+.cap-m{background:rgba(234,179,8,.15);color:var(--amb);font-size:8px;font-weight:700;
+  padding:1px 4px;border-radius:3px;border:1px solid rgba(234,179,8,.3);}
+.cap-s{background:rgba(168,85,247,.15);color:var(--pur);font-size:8px;font-weight:700;
+  padding:1px 4px;border-radius:3px;border:1px solid rgba(168,85,247,.3);}
+
+/* Confluence dots inline */
+.dots{display:inline-flex;gap:2px;align-items:center;}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;}
+.dot.b{background:var(--bull);box-shadow:0 0 3px var(--bull);}
+.dot.r{background:var(--bear);box-shadow:0 0 3px var(--bear);}
+.dot.n{background:var(--neu);box-shadow:0 0 3px var(--neu);}
+.dot.x{background:var(--t3);}
+
+/* Gain badge */
+.gbadge{font-size:10px;font-weight:800;padding:2px 6px;border-radius:5px;
+  background:rgba(239,120,40,.18);color:#ff8c40;border:1px solid rgba(239,120,40,.35);}
+
+/* TC/PIVOT/BC flags */
+.flag{font-size:8px;font-weight:700;padding:1px 4px;border-radius:3px;display:inline-block;}
+.flag.Y{background:rgba(34,197,94,.18);color:var(--bull);border:1px solid rgba(34,197,94,.3);}
+.flag.N{background:rgba(51,65,85,.4);color:var(--t2);border:1px solid rgba(51,65,85,.5);}
+
+/* Fut buildup badge */
+.fb-lb{background:rgba(34,197,94,.15);color:var(--bull);font-size:8px;font-weight:700;
+  padding:1px 5px;border-radius:4px;border:1px solid rgba(34,197,94,.28);}
+.fb-sb{background:rgba(239,68,68,.13);color:var(--bear);font-size:8px;font-weight:700;
+  padding:1px 5px;border-radius:4px;border:1px solid rgba(239,68,68,.22);}
+.fb-sc{background:rgba(234,179,8,.13);color:var(--amb);font-size:8px;font-weight:700;
+  padding:1px 5px;border-radius:4px;border:1px solid rgba(234,179,8,.26);}
+.fb-lu{background:rgba(168,85,247,.13);color:var(--pur);font-size:8px;font-weight:700;
+  padding:1px 5px;border-radius:4px;border:1px solid rgba(168,85,247,.25);}
+.fb-no{color:var(--t3);font-size:9px;}
+
+/* Confluence TF tags */
+.tf{font-size:8px;font-weight:700;padding:1px 4px;border-radius:3px;display:inline-block;border:1px solid;}
+.tf.B{background:rgba(34,197,94,.18);color:var(--bull);border-color:rgba(34,197,94,.35);}
+.tf.R{background:rgba(239,68,68,.13);color:var(--bear);border-color:rgba(239,68,68,.25);}
+.tf.N{background:rgba(234,179,8,.12);color:var(--neu);border-color:rgba(234,179,8,.28);}
+
+/* Score badge */
+.sc-hi{font-size:9px;font-weight:800;padding:1px 6px;border-radius:4px;font-family:var(--mono);
+  background:rgba(34,197,94,.2);color:var(--bull);border:1px solid rgba(34,197,94,.35);}
+.sc-me{font-size:9px;font-weight:800;padding:1px 6px;border-radius:4px;font-family:var(--mono);
+  background:rgba(234,179,8,.18);color:var(--amb);border:1px solid rgba(234,179,8,.32);}
+.sc-lo{font-size:9px;font-weight:800;padding:1px 6px;border-radius:4px;font-family:var(--mono);
+  background:rgba(239,68,68,.13);color:var(--bear);border:1px solid rgba(239,68,68,.22);}
+
+/* ── TABS ── */
+.tabs{display:flex;border-bottom:1px solid var(--b);flex-shrink:0;}
+.tab{flex:1;padding:8px 6px;font-size:9px;font-weight:600;cursor:pointer;text-align:center;
+  color:var(--t2);border-bottom:2px solid transparent;background:transparent;transition:all .13s;}
+.tab:hover{color:var(--t1);background:var(--card);}
+.tab.on{color:var(--acc);border-bottom-color:var(--acc);background:rgba(59,130,246,.05);}
+
+/* ── ALERT CARD ── */
+.ac{background:var(--card);border:1px solid var(--b);border-radius:var(--r);
+  margin-bottom:6px;overflow:hidden;transition:all .18s;cursor:pointer;}
+.ac:hover{border-color:var(--bhi);transform:translateY(-1px);box-shadow:0 3px 16px rgba(59,130,246,.1);}
+.ac.A{border-left:3px solid var(--bull);}
+.ac.B{border-left:3px solid var(--amb);}
+.ac.C{border-left:3px solid var(--bear);}
+@keyframes fin{from{background:rgba(59,130,246,.15)}to{background:var(--card)}}
+.ac.flash{animation:fin .6s ease;}
+
+.ah{padding:8px 10px 6px;display:flex;align-items:flex-start;gap:8px;}
+.asym{font-size:13px;font-weight:800;}
+.acon{font-size:9px;color:var(--t2);margin-top:1px;}
+.atime{font-size:9px;color:var(--t2);font-family:var(--mono);flex-shrink:0;margin-left:auto;}
+.aside{font-size:9px;font-weight:700;padding:2px 7px;border-radius:4px;flex-shrink:0;}
+.aside.CE{background:rgba(34,197,94,.14);color:var(--bull);border:1px solid rgba(34,197,94,.3);}
+.aside.PE{background:rgba(239,68,68,.12);color:var(--bear);border:1px solid rgba(239,68,68,.22);}
+.aqg{font-size:10px;font-weight:800;padding:2px 7px;border-radius:5px;font-family:var(--mono);}
+.aqg.A{background:rgba(34,197,94,.2);color:var(--bull);border:1px solid rgba(34,197,94,.38);}
+.aqg.B{background:rgba(234,179,8,.16);color:var(--amb);border:1px solid rgba(234,179,8,.3);}
+.aqg.C{background:rgba(239,68,68,.12);color:var(--bear);border:1px solid rgba(239,68,68,.2);}
+
+.am{padding:0 10px 6px;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;}
+.mb{background:var(--card2);border:1px solid var(--b);border-radius:5px;padding:5px 6px;text-align:center;}
+.mbl{font-size:7px;color:var(--t2);text-transform:uppercase;letter-spacing:.05em;}
+.mbv{font-size:11px;font-weight:800;font-family:var(--mono);margin-top:1px;}
+
+.acf{padding:5px 10px 8px;border-top:1px solid var(--b);display:flex;gap:6px;align-items:center;}
+.cfl{font-size:8px;color:var(--t2);text-transform:uppercase;min-width:40px;}
+.cfbs{display:flex;gap:3px;flex:1;}
+.cfb{display:flex;flex-direction:column;align-items:center;gap:1px;flex:1;}
+.cfb .cfl2{font-size:7px;color:var(--t2);}
+.cfbf{height:16px;border-radius:3px;width:100%;display:flex;align-items:center;justify-content:center;font-size:7px;font-weight:700;}
+.cfbf.b{background:rgba(34,197,94,.22);color:var(--bull);border:1px solid rgba(34,197,94,.38);}
+.cfbf.r{background:rgba(239,68,68,.18);color:var(--bear);border:1px solid rgba(239,68,68,.28);}
+.cfbf.n{background:rgba(234,179,8,.14);color:var(--neu);border:1px solid rgba(234,179,8,.28);}
+
+.anote{padding:3px 10px 7px;font-size:8px;color:var(--t2);font-style:italic;}
+
+/* ── BULLS/BEARS SECTION ── */
+.bb-cols{display:grid;grid-template-columns:1fr 1fr;gap:0;height:100%;}
+.bb-col{border-right:1px solid var(--b);display:flex;flex-direction:column;overflow:hidden;}
+.bb-col:last-child{border-right:none;}
+.bb-hdr{padding:7px 10px;border-bottom:1px solid var(--b);display:flex;align-items:center;gap:8px;flex-shrink:0;}
+.bb-title{font-size:12px;font-weight:800;}
+.bb-cnt{font-size:10px;font-weight:700;font-family:var(--mono);}
+.bb-tabs{display:flex;gap:0;border-bottom:1px solid var(--b);flex-shrink:0;}
+.bbtab{flex:1;padding:5px 4px;font-size:8px;font-weight:600;cursor:pointer;text-align:center;
+  color:var(--t2);border-bottom:2px solid transparent;background:transparent;}
+.bbtab.on{color:var(--acc);border-bottom-color:var(--acc);}
+.bb-body{flex:1;overflow-y:auto;padding:4px;}
+.bb-body::-webkit-scrollbar{width:3px;}
+.bb-body::-webkit-scrollbar-thumb{background:var(--b);border-radius:2px;}
+
+.brow{background:var(--card);border:1px solid var(--b);border-radius:var(--rs);
+  margin-bottom:3px;padding:6px 8px;cursor:pointer;transition:all .12s;}
+.brow:hover{border-color:var(--bhi);}
+.brow-top{display:flex;align-items:center;gap:6px;margin-bottom:4px;}
+.brow-sym{font-size:11px;font-weight:700;}
+.brow-chg{font-size:10px;font-weight:700;font-family:var(--mono);}
+.brow-tags{display:flex;gap:3px;flex-wrap:wrap;}
+.btag{font-size:8px;font-weight:700;padding:1px 4px;border-radius:3px;border:1px solid;}
+.btag.b{background:rgba(34,197,94,.15);color:var(--bull);border-color:rgba(34,197,94,.3);}
+.btag.r{background:rgba(239,68,68,.12);color:var(--bear);border-color:rgba(239,68,68,.22);}
+.btag.n{background:rgba(234,179,8,.12);color:var(--neu);border-color:rgba(234,179,8,.26);}
+.btag.g{background:rgba(59,130,246,.15);color:var(--acc);border-color:rgba(59,130,246,.28);}
+.brow-cross{font-size:8px;color:var(--t2);margin-top:2px;}
+
+/* ── RIGHT PANEL ── */
+.rp{display:flex;flex-direction:column;overflow:hidden;}
+.rp-section{border-bottom:1px solid var(--b);flex-shrink:0;}
+.rp-sh{padding:7px 10px;font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+  display:flex;align-items:center;justify-content:space-between;}
+.rp-body{overflow-y:auto;flex:1;}
+.rp-body::-webkit-scrollbar{width:3px;}
+.rp-body::-webkit-scrollbar-thumb{background:var(--b);border-radius:2px;}
+
+.oi-row{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid rgba(55,110,210,.1);}
+.oi-rank{font-size:9px;color:var(--t2);font-family:var(--mono);width:14px;text-align:center;}
+.oi-sym{font-size:11px;font-weight:700;flex:1;}
+.oi-pct{font-size:11px;font-weight:800;font-family:var(--mono);color:var(--pur);}
+.oi-bar-wrap{width:60px;height:4px;background:rgba(168,85,247,.15);border-radius:2px;}
+.oi-bar{height:4px;border-radius:2px;background:var(--pur);}
+
+.brk-item{padding:6px 10px;border-bottom:1px solid rgba(55,110,210,.1);}
+.brk-sym{font-size:11px;font-weight:700;}
+.brk-info{font-size:9px;color:var(--t2);margin-top:2px;display:flex;gap:8px;}
+
+.empty{text-align:center;padding:24px 12px;color:var(--t2);}
+.empty .ei{font-size:22px;margin-bottom:8px;}
+.empty .et{font-size:11px;font-weight:600;color:var(--t1);margin-bottom:4px;}
+.empty .es{font-size:9px;}
+
+select.sel{background:var(--card);border:1px solid var(--b);color:var(--t2);
+  font-size:9px;padding:2px 5px;border-radius:4px;cursor:pointer;font-family:inherit;}
+select.sel:focus{outline:none;border-color:var(--acc);}
+.ibtn{background:var(--card);border:1px solid var(--b);color:var(--t2);
+  font-size:11px;padding:3px 7px;border-radius:4px;cursor:pointer;transition:all .13s;}
+.ibtn:hover{border-color:var(--acc);color:var(--acc);}
+
+/* mini rvol arrow */
+.rv-up::before{content:'▲ ';font-size:8px;}
+.rv-dn::before{content:'▽ ';font-size:8px;}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="tb">
+  <div class="logo">TS</div>
+  <div><div class="brand">TradeSignal</div><div class="brand-s">360° Command</div></div>
+  <div class="pill eod"><span class="sdot"></span>EOD SNAPSHOT · 13 Aug 2026</div>
+  <div class="mkt">
+    <div class="mi"><div class="lbl">NIFTY</div><div class="v b">25,312 <span style="font-size:9px;">+0.4%</span></div></div>
+    <div class="mi"><div class="lbl">BANKNIFTY</div><div class="v r">53,841 <span style="font-size:9px;">-0.2%</span></div></div>
+    <div class="mi"><div class="lbl">VIX</div><div class="v a">13.42</div></div>
+    <div class="mi"><div class="lbl">PCR</div><div class="v b">1.18</div></div>
+  </div>
+  <div class="pill live"><span class="sdot p"></span>214 Stocks · 1593 Contracts · 172 Gainers</div>
+  <div class="clk" id="clk">--:--:--</div>
+</div>
+
+<!-- OI SPURT TICKER -->
+<div class="otk">
+  <div class="otk-lbl">⚡ OI Spurt Live</div>
+  <div class="otk-wrap"><div class="otk-scroll" id="oticker"></div></div>
+</div>
+
+<!-- 3-COLUMN LAYOUT -->
+<div class="lay">
+
+  <!-- ══ COL 1: UNIFIED MASTER BOARD ══ -->
+  <div class="col">
+    <div class="ch">
+      <div class="ct">🎯 Unified Master Board <span class="cbadge" id="mc">24</span></div>
+      <div style="display:flex;gap:5px;">
+        <select class="sel" onchange="sortBoard(this.value)">
+          <option value="score">Score↓</option>
+          <option value="gain">Gain%↓</option>
+          <option value="rvol">RVOL↓</option>
+          <option value="oiChg">OI Spurt↓</option>
+          <option value="spot">Spot%↓</option>
+        </select>
+        <button class="ibtn" onclick="renderBoard()">↺</button>
+      </div>
+    </div>
+
+    <div class="fb">
+      <button class="fbtn on" onclick="fil('all',this)">All</button>
+      <button class="fbtn" onclick="fil('bull',this)">🟢 Bullish ≥4</button>
+      <button class="fbtn" onclick="fil('bear',this)">🔴 Bearish ≥4</button>
+      <button class="fbtn" onclick="fil('lb',this)">📈 Long B/U</button>
+      <button class="fbtn" onclick="fil('sb',this)">📉 Short B/U</button>
+      <button class="fbtn" onclick="fil('oi',this)">⚡ OI≥15%</button>
+      <button class="fbtn" onclick="fil('prem',this)">🔥 Gain≥100%</button>
+      <button class="fbtn" onclick="fil('aligned',this)">✅ TF Aligned</button>
+    </div>
+
+    <!-- Legend row -->
+    <div style="padding:4px 8px;font-size:8px;color:var(--t2);border-bottom:1px solid var(--b);
+      display:flex;gap:10px;align-items:center;background:rgba(3,9,18,.5);flex-shrink:0;">
+      <span style="color:var(--t1);font-weight:700;">Confluence Dots:</span>
+      <span><span class="dot b" style="display:inline-block;width:7px;height:7px;"></span> Bull</span>
+      <span><span class="dot r" style="display:inline-block;width:7px;height:7px;"></span> Bear</span>
+      <span><span class="dot n" style="display:inline-block;width:7px;height:7px;"></span> Neutral</span>
+      <span style="margin-left:4px;color:var(--t3);">15m · 1h · Day · OI · Vol · Fut · DXCNT · Drift</span>
+    </div>
+
+    <div class="cb" id="board-body">
+      <table class="tbl" id="board-tbl">
+        <thead>
+          <tr>
+            <th>#</th><th>SYMBOL</th><th>CAP</th><th>SPOT%</th><th>LTP</th>
+            <th>RVOL</th><th>LIN%</th><th>DXCNT</th>
+            <th>GAIN%</th><th>GAP%</th>
+            <th>INST</th><th>E9H</th>
+            <th>FH VOL</th><th>FUT B/U</th>
+            <th>TC/PVT/BC</th><th>NET DRIFT</th>
+            <th title="Confluence: 15m/1H/Day">TF</th>
+            <th>OI%</th><th>SCORE</th>
+          </tr>
+        </thead>
+        <tbody id="board-rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ══ COL 2: ALERT FEED ══ -->
+  <div class="col">
+    <div class="ch">
+      <div class="ct">⚡ Alert Feed</div>
+      <div style="display:flex;gap:5px;align-items:center;">
+        <span style="font-size:9px;color:var(--t2);">Quality:</span>
+        <select class="sel" id="qf" onchange="renderAlerts()">
+          <option value="all">All</option>
+          <option value="A">A+ Only</option>
+          <option value="AB">A + B</option>
+        </select>
+        <button class="ibtn" onclick="clearAlerts()">✕</button>
+      </div>
+    </div>
+
+    <div class="tabs" id="atabs">
+      <div class="tab on" onclick="aTab('prem',this)">🔥 Prem Spikes</div>
+      <div class="tab" onclick="aTab('bb',this)">📊 Bulls/Bears</div>
+      <div class="tab" onclick="aTab('oi2',this)">⚡ OI Events</div>
+      <div class="tab" onclick="aTab('bup',this)">📈 B/U Shift</div>
+    </div>
+
+    <div class="cb" id="afeed" style="padding:6px;"></div>
+  </div>
+
+  <!-- ══ COL 3: RIGHT PANEL ══ -->
+  <div class="rp col">
+    <!-- OI Spurt Leaderboard -->
+    <div class="rp-section" style="max-height:200px;display:flex;flex-direction:column;">
+      <div class="rp-sh">
+        <span>⚡ OI Spurt Board</span>
+        <span class="cbadge" id="oi-cnt">11</span>
+      </div>
+      <div style="overflow-y:auto;flex:1;" id="oi-board"></div>
+    </div>
+
+    <!-- Live Breakouts -->
+    <div class="rp-section" style="max-height:160px;display:flex;flex-direction:column;">
+      <div class="rp-sh">
+        <span>🚀 Live Breakouts</span>
+        <span class="cbadge">Squeeze: 0 · EMA: 2</span>
+      </div>
+      <div style="overflow-y:auto;flex:1;" id="brk-body">
+        <div class="brk-item">
+          <div class="brow-top" style="margin-bottom:2px;">
+            <span class="brk-sym bull">SOLARINDS</span>
+            <span class="btag b" style="margin-left:auto;">BULLISH</span>
+          </div>
+          <div class="brk-info">
+            <span class="bull">+8.51%</span>
+            <span>5M CROSS Y39</span>
+            <span class="btag g" style="font-size:7px;padding:0 3px;">D·1H·15M</span>
+          </div>
+        </div>
+        <div class="brk-item">
+          <div class="brow-top" style="margin-bottom:2px;">
+            <span class="brk-sym bull">ASTRAL</span>
+            <span class="btag b" style="margin-left:auto;">BULLISH</span>
+          </div>
+          <div class="brk-info">
+            <span class="bull">+8.74%</span>
+            <span>5M CROSS Y13</span>
+            <span class="btag g" style="font-size:7px;padding:0 3px;">D·1H·15M</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Squeeze Watchlist -->
+    <div class="rp-section" style="max-height:100px;display:flex;flex-direction:column;">
+      <div class="rp-sh"><span>🏹 Squeeze Watchlist</span><span class="cbadge">0</span></div>
+      <div style="overflow-y:auto;flex:1;padding:8px;font-size:9px;color:var(--t2);text-align:center;">No active squeezes</div>
+    </div>
+
+    <!-- Confluence Score Legend -->
+    <div class="rp-section" style="padding:8px 10px;">
+      <div style="font-size:9px;font-weight:700;color:var(--t1);margin-bottom:6px;text-transform:uppercase;letter-spacing:.07em;">Confluence Scoring</div>
+      <div style="display:flex;flex-direction:column;gap:4px;font-size:9px;color:var(--t2);">
+        <div style="display:flex;justify-content:space-between;"><span>TF Aligned (15m+1h+Day)</span><span class="bull">+3 pts</span></div>
+        <div style="display:flex;justify-content:space-between;"><span>OI Spurt ≥20%</span><span class="pur">+2 pts</span></div>
+        <div style="display:flex;justify-content:space-between;"><span>RVOL ≥3x</span><span class="cyn">+1 pt</span></div>
+        <div style="display:flex;justify-content:space-between;"><span>FH Vol surge</span><span class="cyn">+1 pt</span></div>
+        <div style="display:flex;justify-content:space-between;"><span>Fut B/U aligned</span><span class="acc" style="color:var(--acc);">+1 pt</span></div>
+        <div style="display:flex;justify-content:space-between;"><span>DXCNT direction match</span><span class="amb">+1 pt</span></div>
+        <div style="display:flex;justify-content:space-between;"><span>Net Drift aligned</span><span class="amb">+1 pt</span></div>
+        <div style="margin-top:4px;padding-top:4px;border-top:1px solid var(--b);display:flex;gap:8px;">
+          <span class="sc-hi">A: 8–10</span>
+          <span class="sc-me">B: 5–7</span>
+          <span class="sc-lo">C: 0–4</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div style="flex:1;overflow-y:auto;padding:8px;" id="rp-stats">
+      <div style="font-size:9px;font-weight:700;color:var(--t1);margin-bottom:6px;text-transform:uppercase;letter-spacing:.07em;">Session Stats</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+        <div style="background:var(--card);border:1px solid var(--b);border-radius:var(--rs);padding:8px;text-align:center;">
+          <div style="font-size:8px;color:var(--t2);">ALERTS TODAY</div>
+          <div style="font-size:20px;font-weight:800;color:var(--bull);font-family:var(--mono);">8</div>
+          <div style="font-size:8px;color:var(--t2);">A: 4 · B: 3 · C: 1</div>
+        </div>
+        <div style="background:var(--card);border:1px solid var(--b);border-radius:var(--rs);padding:8px;text-align:center;">
+          <div style="font-size:8px;color:var(--t2);">OI SPURTS</div>
+          <div style="font-size:20px;font-weight:800;color:var(--pur);font-family:var(--mono);">11</div>
+          <div style="font-size:8px;color:var(--t2);">≥15%: 7 stocks</div>
+        </div>
+        <div style="background:var(--card);border:1px solid var(--b);border-radius:var(--rs);padding:8px;text-align:center;">
+          <div style="font-size:8px;color:var(--t2);">LONG B/U</div>
+          <div style="font-size:20px;font-weight:800;color:var(--bull);font-family:var(--mono);">42</div>
+          <div style="font-size:8px;color:var(--t2);">Large: 8 · Mid: 13</div>
+        </div>
+        <div style="background:var(--card);border:1px solid var(--b);border-radius:var(--rs);padding:8px;text-align:center;">
+          <div style="font-size:8px;color:var(--t2);">SHORT B/U</div>
+          <div style="font-size:20px;font-weight:800;color:var(--bear);font-family:var(--mono);">18</div>
+          <div style="font-size:8px;color:var(--t2);">Bearish conviction</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ── SAMPLE DATA — field names match real API responses ── */
+const STOCKS = [
+  // symbol, ltp, spot%, CAP, rvol, lin, dxcnt, gain%, gap%, inst, e9h(mins), fhSpurt, fhCumul,
+  // futBuildup, tc, pvt, bc, netDrift, conf[15m,1h,D], oiChg%
+  {sym:'ASTRAL',     ltp:1842,  spot:8.74,  cap:'L', rvol:24.9, lin:51, dxcnt:13,  gain:346, gap:2.39,  inst:'Y10',  e9h:114, fhS:114.6,fhC:90.6, fut:'LB', tc:'Y',pvt:'Y',bc:'N', drift:'Bullish', conf:['b','b','b'], oiChg:28.1, rank:1},
+  {sym:'SOLARINDS',  ltp:972,   spot:8.51,  cap:'M', rvol:8.3,  lin:56, dxcnt:39,  gain:338, gap:0.60,  inst:'Y60',  e9h:16,  fhS:16,  fhC:4.5,  fut:'LB', tc:'Y',pvt:'Y',bc:'N', drift:'Bullish', conf:['b','b','b'], oiChg:42.1, rank:2},
+  {sym:'CONCOR',     ltp:793,   spot:4.22,  cap:'L', rvol:1.7,  lin:52, dxcnt:22,  gain:239, gap:0.51,  inst:'Y125', e9h:3.6, fhS:3.6, fhC:3.5,  fut:'LB', tc:'Y',pvt:'Y',bc:'Y', drift:'Bullish', conf:['b','b','n'], oiChg:18.2, rank:3},
+  {sym:'OBEROIRLTY', ltp:1921,  spot:2.56,  cap:'M', rvol:2.7,  lin:32, dxcnt:-7,  gain:236, gap:-0.11, inst:'Y80',  e9h:2.3, fhS:2.3, fhC:0.5,  fut:'SC', tc:'N',pvt:'Y',bc:'N', drift:'Neutral', conf:['b','n','b'], oiChg:0,    rank:4},
+  {sym:'APLAPOLLO',  ltp:648,   spot:3.36,  cap:'M', rvol:1.3,  lin:44, dxcnt:15,  gain:139, gap:-0.31, inst:'N60',  e9h:2.8, fhS:2.8, fhC:1.2,  fut:'—',  tc:'N',pvt:'Y',bc:'N', drift:'Bullish', conf:['b','b','n'], oiChg:22.0, rank:5},
+  {sym:'ADANIENSOL', ltp:812,   spot:-1.0,  cap:'M', rvol:1.7,  lin:27, dxcnt:-3,  gain:124, gap:0.50,  inst:'Y25',  e9h:7.1, fhS:7.1, fhC:3.4,  fut:'SB', tc:'N',pvt:'N',bc:'N', drift:'Bearish', conf:['r','r','r'], oiChg:35.4, rank:6},
+  {sym:'FORCEMOT',   ltp:8831,  spot:-3.86, cap:'M', rvol:1.3,  lin:58, dxcnt:6,   gain:124, gap:0.42,  inst:'N50',  e9h:1.6, fhS:1.6, fhC:1.3,  fut:'SB', tc:'Y',pvt:'N',bc:'N', drift:'Bearish', conf:['r','r','n'], oiChg:19.4, rank:7},
+  {sym:'RADICO',     ltp:2312,  spot:3.34,  cap:'M', rvol:0.8,  lin:45, dxcnt:8,   gain:151, gap:0.00,  inst:'Y70',  e9h:1.5, fhS:1.5, fhC:1.3,  fut:'LB', tc:'Y',pvt:'N',bc:'N', drift:'Bullish', conf:['b','n','b'], oiChg:0,    rank:8},
+  {sym:'360ONE',     ltp:1102,  spot:1.89,  cap:'M', rvol:0.3,  lin:75, dxcnt:13,  gain:115, gap:-0.26, inst:'Y95',  e9h:0.3, fhS:0.3, fhC:0.3,  fut:'LB', tc:'Y',pvt:'Y',bc:'N', drift:'Bullish', conf:['b','b','b'], oiChg:11.3, rank:9},
+  {sym:'BDL',        ltp:1342,  spot:2.65,  cap:'M', rvol:5.3,  lin:30, dxcnt:11,  gain:93,  gap:0.00,  inst:'Y55',  e9h:9.3, fhS:9.3, fhC:7.1,  fut:'LB', tc:'Y',pvt:'N',bc:'N', drift:'Bullish', conf:['b','b','n'], oiChg:29.3, rank:10},
+  {sym:'BANKBARODA', ltp:214,   spot:-0.48, cap:'L', rvol:1.8,  lin:19, dxcnt:-5,  gain:76,  gap:-0.10, inst:'Y30',  e9h:1.8, fhS:1.8, fhC:0.8,  fut:'SB', tc:'N',pvt:'N',bc:'Y', drift:'Bearish', conf:['r','r','r'], oiChg:31.2, rank:11},
+  {sym:'BHEL',       ltp:268,   spot:0.80,  cap:'L', rvol:2.1,  lin:46, dxcnt:9,   gain:88,  gap:1.20,  inst:'Y45',  e9h:1.2, fhS:4.1, fhC:2.8,  fut:'LB', tc:'Y',pvt:'N',bc:'N', drift:'Neutral', conf:['n','b','n'], oiChg:15.1, rank:12},
+  {sym:'TATACONSUM', ltp:1043,  spot:2.69,  cap:'L', rvol:0.8,  lin:62, dxcnt:7,   gain:93,  gap:0.30,  inst:'Y80',  e9h:2.0, fhS:2.0, fhC:1.2,  fut:'—',  tc:'Y',pvt:'Y',bc:'N', drift:'Neutral', conf:['b','b','b'], oiChg:8.2,  rank:13},
+  {sym:'LICI',       ltp:889,   spot:-1.16, cap:'L', rvol:1.2,  lin:26, dxcnt:-8,  gain:95,  gap:-0.75, inst:'N18',  e9h:1.8, fhS:1.8, fhC:4.7,  fut:'—',  tc:'N',pvt:'N',bc:'N', drift:'Bearish', conf:['r','n','r'], oiChg:0,    rank:14},
+  {sym:'CIPLA',      ltp:1564,  spot:1.2,   cap:'L', rvol:1.1,  lin:38, dxcnt:4,   gain:62,  gap:0.50,  inst:'Y60',  e9h:2.1, fhS:2.1, fhC:1.4,  fut:'—',  tc:'Y',pvt:'N',bc:'N', drift:'Neutral', conf:['b','n','b'], oiChg:4.0,  rank:15},
+];
+
+const ALERTS = [
+  {id:1,sym:'ASTRAL',con:'ASTRAL 1900 CE',side:'CE',time:'15:02',prem:'+346%',spot:'+8.74%',oi:'+28.1%',vol:'+624%',fhv:'114x',dxcnt:'+13D',drift:'Bullish',conf:['b','b','b','b','b','b','b','b'],q:'A',note:'8/8 factors aligned. All TF bullish + OI spurt + RVOL 24.9x + Long Buildup. Institutional conviction.'},
+  {id:2,sym:'SOLARINDS',con:'SOLARINDS 1000 CE',side:'CE',time:'14:51',prem:'+338%',spot:'+8.51%',oi:'+42.1%',vol:'+390%',fhv:'16x',dxcnt:'+39D',drift:'Bullish',conf:['b','b','b','b','b','b','b','b'],q:'A',note:'Highest OI spurt (42%). RVOL 8.3x + Long Buildup + DXCNT+39. Pure momentum.'},
+  {id:3,sym:'ADANIENSOL',con:'ADANIENSOL 800 PE',side:'PE',time:'14:38',prem:'+124%',spot:'-1.0%',oi:'+35.4%',vol:'+220%',fhv:'7.1x',dxcnt:'-3D',drift:'Bearish',conf:['b','b','b','b','b','b','b','b'],q:'A',note:'Short Buildup + OI spurt 35% + all TF bearish. PE premium confirms hedging demand.'},
+  {id:4,sym:'BANKBARODA',con:'BANKBARODA 210 PE',side:'PE',time:'14:22',prem:'+76%',spot:'-0.48%',oi:'+31.2%',vol:'+184%',fhv:'1.8x',dxcnt:'-5D',drift:'Bearish',conf:['b','b','b','b','b','b','n','b'],q:'A',note:'7/8 aligned. Short Buildup + OI spurt 31% + FH Vol 1.8x surge.'},
+  {id:5,sym:'BDL',con:'BDL 1350 CE',side:'CE',time:'13:31',prem:'+93%',spot:'+2.65%',oi:'+29.3%',vol:'+410%',fhv:'9.3x',dxcnt:'+11D',drift:'Bullish',conf:['b','b','n','b','b','b','b','n'],q:'B',note:'6/8 aligned. Day TF neutral. OI spurt 29% + FH Vol 9.3x are strong signals.'},
+  {id:6,sym:'CONCOR',con:'CONCOR 800 CE',side:'CE',time:'13:45',prem:'+239%',spot:'+4.22%',oi:'+18.2%',vol:'+175%',fhv:'3.6x',dxcnt:'+22D',drift:'Bullish',conf:['b','b','n','b','b','b','b','b'],q:'B',note:'7/8 aligned. Day TF still neutral — watch for daily close above key level.'},
+  {id:7,sym:'LICI',con:'LICI 880 PE',side:'PE',time:'12:12',prem:'+95%',spot:'-1.16%',oi:'0%',vol:'+82%',fhv:'1.8x',dxcnt:'-8D',drift:'Bearish',conf:['b','n','b','n','n','n','b','b'],q:'C',note:'4/8 — No OI backing. Weak RVOL. Low conviction. Monitor only.'},
+];
+
+const OI_SPURTS = [
+  {sym:'SOLARINDS',pct:42.1},{sym:'ADANIENSOL',pct:35.4},{sym:'BANKBARODA',pct:31.2},
+  {sym:'BDL',pct:29.3},{sym:'ASTRAL',pct:28.1},{sym:'APLAPOLLO',pct:22.0},
+  {sym:'FORCEMOT',pct:19.4},{sym:'CONCOR',pct:18.2},{sym:'BHEL',pct:15.1},
+  {sym:'360ONE',pct:11.3},{sym:'TATACONSUM',pct:8.2},
+];
+
+const BULLS = [
+  {sym:'BHEL',chg:'+0.00%',tags:['b','b','b'],cross:'5M CROSS Y25',time:'14:55'},
+  {sym:'TMPV',chg:'+1.92%',tags:['b','b','b'],cross:'5M CROSS Y25',time:'14:55'},
+  {sym:'GAIL',chg:'-1.15%',tags:['b','b','b'],cross:'5M CROSS Y30',time:'14:50'},
+  {sym:'BANDHANBNK',chg:'-0.06%',tags:['n','b','b'],cross:'5M CROSS Y35',time:'14:45'},
+  {sym:'SOLARINDS',chg:'+8.51%',tags:['b','b','b'],cross:'5M CROSS Y50',time:'14:30'},
+];
+
+const BEARS = [
+  {sym:'POLICYBZR',chg:'+0.28%',tags:['r','r','r'],cross:'5M CROSS N10',time:'15:10'},
+  {sym:'LTF',chg:'-0.58%',tags:['n','r','r'],cross:'5M CROSS N10',time:'15:10'},
+  {sym:'CUMMINSIND',chg:'-0.93%',tags:['r','r','r'],cross:'5M CROSS N10',time:'15:10'},
+  {sym:'RBLBANK',chg:'-0.03%',tags:['n','r','r'],cross:'5M CROSS N10',time:'15:10'},
+  {sym:'SHREECEM',chg:'-1.27%',tags:['r','r','r'],cross:'5M CROSS N10',time:'15:10'},
+  {sym:'INDUSINDBK',chg:'+0.71%',tags:['r','r','r'],cross:'5M CROSS N10',time:'15:10'},
+  {sym:'ADANIENSOL',chg:'-1.00%',tags:['r','r','r'],cross:'5M CROSS N10',time:'15:05'},
+];
+
+/* ── CONFLUENCE SCORE CALC ── */
+function calcScore(s) {
+  let sc = 0;
+  // TF alignment (15m, 1h, Day) — 3 pts if all same direction
+  const dir = s.conf[0];
+  if(dir !== 'n' && s.conf[0]===dir && s.conf[1]===dir && s.conf[2]===dir) sc += 3;
+  else if(s.conf.filter(c=>c===dir).length >= 2) sc += 1;
+  // OI spurt
+  if(s.oiChg >= 20) sc += 2; else if(s.oiChg >= 10) sc += 1;
+  // RVOL
+  if(s.rvol >= 5) sc += 2; else if(s.rvol >= 2) sc += 1;
+  // FH Vol
+  if(s.fhS >= 5) sc += 1;
+  // Futures aligned
+  const isBull = dir === 'b';
+  const isBear = dir === 'r';
+  if(isBull && s.fut === 'LB') sc += 1;
+  if(isBear && s.fut === 'SB') sc += 1;
+  // DXCNT direction
+  if(isBull && s.dxcnt > 0) sc += 1;
+  if(isBear && s.dxcnt < 0) sc += 1;
+  // Net drift
+  if(isBull && s.drift === 'Bullish') sc += 1;
+  if(isBear && s.drift === 'Bearish') sc += 1;
+  return Math.min(sc, 10);
+}
+
+function gradeClass(sc) { return sc >= 8 ? 'sc-hi' : sc >= 5 ? 'sc-me' : 'sc-lo'; }
+
+/* ── RENDERING ── */
+let activeFilter = 'all';
+
+function dotHTML(c) {
+  const cls = c === 'b' ? 'b' : c === 'r' ? 'r' : 'n';
+  return `<span class="dot ${cls}" style="width:7px;height:7px;border-radius:50%;display:inline-block;"></span>`;
+}
+
+function tfBadge(c, label) {
+  const cls = c === 'b' ? 'B' : c === 'r' ? 'R' : 'N';
+  return `<span class="tf ${cls}">${label}</span>`;
+}
+
+function futBadge(f) {
+  if(f==='LB') return '<span class="fb-lb">LB↑</span>';
+  if(f==='SB') return '<span class="fb-sb">SB↓</span>';
+  if(f==='SC') return '<span class="fb-sc">SC</span>';
+  if(f==='LU') return '<span class="fb-lu">LU</span>';
+  return '<span class="fb-no">—</span>';
+}
+
+function capBadge(c) {
+  if(c==='L') return '<span class="cap-l">L</span>';
+  if(c==='M') return '<span class="cap-m">M</span>';
+  return '<span class="cap-s">S</span>';
+}
+
+function rowDir(s) {
+  const dir = s.conf[0];
+  const all = s.conf.slice(0,3);
+  const bulls = all.filter(c=>c==='b').length;
+  const bears = all.filter(c=>c==='r').length;
+  if(bulls >= 2) return 'BR';
+  if(bears >= 2) return 'BE';
+  return 'NE';
+}
+
+function getFiltered() {
+  let d = [...STOCKS];
+  if(activeFilter==='bull')    d = d.filter(s => s.conf.slice(0,3).filter(c=>c==='b').length >= 3);
+  if(activeFilter==='bear')    d = d.filter(s => s.conf.slice(0,3).filter(c=>c==='r').length >= 3);
+  if(activeFilter==='lb')      d = d.filter(s => s.fut==='LB');
+  if(activeFilter==='sb')      d = d.filter(s => s.fut==='SB');
+  if(activeFilter==='oi')      d = d.filter(s => s.oiChg >= 15);
+  if(activeFilter==='prem')    d = d.filter(s => s.gain >= 100);
+  if(activeFilter==='aligned') d = d.filter(s => {const a=s.conf.slice(0,3); return a.every(c=>c===a[0] && c!=='n');});
+  return d;
+}
+
+function renderBoard() {
+  const rows = getFiltered();
+  document.getElementById('mc').textContent = rows.length;
+  document.getElementById('board-rows').innerHTML = rows.map((s,i) => {
+    const sc = calcScore(s);
+    const gc = gradeClass(sc);
+    const dir = rowDir(s);
+    const spotCls = s.spot > 0 ? 'bull' : s.spot < 0 ? 'bear' : '';
+    const dxCls = s.dxcnt > 0 ? 'bull' : s.dxcnt < 0 ? 'bear' : '';
+    const driftCls = s.drift === 'Bullish' ? 'bull' : s.drift === 'Bearish' ? 'bear' : 'neu';
+    return `<tr class="${dir}" onclick="this.classList.toggle('selected')">
+      <td class="rank">${s.rank}</td>
+      <td class="sym">${s.sym}</td>
+      <td>${capBadge(s.cap)}</td>
+      <td class="mono ${spotCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</td>
+      <td class="mono" style="color:var(--t2);">₹${s.ltp.toLocaleString()}</td>
+      <td class="mono"><span class="${s.rvol >= 3 ? 'bull' : s.rvol < 1 ? 'bear' : ''}">${s.rvol >= 3 ? '▲' : '▽'} ${s.rvol}x</span></td>
+      <td class="mono neu">${s.lin}%</td>
+      <td class="mono ${dxCls}">${s.dxcnt > 0 ? '+' : ''}${s.dxcnt}D</td>
+      <td><span class="gbadge">${s.gain}%</span></td>
+      <td class="mono ${s.gap > 0 ? 'bull' : s.gap < 0 ? 'bear' : ''}">${s.gap > 0 ? '+' : ''}${s.gap}%</td>
+      <td class="mono" style="font-size:9px;">${s.inst}</td>
+      <td class="mono" style="font-size:9px;color:var(--cyn);">${s.e9h}m</td>
+      <td class="mono" style="font-size:9px;"><span class="bull">${s.fhS}x</span><br/><span style="color:var(--t3);">${s.fhC}x</span></td>
+      <td>${futBadge(s.fut)}</td>
+      <td style="white-space:nowrap;">
+        <span class="flag ${s.tc}">${s.tc}</span>
+        <span class="flag ${s.pvt}">${s.pvt}</span>
+        <span class="flag ${s.bc}">${s.bc}</span>
+      </td>
+      <td class="mono ${driftCls}" style="font-size:9px;">${s.drift.substring(0,4)}</td>
+      <td style="white-space:nowrap;">
+        ${tfBadge(s.conf[0],'15m')}${tfBadge(s.conf[1],'1H')}${tfBadge(s.conf[2],'D')}
+      </td>
+      <td class="mono pur">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
+      <td><span class="${gc}">${sc}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function fil(type, btn) {
+  activeFilter = type;
+  document.querySelectorAll('.fbtn').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  renderBoard();
+}
+
+function sortBoard(by) {
+  const keys = {score: s=>-calcScore(s), gain: s=>-s.gain, rvol: s=>-s.rvol, oiChg: s=>-s.oiChg, spot: s=>-Math.abs(s.spot)};
+  STOCKS.sort(keys[by] || (s=>-calcScore(s)));
+  renderBoard();
+}
+
+/* ── ALERT FEED ── */
+const CONF_LABELS = ['15m','1h','Day','OI','Vol','Fut','DX','Drift'];
+
+function cfbHTML(c, lbl) {
+  const cls = c==='b'?'b':c==='r'?'r':'n';
+  const ic = c==='b'?'▲':c==='r'?'▼':'—';
+  return `<div class="cfb"><div class="cfbf ${cls}">${ic}</div><div class="cfl2">${lbl}</div></div>`;
+}
+
+function renderAlerts() {
+  const qf = document.getElementById('qf').value;
+  let a = [...ALERTS];
+  if(qf==='A') a = a.filter(x=>x.q==='A');
+  if(qf==='AB') a = a.filter(x=>['A','B'].includes(x.q));
+  if(!a.length){
+    document.getElementById('afeed').innerHTML = `<div class="empty"><div class="ei">✓</div><div class="et">No alerts</div><div class="es">Broaden filter or wait for market</div></div>`;
+    return;
+  }
+  document.getElementById('afeed').innerHTML = a.map(al=>{
+    const qcls = al.q==='A'?'A':al.q==='B'?'B':'C';
+    const isCE = al.side==='CE';
+    return `<div class="ac ${qcls} flash">
+      <div class="ah">
+        <div style="flex:1;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="asym">${al.sym}</span>
+            <span class="aside ${al.side}">${al.side}</span>
+            <span class="aqg ${al.q}">${al.q}</span>
+          </div>
+          <div class="acon">${al.con}</div>
+        </div>
+        <span class="atime">${al.time}</span>
+      </div>
+      <div class="am">
+        <div class="mb"><div class="mbl">Prem Gain</div><div class="mbv ${isCE?'bull':'bear'}">${al.prem}</div></div>
+        <div class="mb"><div class="mbl">Spot Move</div><div class="mbv ${isCE?'bull':'bear'}">${al.spot}</div></div>
+        <div class="mb"><div class="mbl">OI Spurt</div><div class="mbv pur">${al.oi}</div></div>
+        <div class="mb"><div class="mbl">Vol Spike</div><div class="mbv cyn">${al.vol}</div></div>
+        <div class="mb"><div class="mbl">FH Vol</div><div class="mbv amb">${al.fhv}</div></div>
+      </div>
+      <div class="acf">
+        <div class="cfl">8-Factor</div>
+        <div class="cfbs">${al.conf.map((c,i)=>cfbHTML(c,CONF_LABELS[i])).join('')}</div>
+      </div>
+      <div class="anote">💡 ${al.note}</div>
+    </div>`;
+  }).join('');
+}
+
+function clearAlerts(){
+  document.getElementById('afeed').innerHTML=`<div class="empty"><div class="ei">✓</div><div class="et">Cleared</div><div class="es">Alerts will appear as they fire</div></div>`;
+}
+
+/* ── BULLS/BEARS VIEW ── */
+function renderBB() {
+  function bbrow(s) {
+    const chgCls = s.chg.startsWith('+') ? 'bull' : 'bear';
+    const status = s.tags.filter(t=>t==='b').length >= 2 ? '<span class="btag b">BULLISH</span>' :
+                   s.tags.filter(t=>t==='r').length >= 2 ? '<span class="btag r">BEARISH</span>' :
+                   '<span class="btag n">MIXED</span>';
+    return `<div class="brow">
+      <div class="brow-top">
+        <span class="brow-sym">${s.sym}</span>
+        <span class="brow-chg ${chgCls}" style="margin-left:4px;">${s.chg}</span>
+        ${status}
+      </div>
+      <div class="brow-tags">
+        ${s.tags.map((t,i)=>`<span class="btag ${t}">${['5M','15M','1H','D'][i]||''}</span>`).join('')}
+        <span style="font-size:8px;color:var(--t2);margin-left:4px;">${s.cross}</span>
+      </div>
+    </div>`;
+  }
+
+  return `<div class="bb-cols" style="height:100%;display:grid;grid-template-columns:1fr 1fr;gap:0;">
+    <div class="bb-col" style="border-right:1px solid var(--b);display:flex;flex-direction:column;overflow:hidden;">
+      <div class="bb-hdr">
+        <span style="width:10px;height:10px;border-radius:50%;background:var(--bull);display:inline-block;"></span>
+        <span class="bb-title bull">Bulls</span>
+        <span class="bb-cnt bull">${BULLS.length}</span>
+        <div style="display:flex;gap:3px;margin-left:auto;">
+          <span class="btag b" style="cursor:pointer;">All</span>
+          <span class="btag g" style="cursor:pointer;">Aligned</span>
+          <span class="btag b" style="cursor:pointer;">Cross</span>
+        </div>
+      </div>
+      <div class="bb-body">${BULLS.map(bbrow).join('')}</div>
+    </div>
+    <div class="bb-col" style="display:flex;flex-direction:column;overflow:hidden;">
+      <div class="bb-hdr">
+        <span style="width:10px;height:10px;border-radius:50%;background:var(--bear);display:inline-block;"></span>
+        <span class="bb-title bear">Bears</span>
+        <span class="bb-cnt bear">${BEARS.length}</span>
+        <div style="display:flex;gap:3px;margin-left:auto;">
+          <span class="btag r" style="cursor:pointer;">All</span>
+          <span class="btag n" style="cursor:pointer;">Aligned</span>
+          <span class="btag r" style="cursor:pointer;">Cross</span>
+        </div>
+      </div>
+      <div class="bb-body">${BEARS.map(bbrow).join('')}</div>
+    </div>
+  </div>`;
+}
+
+/* ── TABS ── */
+function aTab(tab, el) {
+  document.querySelectorAll('#atabs .tab').forEach(t=>t.classList.remove('on'));
+  el.classList.add('on');
+  const feed = document.getElementById('afeed');
+  if(tab==='prem') { feed.style.padding='6px'; renderAlerts(); return; }
+  if(tab==='bb')   { feed.style.padding='0'; feed.innerHTML=renderBB(); return; }
+  feed.style.padding='6px';
+  feed.innerHTML=`<div class="empty"><div class="ei">${tab==='oi2'?'⚡':'📈'}</div>
+    <div class="et">${tab==='oi2'?'OI Spurt Events':'Buildup Shift Alerts'}</div>
+    <div class="es">Live during market hours via /api/oi/spurt and /api/futures-buildup</div></div>`;
+}
+
+/* ── OI SPURT BOARD ── */
+function renderOIBoard() {
+  const max = Math.max(...OI_SPURTS.map(o=>o.pct));
+  document.getElementById('oi-cnt').textContent = OI_SPURTS.length;
+  document.getElementById('oi-board').innerHTML = OI_SPURTS.map((o,i)=>`
+    <div class="oi-row">
+      <span class="oi-rank">${i+1}</span>
+      <span class="oi-sym">${o.sym}</span>
+      <div class="oi-bar-wrap"><div class="oi-bar" style="width:${Math.round(o.pct/max*100)}%"></div></div>
+      <span class="oi-pct">+${o.pct}%</span>
+    </div>`).join('');
+}
+
+/* ── OI TICKER ── */
+function renderTicker() {
+  const items = [...OI_SPURTS,...OI_SPURTS].map(o=>
+    `<span class="ti"><span class="ts">${o.sym}</span><span class="tp">+${o.pct}%</span></span>`
+  ).join('');
+  document.getElementById('oticker').innerHTML = items;
+}
+
+/* ── CLOCK ── */
+function startClock() {
+  const t = () => {
+    const n = new Date();
+    document.getElementById('clk').textContent = n.toLocaleTimeString('en-IN',{hour12:false});
+  };
+  t(); setInterval(t,1000);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  startClock();
+  renderTicker();
+  renderBoard();
+  renderAlerts();
+  renderOIBoard();
+});
+</script>
+</body>
+</html>

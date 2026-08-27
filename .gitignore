@@ -22,5 +22,33 @@ app/backend/premium_alerts_eod_snapshot_*.json
 app/backend/ema_eod_snapshot_*.json
 .agents/
 
+# SQLite runtime WAL files
+*.db-shm
+*.db-wal
 
+# Runtime cache files
+app/backend/cpr_cache.json
 
+# Conversation / session logs
+CONVERSATION_LOG_*.jsonl
+CONVERSATION_SUMMARY_*.md
+
+# Runtime output CSV data files
+ema_squeeze_stocks.csv
+fno_45mvol_30days.csv
+fno_daily_ema_scan.csv
+fno_short_covering_scan.csv
+futures_5m_volatility_data.csv
+maxpaindiff.csv
+mid_small_5m_volatility_data.csv
+options_5m_volatility_data.csv
+pre_ema_cross_alerts.csv
+test_fno_layer_scan.csv
+today_pre_ema_cross_alerts.csv
+volatility_threshold_recommendations.csv
+
+# Office/editor lock files
+.~lock.*
+
+# Temp uploads
+app/uploads/pasted_*.png

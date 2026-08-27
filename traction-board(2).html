@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Traction Board — F&O Delivery / Volume / Price</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0d10;
+    --panel:#12171c;
+    --panel-2:#161c22;
+    --line:#232b32;
+    --text:#e6ebef;
+    --muted:#7d8a96;
+    --dim:#4d5860;
+    --bull:#2fbf71;
+    --bull-dim:#1b3d2b;
+    --bear:#e5484d;
+    --bear-dim:#3d1e20;
+    --amber:#ffb020;
+    --amber-dim:#3d2e10;
+    --cyan:#22d3c7;
+    --cyan-dim:#0f2f2c;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{ background:var(--cyan-dim); color:var(--cyan); }
+
+  .wrap{ max-width:1400px; margin:0 auto; padding:24px 20px 60px; }
+
+  /* ---------- HEADER ---------- */
+  header{
+    display:flex; align-items:flex-end; justify-content:space-between;
+    flex-wrap:wrap; gap:16px;
+    padding-bottom:18px; border-bottom:1px solid var(--line); margin-bottom:20px;
+  }
+  .brand-eyebrow{
+    font-family:var(--mono); font-size:11px; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--cyan); margin-bottom:6px;
+  }
+  h1{ font-size:22px; font-weight:600; letter-spacing:-.01em; }
+  h1 span{ color:var(--muted); font-weight:400; }
+  .meta-row{ display:flex; align-items:center; gap:14px; font-family:var(--mono); font-size:12px; color:var(--muted); margin-top:6px; }
+  .dot{ width:6px; height:6px; border-radius:50%; background:var(--bull); box-shadow:0 0 6px var(--bull); display:inline-block; }
+
+  .controls{ display:flex; align-items:center; gap:10px; }
+  .period-toggle{
+    display:flex; background:var(--panel); border:1px solid var(--line); border-radius:8px; overflow:hidden;
+  }
+  .period-toggle button{
+    font-family:var(--mono); font-size:12px; color:var(--muted); background:transparent; border:none;
+    padding:9px 16px; cursor:pointer; transition:.15s;
+  }
+  .period-toggle button + button{ border-left:1px solid var(--line); }
+  .period-toggle button.active{ background:var(--cyan-dim); color:var(--cyan); }
+  .period-toggle button:hover:not(.active){ color:var(--text); }
+
+  .search{
+    background:var(--panel); border:1px solid var(--line); border-radius:8px;
+    padding:9px 12px; font-family:var(--mono); font-size:12px; color:var(--text); width:190px;
+    outline:none;
+  }
+  .search::placeholder{ color:var(--dim); }
+  .search:focus{ border-color:var(--cyan); }
+
+  /* ---------- PULSE STRIP ---------- */
+  .pulse-section{ margin-bottom:26px; }
+  .section-label{
+    font-family:var(--mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--muted); margin-bottom:10px; display:flex; align-items:center; gap:8px;
+  }
+  .section-label::after{ content:''; flex:1; height:1px; background:var(--line); }
+
+  .pulse-strip{
+    display:flex; gap:5px; overflow-x:auto; padding-bottom:6px;
+  }
+  .pulse-strip::-webkit-scrollbar{ height:5px; }
+  .pulse-strip::-webkit-scrollbar-thumb{ background:var(--line); border-radius:3px; }
+
+  .pulse-tile{
+    flex:0 0 auto; width:64px; height:52px; border-radius:6px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    font-family:var(--mono); cursor:default; position:relative; transition:.15s;
+    border:1px solid transparent;
+  }
+  .pulse-tile:hover{ transform:translateY(-2px); border-color:var(--text); }
+  .pulse-tile .sym{ font-size:10px; font-weight:600; letter-spacing:.02em; }
+  .pulse-tile .sc{ font-size:9px; opacity:.85; margin-top:2px; }
+
+  /* ---------- LAYOUT: TABLE + SIDE PANEL ---------- */
+  .board{ display:grid; grid-template-columns:1fr 320px; gap:20px; align-items:start; }
+  @media (max-width:980px){ .board{ grid-template-columns:1fr; } }
+
+  .panel{ background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+
+  table{ width:100%; border-collapse:collapse; font-family:var(--mono); font-size:12.5px; }
+  thead th{
+    text-align:left; padding:10px 12px; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase;
+    color:var(--muted); font-weight:500; background:var(--panel-2); border-bottom:1px solid var(--line);
+    cursor:pointer; white-space:nowrap; user-select:none;
+  }
+  thead th:hover{ color:var(--text); }
+  thead th.sorted::after{ content:' ▾'; color:var(--cyan); }
+  thead th.sorted-asc::after{ content:' ▴'; color:var(--cyan); }
+  tbody td{ padding:9px 12px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  tbody tr:hover{ background:rgba(255,255,255,.02); }
+  tbody tr:last-child td{ border-bottom:none; }
+
+  .sym-cell{ display:flex; flex-direction:column; }
+  .sym-cell b{ font-family:var(--sans); font-size:13px; font-weight:600; }
+  .sym-cell small{ color:var(--dim); font-size:10px; }
+
+  .chg-up{ color:var(--bull); }
+  .chg-down{ color:var(--bear); }
+
+  .trend-pill{
+    display:inline-flex; align-items:center; gap:4px; padding:3px 7px; border-radius:5px; font-size:11px;
+  }
+  .trend-up{ background:var(--bull-dim); color:var(--bull); }
+  .trend-down{ background:var(--bear-dim); color:var(--bear); }
+  .trend-flat{ background:rgba(255,255,255,.05); color:var(--muted); }
+
+  .spark{ display:inline-block; vertical-align:middle; margin-right:8px; }
+
+  .score-badge{
+    display:inline-flex; align-items:center; justify-content:center; min-width:30px; padding:3px 6px;
+    border-radius:5px; font-weight:600; font-size:11.5px;
+  }
+  .score-2{ background:var(--bull); color:#06110b; }
+  .score-1{ background:var(--bull-dim); color:var(--bull); }
+  .score0{ background:rgba(255,255,255,.06); color:var(--muted); }
+  .score-n1{ background:var(--bear-dim); color:var(--bear); }
+  .score-n2{ background:var(--bear); color:#1a0708; }
+
+  .quad-tag{
+    font-size:10px; padding:3px 7px; border-radius:4px; font-family:var(--mono);
+    letter-spacing:.02em; white-space:nowrap;
+  }
+  .q-confirm-up{ background:var(--bull-dim); color:var(--bull); }
+  .q-confirm-down{ background:var(--bear-dim); color:var(--bear); }
+  .q-div-bear{ background:var(--amber-dim); color:var(--amber); }
+  .q-div-bull{ background:var(--cyan-dim); color:var(--cyan); }
+  .q-none{ background:rgba(255,255,255,.04); color:var(--dim); }
+
+  /* ---------- SIDE PANEL: DIVERGENCE WATCHLIST ---------- */
+  .side-panel-inner{ padding:16px; }
+  .side-title{ font-size:14px; font-weight:600; margin-bottom:3px; }
+  .side-sub{ font-family:var(--mono); font-size:11px; color:var(--muted); margin-bottom:16px; }
+
+  .div-group{ margin-bottom:18px; }
+  .div-group-label{
+    font-family:var(--mono); font-size:10.5px; letter-spacing:.06em; text-transform:uppercase;
+    margin-bottom:8px; display:flex; align-items:center; gap:6px;
+  }
+  .div-group-label.bear{ color:var(--amber); }
+  .div-group-label.bull{ color:var(--cyan); }
+
+  .div-item{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:8px 10px; border-radius:6px; background:var(--panel-2); margin-bottom:6px;
+    border-left:2px solid transparent;
+  }
+  .div-item.bear{ border-left-color:var(--amber); }
+  .div-item.bull{ border-left-color:var(--cyan); }
+  .div-item .n{ font-family:var(--sans); font-weight:600; font-size:12.5px; }
+  .div-item .d{ font-family:var(--mono); font-size:10.5px; color:var(--muted); margin-top:1px; }
+  .div-item .right{ text-align:right; font-family:var(--mono); font-size:11px; }
+
+  .empty-note{ font-family:var(--mono); font-size:11px; color:var(--dim); padding:6px 2px; }
+
+  .legend{
+    margin-top:18px; padding-top:14px; border-top:1px solid var(--line);
+    font-family:var(--mono); font-size:10.5px; color:var(--muted); line-height:1.9;
+  }
+  .legend b{ color:var(--text); }
+
+  footer{
+    margin-top:28px; padding-top:16px; border-top:1px solid var(--line);
+    font-family:var(--mono); font-size:10.5px; color:var(--dim); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <div class="brand-eyebrow">F&amp;O · Delivery · Volume · Price</div>
+      <h1>Traction Board <span>— 360° conviction view</span></h1>
+      <div class="meta-row">
+        <span><span class="dot"></span> Sample data — wire to Kite + NSE bhavcopy for live feed</span>
+        <span id="lastUpdated">·</span>
+      </div>
+    </div>
+    <div class="controls">
+      <input class="search" id="searchBox" placeholder="Filter symbol…" />
+      <div class="period-toggle" id="periodToggle">
+        <button data-period="30">30D</button>
+        <button data-period="60" class="active">60D</button>
+        <button data-period="90">90D</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="pulse-section">
+    <div class="section-label">Market pulse — alignment score by symbol</div>
+    <div class="pulse-strip" id="pulseStrip"></div>
+  </div>
+
+  <div class="board">
+    <div class="panel">
+      <table>
+        <thead>
+          <tr>
+            <th data-key="symbol">Symbol</th>
+            <th data-key="price">Price</th>
+            <th data-key="chg">% Chg</th>
+            <th data-key="priceTrend">Price Trend</th>
+            <th data-key="volRatio">Volume Trend</th>
+            <th data-key="delPct">Delivery %</th>
+            <th data-key="delTrend">Delivery Trend</th>
+            <th data-key="score">Alignment</th>
+            <th data-key="quadrant">Traction</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <div class="side-panel-inner">
+        <div class="side-title">Divergence Watchlist</div>
+        <div class="side-sub" id="periodLabel">Delivery vs price mismatches · 60D</div>
+
+        <div class="div-group">
+          <div class="div-group-label bear">▲ Price up · Delivery down</div>
+          <div id="bearDivList"></div>
+        </div>
+
+        <div class="div-group">
+          <div class="div-group-label bull">▼ Price down · Delivery up</div>
+          <div id="bullDivList"></div>
+        </div>
+
+        <div class="legend">
+          <div><b>Confirmed</b> — price &amp; delivery agree, real conviction</div>
+          <div><b>Bear divergence</b> — rally without delivery backing, fade risk</div>
+          <div><b>Bull divergence</b> — selloff absorbed by delivery buyers</div>
+          <div><b>No traction</b> — flat price, flat delivery, low signal</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Delivery data is EOD-only (NSE bhavcopy) — this board refreshes once daily, not intraday.</span>
+    <span id="rowCount"></span>
+  </footer>
+
+</div>
+
+<script>
+/* ===================== SYNTHETIC 90-DAY DATASET ===================== */
+/* Deterministic seeded random so the board looks the same on reload */
+function mulberry32(seed){
+  return function(){
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+const SYMBOLS = [
+  ["RELIANCE","Reliance Industries"], ["HDFCBANK","HDFC Bank"], ["ICICIBANK","ICICI Bank"],
+  ["INFY","Infosys"], ["TCS","Tata Consultancy"], ["SBIN","State Bank of India"],
+  ["AXISBANK","Axis Bank"], ["KOTAKBANK","Kotak Mahindra Bank"], ["LT","Larsen & Toubro"],
+  ["ITC","ITC Ltd"], ["BAJFINANCE","Bajaj Finance"], ["MARUTI","Maruti Suzuki"],
+  ["TATASTEEL","Tata Steel"], ["ADANIENT","Adani Enterprises"], ["HINDUNILVR","Hindustan Unilever"],
+  ["SUNPHARMA","Sun Pharma"], ["TATAMOTORS","Tata Motors"], ["ULTRACEMCO","UltraTech Cement"],
+  ["ONGC","Oil & Natural Gas Corp"], ["NTPC","NTPC Ltd"], ["POWERGRID","Power Grid Corp"],
+  ["COALINDIA","Coal India"], ["HCLTECH","HCL Technologies"], ["WIPRO","Wipro"],
+  ["BHARTIARTL","Bharti Airtel"], ["ASIANPAINT","Asian Paints"], ["TITAN","Titan Company"],
+  ["JSWSTEEL","JSW Steel"], ["INDUSINDBK","IndusInd Bank"], ["BAJAJFINSV","Bajaj Finserv"]
+];
+
+const N_DAYS = 90;
+
+function genSeries(seed, base){
+  const rnd = mulberry32(seed);
+  let price = base;
+  let delivery = 38 + rnd()*20; // starting delivery %
+  let volume = 1_000_000 + rnd()*4_000_000;
+
+  // give each stock a "regime bias" so trends look coherent, not pure noise
+  const priceBias = (rnd()-0.5) * 0.006;
+  const delBias   = (rnd()-0.5) * 0.35;
+
+  const days = [];
+  for(let i=0;i<N_DAYS;i++){
+    const priceShock = (rnd()-0.5)*0.022 + priceBias;
+    price = Math.max(20, price * (1+priceShock));
+
+    const volShock = (rnd()-0.5)*0.5;
+    volume = Math.max(50000, volume * (1+volShock*0.15));
+    // occasional volume spike
+    if(rnd() < 0.06) volume *= (1.6 + rnd()*1.2);
+
+    const delShock = (rnd()-0.5)*3 + delBias*0.3;
+    delivery = Math.min(92, Math.max(12, delivery + delShock));
+
+    days.push({ price: +price.toFixed(2), volume: Math.round(volume), delivery: +delivery.toFixed(1) });
+  }
+  return days;
+}
+
+const DATA = SYMBOLS.map(([sym,name], idx)=>{
+  const base = 200 + (idx*37 % 2200);
+  return { symbol: sym, name, series: genSeries(1000+idx*77, base) };
+});
+
+/* ===================== ANALYTICS LAYER ===================== */
+function avg(arr){ return arr.reduce((a,b)=>a+b,0)/arr.length; }
+
+function computeMetrics(stock, periodDays){
+  const s = stock.series;
+  const window = s.slice(-periodDays);
+  const prev = s.slice(-periodDays-periodDays, -periodDays);
+  const last = window[window.length-1];
+  const first = window[0];
+
+  // --- price trend ---
+  const priceRet = (last.price - first.price)/first.price*100;
+  const shortMA = avg(window.slice(-Math.min(9,window.length)).map(d=>d.price));
+  const longMA  = avg(window.slice(-Math.min(21,window.length)).map(d=>d.price));
+  let priceTrend = "Sideways";
+  if(shortMA > longMA * 1.004 && priceRet > 1) priceTrend = "Uptrend";
+  else if(shortMA < longMA * 0.996 && priceRet < -1) priceTrend = "Downtrend";
+
+  // --- volume trend ---
+  const avgVol = avg(window.map(d=>d.volume));
+  const recentVol = avg(window.slice(-5).map(d=>d.volume));
+  const volRatio = recentVol/avgVol;
+  let volTrend = "Normal";
+  if(volRatio > 1.35) volTrend = "Surge";
+  else if(volRatio < 0.75) volTrend = "Dry-up";
+
+  // --- delivery trend ---
+  const avgDel = avg(window.map(d=>d.delivery));
+  const recentDel = avg(window.slice(-5).map(d=>d.delivery));
+  const delChangePts = recentDel - avgDel;
+  let delTrend = "Stable";
+  if(delChangePts > 2.5) delTrend = "Expanding";
+  else if(delChangePts < -2.5) delTrend = "Contracting";
+
+  // percentile rank of current delivery within period
+  const sorted = [...window.map(d=>d.delivery)].sort((a,b)=>a-b);
+  const rank = sorted.findIndex(v=>v>=last.delivery)/sorted.length*100;
+
+  // --- alignment score (-2..+2) ---
+  let score = 0;
+  if(priceTrend==="Uptrend") score += 1; else if(priceTrend==="Downtrend") score -= 1;
+  if(volTrend==="Surge") score += (priceTrend==="Uptrend"?1:(priceTrend==="Downtrend"?-1:0));
+  if(delTrend==="Expanding") score += (priceTrend!=="Downtrend"?1:0) - (priceTrend==="Downtrend"?0:0);
+  if(delTrend==="Contracting" && priceTrend==="Uptrend") score -= 1;
+  if(delTrend==="Expanding" && priceTrend==="Downtrend") score += 0; // absorption, handled in quadrant
+  score = Math.max(-2, Math.min(2, Math.round(score)));
+
+  // --- traction quadrant ---
+  let quadrant = "none";
+  const priceUp = priceRet > 1;
+  const priceDown = priceRet < -1;
+  const delUp = delChangePts > 1.5;
+  const delDown = delChangePts < -1.5;
+
+  if(priceUp && delUp) quadrant = "confirm-up";
+  else if(priceDown && delDown) quadrant = "confirm-down";
+  else if(priceUp && delDown) quadrant = "div-bear";
+  else if(priceDown && delUp) quadrant = "div-bull";
+  else quadrant = "none";
+
+  return {
+    symbol: stock.symbol, name: stock.name,
+    price: last.price, chg: priceRet,
+    priceTrend, volRatio, volTrend,
+    delPct: last.delivery, delTrend, delChangePts, delRank: rank,
+    score, quadrant,
+    sparkline: window.slice(-20).map(d=>d.delivery)
+  };
+}
+
+/* ===================== RENDER ===================== */
+let currentPeriod = 60;
+let sortKey = "score";
+let sortDir = -1;
+
+function sparkSVG(values, w=54,h=18){
+  const min = Math.min(...values), max = Math.max(...values);
+  const range = (max-min)||1;
+  const step = w/(values.length-1);
+  const pts = values.map((v,i)=> `${(i*step).toFixed(1)},${(h-((v-min)/range)*h).toFixed(1)}`).join(" ");
+  const color = values[values.length-1] >= values[0] ? "var(--cyan)" : "var(--bear)";
+  return `<svg class="spark" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+    <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+
+function trendPill(label){
+  const cls = label==="Uptrend"||label==="Expanding"||label==="Surge" ? "trend-up"
+            : label==="Downtrend"||label==="Contracting"||label==="Dry-up" ? "trend-down"
+            : "trend-flat";
+  const arrow = cls==="trend-up" ? "▲" : cls==="trend-down" ? "▼" : "▬";
+  return `<span class="trend-pill ${cls}">${arrow} ${label}</span>`;
+}
+
+function scoreBadge(score){
+  const cls = score===2?"score-2":score===1?"score-1":score===0?"score0":score===-1?"score-n1":"score-n2";
+  const label = score>0?`+${score}`:`${score}`;
+  return `<span class="score-badge ${cls}">${label}</span>`;
+}
+
+const QUAD_LABELS = {
+  "confirm-up": ["Confirmed ▲","q-confirm-up"],
+  "confirm-down": ["Confirmed ▼","q-confirm-down"],
+  "div-bear": ["Div · Bear tell","q-div-bear"],
+  "div-bull": ["Div · Bull tell","q-div-bull"],
+  "none": ["No traction","q-none"]
+};
+
+function render(){
+  const metrics = DATA.map(s=>computeMetrics(s, currentPeriod));
+
+  // ---- pulse strip ----
+  const pulse = document.getElementById('pulseStrip');
+  pulse.innerHTML = metrics.map(m=>{
+    const bg = m.score===2?"var(--bull)":m.score===1?"var(--bull-dim)":m.score===0?"rgba(255,255,255,.05)":m.score===-1?"var(--bear-dim)":"var(--bear)";
+    const fg = m.score===2||m.score===-2 ? "#0a0d10" : m.score>0?"var(--bull)":m.score<0?"var(--bear)":"var(--muted)";
+    return `<div class="pulse-tile" style="background:${bg}; color:${fg};" title="${m.name}">
+      <div class="sym">${m.symbol.slice(0,6)}</div>
+      <div class="sc">${m.score>0?'+':''}${m.score}</div>
+    </div>`;
+  }).join("");
+
+  // ---- sort ----
+  const filterText = document.getElementById('searchBox').value.trim().toUpperCase();
+  let rows = metrics.filter(m => !filterText || m.symbol.includes(filterText) || m.name.toUpperCase().includes(filterText));
+  rows.sort((a,b)=>{
+    let av=a[sortKey], bv=b[sortKey];
+    if(typeof av === "string"){ av=av.toLowerCase(); bv=bv.toLowerCase(); return av<bv?-1*sortDir:av>bv?1*sortDir:0; }
+    return (av-bv)*sortDir;
+  });
+
+  // ---- table ----
+  const tbody = document.getElementById('tableBody');
+  tbody.innerHTML = rows.map(m=>{
+    const chgCls = m.chg>=0 ? "chg-up" : "chg-down";
+    const [qLabel, qCls] = QUAD_LABELS[m.quadrant];
+    return `<tr>
+      <td><div class="sym-cell"><b>${m.symbol}</b><small>${m.name}</small></div></td>
+      <td>₹${m.price.toLocaleString('en-IN')}</td>
+      <td class="${chgCls}">${m.chg>=0?'+':''}${m.chg.toFixed(2)}%</td>
+      <td>${trendPill(m.priceTrend)}</td>
+      <td>${trendPill(m.volTrend)} <span style="color:var(--dim)">${m.volRatio.toFixed(2)}x</span></td>
+      <td>${sparkSVG(m.sparkline)} ${m.delPct.toFixed(1)}%</td>
+      <td>${trendPill(m.delTrend)}</td>
+      <td>${scoreBadge(m.score)}</td>
+      <td><span class="quad-tag ${qCls}">${qLabel}</span></td>
+    </tr>`;
+  }).join("");
+
+  document.getElementById('rowCount').textContent = `${rows.length} of ${metrics.length} symbols`;
+
+  // ---- divergence watchlist ----
+  const bearDiv = metrics.filter(m=>m.quadrant==="div-bear").sort((a,b)=>b.chg-a.chg);
+  const bullDiv = metrics.filter(m=>m.quadrant==="div-bull").sort((a,b)=>a.chg-b.chg);
+
+  const bearList = document.getElementById('bearDivList');
+  bearList.innerHTML = bearDiv.length ? bearDiv.map(m=>`
+    <div class="div-item bear">
+      <div><div class="n">${m.symbol}</div><div class="d">Del ${m.delChangePts>=0?'+':''}${m.delChangePts.toFixed(1)}pt</div></div>
+      <div class="right chg-up">+${m.chg.toFixed(1)}%</div>
+    </div>`).join("") : `<div class="empty-note">None this period</div>`;
+
+  const bullList = document.getElementById('bullDivList');
+  bullList.innerHTML = bullDiv.length ? bullDiv.map(m=>`
+    <div class="div-item bull">
+      <div><div class="n">${m.symbol}</div><div class="d">Del ${m.delChangePts>=0?'+':''}${m.delChangePts.toFixed(1)}pt</div></div>
+      <div class="right chg-down">${m.chg.toFixed(1)}%</div>
+    </div>`).join("") : `<div class="empty-note">None this period</div>`;
+
+  document.getElementById('periodLabel').textContent = `Delivery vs price mismatches · ${currentPeriod}D`;
+
+  // ---- header sort indicators ----
+  document.querySelectorAll('thead th').forEach(th=>{
+    th.classList.remove('sorted','sorted-asc');
+    if(th.dataset.key === sortKey) th.classList.add(sortDir===1?'sorted-asc':'sorted');
+  });
+}
+
+/* ===================== EVENTS ===================== */
+document.getElementById('periodToggle').addEventListener('click', e=>{
+  const btn = e.target.closest('button');
+  if(!btn) return;
+  document.querySelectorAll('.period-toggle button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  currentPeriod = parseInt(btn.dataset.period,10);
+  render();
+});
+
+document.querySelectorAll('thead th').forEach(th=>{
+  th.addEventListener('click', ()=>{
+    const key = th.dataset.key;
+    if(sortKey === key){ sortDir *= -1; } else { sortKey = key; sortDir = -1; }
+    render();
+  });
+});
+
+document.getElementById('searchBox').addEventListener('input', render);
+
+document.getElementById('lastUpdated').textContent =
+  'Generated ' + new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+
+render();
+</script>
+</body>
+</html>
