@@ -5672,37 +5672,37 @@
         if (isFutBld) {
           thead.innerHTML = `<tr>
         <th>#</th><th>SYMBOL</th>
-        <th class="${_sc('cap')}" onclick="sortBoard('cap')">CAP</th>
         <th class="${_sc('spot')}" onclick="sortBoard('spot')">SPOT%</th>
+        <th class="${_sc('futChg')}" onclick="sortBoard('futChg')">FUT%</th>
         <th class="${_sc('fut')}" onclick="sortBoard('fut')">FUT B/U</th>
         <th class="${_sc('oiChg')}" onclick="sortBoard('oiChg')">OI%</th>
-        <th>SPOT PRICE</th>
-        <th class="${_sc('futChg')}" onclick="sortBoard('futChg')">FUT%</th>
+        <th class="${_sc('tf')}" onclick="sortBoard('tf')">TF</th>
+        <th class="${_sc('cap')}" onclick="sortBoard('cap')">CAP</th>
         <th class="${_sc('dxcnt')}" onclick="sortBoard('dxcnt')">DXCNT</th>
         <th class="${_sc('gap')}" onclick="sortBoard('gap')">GAP%</th>
         <th class="${_sc('inst')}" onclick="sortBoard('inst')">INST</th>
         <th class="${_sc('rvol')}" onclick="sortBoard('rvol')">RVOL</th>
         <th class="${_sc('fhS')}" onclick="sortBoard('fhS')">FH VOL</th>
         <th class="${_sc('e9h')}" onclick="sortBoard('e9h')">E9H</th>
-        <th class="${_sc('tf')}" onclick="sortBoard('tf')">TF</th>
+        <th>SPOT PRICE</th>
         <th class="${_sc('score')}" onclick="sortBoard('score')">SCORE</th>
       </tr>`;
         } else {
           thead.innerHTML = `<tr>
         <th>#</th><th>SYMBOL</th>
-        <th class="${_sc('cap')}" onclick="sortBoard('cap')">CAP</th>
         <th class="${_sc('spot')}" onclick="sortBoard('spot')">SPOT%</th>
         <th class="${_sc('fut')}" onclick="sortBoard('fut')">FUT B/U</th>
+        <th class="${_sc('futChg')}" onclick="sortBoard('futChg')">FUT%</th>
         <th class="${_sc('oiChg')}" onclick="sortBoard('oiChg')">OI%</th>
+        <th class="${_sc('tf')}" onclick="sortBoard('tf')">TF</th>
+        <th class="${_sc('cap')}" onclick="sortBoard('cap')">CAP</th>
         <th class="${_sc('lin')}" onclick="sortBoard('lin')">LIN%</th>
         <th class="${_sc('dxcnt')}" onclick="sortBoard('dxcnt')">DXCNT</th>
         <th class="${_sc('gain')}" onclick="sortBoard('gain')">GAIN%</th>
         <th class="${_sc('gap')}" onclick="sortBoard('gap')">GAP%</th>
-        <th class="${_sc('inst')}" onclick="sortBoard('inst')">INST</th>
         <th class="${_sc('rvol')}" onclick="sortBoard('rvol')">RVOL</th>
         <th class="${_sc('fhS')}" onclick="sortBoard('fhS')">FH VOL</th>
         <th class="${_sc('e9h')}" onclick="sortBoard('e9h')">E9H</th>
-        <th class="${_sc('tf')}" onclick="sortBoard('tf')">TF</th>
         <th class="${_sc('score')}" onclick="sortBoard('score')">SCORE</th>
       </tr>`;
         }
@@ -5836,23 +5836,26 @@
 
           return `<tr class="${dir} ${glow} ${isChartOpen ? 'selected' : ''}" style="cursor:pointer;" onclick="toggleStockChart('${s.sym}')">
         <td class="rank">${s.rank}</td><td class="sym">${expChartIcon}${s.sym}</td>
-        <td>${capBadge(s.cap)}</td>
         <td class="mono"><div class="gain-cell"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span>${sp}</div></td>
+        <td class="mono"><span class="spot-badge ${fCls}">${futChgStr}</span></td>
         <td>${futBadge(s.fut)}</td>
         <td class="mono ${oiCls}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
-        <td class="mono" style="color:var(--t1);font-weight:700;">&#8377;${spotPriceFormatted}</td>
-        <td class="mono"><span class="spot-badge ${fCls}">${futChgStr}</span></td>
+        <td style="white-space:nowrap;">${tfBadge(s.conf[0], '15m')}${tfBadge(s.conf[1], '1H')}${tfBadge(s.conf[2], 'D')}</td>
+        <td>${capBadge(s.cap)}</td>
         <td class="mono ${dCls}">${s.dxcnt > 0 ? '+' : ''}${s.dxcnt}D</td>
         <td class="mono ${s.gap > 0 ? 'bull' : s.gap < 0 ? 'bear' : ''}">${s.gap > 0 ? '+' : ''}${s.gap}%</td>
-        <td class="mono" style="font-size:9px;color:${s.instHi ? 'var(--cyn)' : 'var(--t1)'};">${s.inst}</td>
+        <td class="mono" style="font-size:9px;color:${s.instHi ? 'var(--cyn)' : 'var(--t1)'}">${s.inst}</td>
         <td class="mono"><span class="${s.rvol >= 3 ? 'bull' : s.rvol < 1 ? 'bear' : ''}">${s.rvol >= 3 ? '▲' : '▽'} ${s.rvol}x</span></td>
         <td class="mono" style="font-size:9px;"><span class="bull">${s.fhS}x</span><br/><span style="color:var(--t3);">${s.fhC}x</span></td>
         <td class="mono" style="font-size:9px;"><span class="${s.e9hCls}">${s.e9hText}</span></td>
-        <td style="white-space:nowrap;">${tfBadge(s.conf[0], '15m')}${tfBadge(s.conf[1], '1H')}${tfBadge(s.conf[2], 'D')}</td>
+        <td class="mono" style="color:var(--t1);font-weight:700;">&#8377;${spotPriceFormatted}</td>
         <td><span class="${gc}">${sc}</span></td>
       </tr>${chartSubrowHtml}`;
         }
 
+        const futChgVal = (s.futChg != null && Number.isFinite(s.futChg)) ? s.futChg : s.spot;
+        const fCls = futChgVal > 0 ? 'bull' : (futChgVal < 0 ? 'bear' : '');
+        const futChgStr = `${futChgVal > 0 ? '+' : ''}${futChgVal.toFixed(2)}%`;
         const expIcon = (s.hasOptionGain) ? `<span style="display:inline-block;font-size:8px;margin-right:4px;color:var(--t2);transform:${isExp ? 'rotate(90deg)' : 'none'};transition:transform .15s;">▶</span>` : '';
 
         const subrowHtml = isExp ? (
@@ -5902,19 +5905,19 @@
 
         return `<tr class="${dir} ${glow} ${isExp ? 'selected' : ''}" style="cursor:pointer;" onclick="toggleStockContracts('${s.sym}')">
       <td class="rank">${s.rank}</td><td class="sym">${expIcon}${s.sym}</td>
-      <td>${capBadge(s.cap)}</td>
       <td class="mono"><div class="gain-cell"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span></div></td>
       <td>${futBadge(s.fut)}</td>
+      <td class="mono"><span class="spot-badge ${fCls}">${futChgStr}</span></td>
       <td class="mono ${oiCls}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
+      <td style="white-space:nowrap;">${tfBadge(s.conf[0], '15m')}${tfBadge(s.conf[1], '1H')}${tfBadge(s.conf[2], 'D')}</td>
+      <td>${capBadge(s.cap)}</td>
       <td class="mono neu">${s.lin}%</td>
       <td class="mono ${dCls}">${s.dxcnt > 0 ? '+' : ''}${s.dxcnt}D</td>
       <td><div class="gain-cell"><span class="gbadge">${s.gain}%</span>${sp}</div></td>
       <td class="mono ${s.gap > 0 ? 'bull' : s.gap < 0 ? 'bear' : ''}">${s.gap > 0 ? '+' : ''}${s.gap}%</td>
-      <td class="mono" style="font-size:9px;color:${s.instHi ? 'var(--cyn)' : 'var(--t1)'};">${s.inst}</td>
       <td class="mono"><span class="${s.rvol >= 3 ? 'bull' : s.rvol < 1 ? 'bear' : ''}">${s.rvol >= 3 ? '▲' : '▽'} ${s.rvol}x</span></td>
       <td class="mono" style="font-size:9px;"><span class="bull">${s.fhS}x</span><br/><span style="color:var(--t3);">${s.fhC}x</span></td>
       <td class="mono" style="font-size:9px;"><span class="${s.e9hCls}">${s.e9hText}</span></td>
-      <td style="white-space:nowrap;">${tfBadge(s.conf[0], '15m')}${tfBadge(s.conf[1], '1H')}${tfBadge(s.conf[2], 'D')}</td>
       <td><span class="${gc}">${sc}</span></td>
     </tr>${subrowHtml}`;
       }).join('');
@@ -7126,10 +7129,10 @@
             <col style="width:74px;">
             <col style="width:42px;">
             <col style="width:26px;">
-            <col style="width:44px;">
             <col style="width:48px;">
-            <col style="width:78px;">
-            <col style="width:42px;">
+            <col style="width:44px;">
+            <col style="width:36px;">
+            <col style="width:62px;">
             <col style="width:54px;">
           </colgroup>
           <thead>
@@ -7138,11 +7141,11 @@
               <th>SYMBOL</th>
               <th>STRIKE</th>
               <th>SIDE</th>
-              <th>LAYER</th>
               <th>SPIKE</th>
-              <th>FLOW</th>
-              <th>SPOT</th>
-              <th>TOTAL GAIN</th>
+              <th>FUT B/U</th>
+              <th>OI%</th>
+               <th>FLOW</th>
+               <th>TOTAL GAIN</th>
             </tr>
           </thead>
           <tbody>
@@ -7159,14 +7162,15 @@
     function buildPremRowHtml(a, isMaster = true, hasSubrows = false, isExpanded = false, subrowsCount = 0) {
       const isCE = a.opt_type === 'CE';
       const sideCls = isCE ? 'ce' : 'pe';
-      const spotCls = (a.spot_spike_pct || 0) >= 0 ? 'bull' : 'bear';
-      const isOpening = a.layer === 'opening';
-      const layerTag = isOpening ? '<span class="ps-layer-star">⭐ STAR</span>' : '<span class="ps-layer-run">🏃 RUN</span>';
       const spikePct = _fmtNum(a.premium_spike_pct);
-      const premFlow = `${_fmtMoney(a.old_ltp)} → ${_fmtMoney(a.ltp)}`;
-      const spotChg = (a.spot_spike_pct || 0) >= 0 ? `+${_fmtNum(a.spot_spike_pct)}` : `${_fmtNum(a.spot_spike_pct)}`;
+      const premFlow = `₹${_fmtMoney(a.old_ltp)}→₹${_fmtMoney(a.ltp)}`;
       const rawTotalGain = (a.board_gain_pct != null) ? a.board_gain_pct : (a.open_prem > 0 ? ((a.ltp - a.open_prem) / a.open_prem) * 100 : 0);
       const totalGainStr = rawTotalGain >= 0 ? `+${_fmtNum(rawTotalGain)}%` : `${_fmtNum(rawTotalGain)}%`;
+      const _stk = STOCKS.find(s => s.sym === a.symbol);
+      const futLabel = _stk ? (_stk.fut || '—') : '—';
+      const oiChgVal = _stk ? _stk.oiChg : null;
+      const oiChgStr = oiChgVal != null ? `${oiChgVal > 0 ? '+' : ''}${oiChgVal}%` : '—';
+      const oiCls = oiChgVal != null ? (oiChgVal > 0 ? 'bull' : oiChgVal < 0 ? 'bear' : '') : '';
 
       let symbolContent = '';
       if (isMaster) {
@@ -7190,10 +7194,10 @@
       <td>${symbolContent}</td>
       <td class="mono" title="${a.tradingsymbol || ''}">${a.strike || '-'}</td>
       <td><span class="ps-badge ${sideCls}">${a.opt_type || '-'}</span></td>
-      <td>${layerTag}</td>
       <td class="mono" style="color:${isCE ? 'var(--bull)' : 'var(--bear)'};font-weight:800;">+${spikePct}%</td>
-      <td class="mono" style="color:var(--t2);font-size:8.5px;">${premFlow}</td>
-      <td class="mono ${spotCls}">${spotChg}%</td>
+      <td>${futLabel !== '—' ? `<span class="cbadge ${futLabel === 'LB' ? 'tag-green' : futLabel === 'SB' ? 'tag-red' : futLabel === 'SC' ? 'tag-blue' : futLabel === 'LU' ? 'tag-purple' : 'tag-muted'}">${futLabel}</span>` : '<span style="color:var(--t3);">—</span>'}</td>
+      <td class="mono ${oiCls}" style="font-size:9px;">${oiChgStr}</td>
+      <td class="mono" style="color:var(--t2);font-size:8px;white-space:nowrap;">${premFlow}</td>
       <td class="mono" style="color:var(--bull);font-weight:800;">${totalGainStr}</td>
     </tr>
   `;

@@ -1614,3 +1614,61 @@ Agent background threads ran their 200ms `on_tick` loops continuously without ve
 
 **Agent reuse decision:** No backend agents modified; pure client-side layout standardization.
 
+
+## 2026-08-27 — Fix ema_convergence_watchlist 503 + Commit Untracked Files
+
+**Session Goal:** Fix `ModuleNotFoundError: max_pain_agent` causing orchestrator init failure and downstream 503 on `/api/ema_convergence_watchlist`.
+
+**Root Cause:** `max_pain_agent.py` was untracked/undeployed — orchestrator `except Exception` swallowed the ImportError silently, leaving `_global_orchestrator = None`, which caused all agent-dependent endpoints to return 503.
+
+**Files Changed:**
+- `.gitignore` — added rules for SQLite WAL, cache JSON, runtime CSVs, conversation logs, temp uploads
+- `app/backend/agents/max_pain_agent.py` — committed (was untracked)
+- `fno_backend/` — new FNO backend directory committed (app.py, schema, ingest pipelines, traction board agent)
+- `q1-tracker(1)/` — Q1 tracker app committed
+- `export_45mvol_csv.py`, `fetch_volatility_data.py`, `fetch_mid_small_volatility_data.py` — utility scripts committed
+- `app/360-command-center-v1-backup.html`, `traction-board(2).html` — UI files committed
+
+**Commit:** `4d5eb46` on branch `main`
+**Agent Reuse Decision:** No agent code modified this session — diagnosis only.
+
+## 2026-08-28 — Futures Buildup Tab Column Resequence
+**Goal:** Resequence columns in the Futures Buildup tab of 360 Command Center (UI-only change).
+**Files changed:**
+- `app/360-command-center.html`
+
+**Summary:** Reordered columns in the `isFutBld` dynamic thead block and the corresponding `<td>` row render block.
+New column order: `# | SYMBOL | SPOT% | FUT% | FUT B/U | OI% | TF | CAP | DXCNT | GAP% | INST | RVOL | FH VOL | E9H | SPOT PRICE | SCORE`
+No backend, data, or logic changes — pure HTML/JS column resequencing.
+
+## 2026-08-28 — PremGain Tab Column Resequence + FUT% Addition
+**Goal:** Resequence PremGain tab initial columns, add FUT% column, remove INST column (net 16 cols, no screen overflow).
+**Files changed:**
+- `app/360-command-center.html`
+
+**Summary:** In the `else` (non-isFutBld) branch of `renderBoard()`:
+1. Reordered thead to: SYMBOL | SPOT% | FUT B/U | FUT% | OI% | TF | CAP | LIN% | DXCNT | GAIN% | GAP% | RVOL | FH VOL | E9H | SCORE
+2. Added `futChgVal / fCls / futChgStr` computation vars to the non-futbld row map path.
+3. Added FUT% `<td>` and removed INST `<td>` from PremGain row renderer. No backend changes.
+
+## 2026-08-28 — Alert Feed Column Resequence (Prem Spikes tab)
+**Goal:** Remove LAYER, FLOW, SPOT% columns; add FUT B/U and OI% columns from live STOCKS[] lookup. Zero alert latency impact (deferred enrichment from frontend state).
+**Files changed:**
+- `app/360-command-center.html`
+
+**Summary:** In `buildPremRowHtml()` and the static alert feed thead/colgroup:
+1. Removed LAYER, FLOW, SPOT% header and row cells.
+2. Added FUT B/U and OI% via `STOCKS.find(s => s.sym === a.symbol)` — pure frontend lookup, zero backend change.
+3. FUT B/U rendered as color-coded badge (LB/SB/SC/LU). OI% rendered with bull/bear coloring.
+4. Values degrade gracefully to '—' if STOCKS[] not yet populated; auto-populate on next board refresh.
+5. colgroup updated from 9 to 8 cols. Agent reuse decision: no agent changes needed (pure UI enrichment from existing board state).
+
+## 2026-08-28 — Alert Feed: FLOW column restored after OI%
+**Goal:** Re-add FLOW column after OI% without horizontal overflow.
+**Files changed:** `app/360-command-center.html`
+
+**Summary:** Added FLOW back to alert feed (Prem Spikes tab):
+- colgroup: added 62px col after OI% (total col widths 372→434px, still under min-width:440px, no scroll added)
+- thead: `<th>FLOW</th>` inserted after OI%
+- buildPremRowHtml: restored `const premFlow` + added FLOW `<td>` with font-size:8px for compact display
+- Final column order: TIME | SYMBOL | STRIKE | SIDE | SPIKE | FUT B/U | OI% | FLOW | TOTAL GAIN (9 cols, 9 TDs)
