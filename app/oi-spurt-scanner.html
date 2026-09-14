@@ -1676,6 +1676,8 @@
       { sym: 'NIFTYIT', name: 'Nifty IT', tag: 'INDEX' },
     ];
     const INDEX_SET = new Set(['NIFTY', 'NIFTY50', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX', 'BANKEX', 'NIFTYIT']);
+    // Commodity symbols on MCX/NCO — used for market-hours routing and search tagging
+    const COMMODITY_SET = new Set(['CRUDEOILM', 'CRUDEOIL', 'NATURALGAS', 'GOLD', 'SILVER']);
 
     // B2 FIX: Convert to IST using UTC offset math — browser clock may not be IST
     function isMarketOpen() {
@@ -1686,6 +1688,16 @@
       if (day === 0 || day === 6) return false;
       const mins  = ist.getHours() * 60 + ist.getMinutes();
       return mins >= 9 * 60 + 15 && mins <= 15 * 60 + 40;  // 09:15–15:40 IST
+    }
+    // MCX/NCO commodity session: 09:00–23:30 IST Mon–Fri (night trading enabled)
+    function isCommodityMarketOpen() {
+      const now   = new Date();
+      const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
+      const ist   = new Date(utcMs + (5.5 * 3600000));
+      const day   = ist.getDay();
+      if (day === 0 || day === 6) return false;
+      const mins  = ist.getHours() * 60 + ist.getMinutes();
+      return mins >= 9 * 60 && mins <= 23 * 60 + 30;  // 09:00–23:30 IST
     }
 
     // PCR label — FIX: different thresholds for indices vs stocks
@@ -1741,8 +1753,24 @@
 
     // ─── Symbol List ────────────────────────────────────
     async function loadSymbolList() {
-      try { const j = await fetch('/api/equity-list', { headers: getKiteHeaders(), credentials: 'include' }).then(r => r.json()); symbolList = [...INDICES, ...(j.stocks || []).map(s => ({ sym: s.tradingsymbol, name: s.name, tag: 'F&O' }))]; }
-      catch { symbolList = [...INDICES]; }
+      try {
+        // Fetch equity list and commodity list in parallel
+        const [eq, cmd] = await Promise.all([
+          fetch('/api/equity-list', { headers: getKiteHeaders(), credentials: 'include' }).then(r => r.json()),
+          fetch('/api/oi/commodity-list').then(r => r.json()).catch(() => ({ commodities: [] }))
+        ]);
+        const commodities = (cmd.commodities || []).map(c => ({
+          sym:  c.tradingsymbol,
+          name: `${c.name} · Exp ${c.expiry}`,
+          tag:  'MCX'
+        }));
+        // Equity + index entries unchanged; commodities appended after
+        symbolList = [
+          ...INDICES,
+          ...(eq.stocks || []).map(s => ({ sym: s.tradingsymbol, name: s.name, tag: 'F&O' })),
+          ...commodities
+        ];
+      } catch { symbolList = [...INDICES]; }
     }
 
     // ─── Autocomplete ───────────────────────────────────
@@ -1911,7 +1939,9 @@
       fetchDetail(sym);
       // B4 FIX: Always clear existing timer first to prevent duplicate intervals on double-click
       if (tabTimers[sym]) clearInterval(tabTimers[sym]);
-      if (isMarketOpen()) {
+      // Commodity tabs use MCX session hours (09:00–23:30); equity uses isMarketOpen()
+      const sessionOpen = COMMODITY_SET.has(sym) ? isCommodityMarketOpen() : isMarketOpen();
+      if (sessionOpen) {
         tabTimers[sym] = setInterval(() => fetchDetail(sym), 15000);
       }
     }
@@ -1957,7 +1987,10 @@
         if (d.error && !d.ltp) throw new Error(d.error);
 
         // If market closed, stop background 15s timer for this tab
-        const isMktOpen = d.market_open !== undefined ? d.market_open : isMarketOpen();
+        // Use commodity-aware market hours check when the active tab is a commodity symbol
+        const isMktOpen = d.market_open !== undefined
+          ? d.market_open
+          : (COMMODITY_SET.has(sym) ? isCommodityMarketOpen() : isMarketOpen());
         if (!isMktOpen && tabTimers[sym]) {
           clearInterval(tabTimers[sym]);
           delete tabTimers[sym];
@@ -2879,6 +2912,9 @@
         clearInterval(leftTimer);
         leftTimer = null;
         Object.keys(tabTimers).forEach(sym => {
+          // Preserve commodity timers during MCX session (09:00–23:30); they self-cancel
+          // via fetchDetail market_open check when MCX closes. Equity always cleared. — ZERO equity impact
+          if (COMMODITY_SET.has(sym) && isCommodityMarketOpen()) return;
           clearInterval(tabTimers[sym]);
           delete tabTimers[sym];
         });

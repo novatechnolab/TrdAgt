@@ -342,6 +342,38 @@ def _get_session_oi_baseline(symbol, strike, side, current_oi):
 # Symbols that trade on BFO (BSE F&O) instead of NFO (NSE F&O)
 BFO_SYMBOLS = {"SENSEX", "BANKEX"}
 
+# ── Commodity exchange routing ─────────────────────────────────────────────────
+# NCO = NSE Commodity exchange (CRUDEOIL full-size options)
+NCO_SYMBOLS = {"CRUDEOIL"}
+# MCX = Multi Commodity Exchange (Crude Mini, NatGas, Gold, Silver)
+MCX_SYMBOLS = {"CRUDEOILM", "NATURALGAS", "GOLD", "SILVER"}
+COMMODITY_DISPLAY_NAMES = {
+    "CRUDEOILM":  "Crude Oil Mini (MCX)",
+    "CRUDEOIL":   "Crude Oil (NSE)",
+    "NATURALGAS": "Natural Gas (MCX)",
+    "GOLD":       "Gold (MCX)",
+    "SILVER":     "Silver (MCX)",
+}
+COMMODITY_EXCHANGE = {
+    "CRUDEOILM": "MCX", "NATURALGAS": "MCX", "GOLD": "MCX", "SILVER": "MCX",
+    "CRUDEOIL":  "NCO",
+}
+# Ordered list for /commodity-list endpoint (drives search box)
+COMMODITY_SYMBOLS = ["CRUDEOILM", "CRUDEOIL", "NATURALGAS", "GOLD", "SILVER"]
+
+
+def is_commodity_session_open() -> bool:
+    """MCX / NCO commodity session: 09:00 – 23:30 IST, Monday – Friday.
+    Returns True when the commodity exchange is live.
+    Completely isolated from is_market_hours() (equity 09:15 – 15:40 IST).
+    """
+    ist  = datetime.datetime.now(pytz.timezone("Asia/Kolkata"))
+    day  = ist.weekday()          # 0=Mon … 4=Fri, 5=Sat, 6=Sun
+    if day >= 5:                  # Saturday / Sunday — closed
+        return False
+    mins = ist.hour * 60 + ist.minute
+    return 9 * 60 <= mins <= 23 * 60 + 30   # 09:00 – 23:30 IST
+
 # ── Instruments cache (NFO + BFO) ─────────────────────────────────────────────
 _instr_cache      = {}    # {exchange: list}
 _instr_cache_time = {}    # {exchange: float}
@@ -350,9 +382,35 @@ INSTR_TTL         = 600   # 10 minutes
 
 
 def get_instruments(kite, exchange="NFO"):
-    """Return instruments list for given exchange (NFO or BFO) from local DB cache."""
+    """Return instruments list for given exchange.
+    Primary: SQLite DB cache (NFO/BFO/BSE/NSE — always populated).
+    Fallback: kite.instruments(exchange) with in-memory 10-min TTL cache.
+              Triggered only when DB returns empty — i.e. MCX, NCO (not in DB).
+    Equity/index path is unchanged: DB always has rows for NFO/BFO.
+    """
     from db_instruments import get_cached_instruments
-    return get_cached_instruments(exchange)
+    rows = get_cached_instruments(exchange)
+    if rows:
+        return rows  # DB hit — NFO/BFO equity path, zero change in behaviour
+
+    # DB miss (MCX, NCO or any exchange not in local DB) — live Kite API with TTL
+    now = time.time()
+    with _instr_lock:
+        if exchange in _instr_cache and (now - _instr_cache_time.get(exchange, 0)) < INSTR_TTL:
+            return _instr_cache[exchange]
+
+    try:
+        insts = kite.instruments(exchange)
+        with _instr_lock:
+            _instr_cache[exchange]      = insts
+            _instr_cache_time[exchange] = time.time()
+        return insts
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning(
+            f"[get_instruments] Kite live fetch failed for {exchange}: {e}"
+        )
+        return []
 
 
 import os
@@ -543,7 +601,16 @@ def get_option_chain(kite, symbol: str):
     Returns (rows, expiry_str, futures_oi, futures_oi_prev, futures_ltp, futures_prev_close, error)."""
     global _worker_thread
     # FIX: BSE F&O instruments (SENSEX, BANKEX) live on BFO exchange, not NFO
-    exchange = "BFO" if symbol.upper() in BFO_SYMBOLS else "NFO"
+    # ── Exchange routing: BFO (BSE F&O) | NCO (NSE Commodity) | MCX | NFO (default) ──
+    sym_upper = symbol.upper()
+    if sym_upper in BFO_SYMBOLS:
+        exchange = fut_exchange = "BFO"        # SENSEX, BANKEX — unchanged
+    elif sym_upper in NCO_SYMBOLS:
+        exchange = fut_exchange = "NCO"        # CRUDEOIL full-size — NEW
+    elif sym_upper in MCX_SYMBOLS:
+        exchange = fut_exchange = "MCX"        # CRUDEOILM, NATURALGAS, GOLD, SILVER — NEW
+    else:
+        exchange = fut_exchange = "NFO"        # All equity F&O — unchanged
     try:
         instruments = get_instruments(kite, exchange)
     except Exception as e:
@@ -583,7 +650,8 @@ def get_option_chain(kite, symbol: str):
     fut_symbol = None
     if fut_candidates:
         nearest_fut = min(fut_candidates, key=lambda i: i["expiry"])
-        fut_symbol = f"{exchange}:{nearest_fut['tradingsymbol']}"
+        # Use fut_exchange (MCX/NCO/BFO/NFO) — for equity fut_exchange==exchange (unchanged)
+        fut_symbol = f"{fut_exchange}:{nearest_fut['tradingsymbol']}"
 
     # FIX: use correct exchange prefix for quote (BFO: for SENSEX/BANKEX, NFO: for others)
     ts_list     = [f"{exchange}:{i['tradingsymbol']}" for i in chain_instr]
@@ -1109,7 +1177,32 @@ def get_ltp_and_pivots(kite, symbol):
     P1 FIX: Previous-day OHLC and derived pivots are cached per (symbol, date) —
     historical_data() is called only ONCE per symbol per trading day.
     LTP and price_change_pct are always fetched fresh from kite.quote()."""
-    exch_sym  = EXCHANGE_MAP.get(symbol.upper(), f"NSE:{symbol}")
+    # ── Exchange routing for kite.quote() ──────────────────────────────────
+    # MCX/NCO: "MCX:CRUDEOILM" is NOT a valid Kite quote key.
+    # Must resolve to nearest futures tradingsymbol e.g. "MCX:CRUDEOILM26SEPFUT".
+    # get_instruments() is already cached so no extra API call.
+    sym_upper = symbol.upper()
+    if sym_upper in MCX_SYMBOLS or sym_upper in NCO_SYMBOLS:
+        _cmd_exch = "NCO" if sym_upper in NCO_SYMBOLS else "MCX"
+        try:
+            _cmd_insts = get_instruments(kite, _cmd_exch)
+            _today_d   = datetime.date.today()
+            _fut_cands = [
+                i for i in _cmd_insts
+                if i["name"] == sym_upper
+                and i["instrument_type"] == "FUT"
+                and i.get("expiry") and i["expiry"] >= _today_d
+            ]
+            if _fut_cands:
+                _near_fut = min(_fut_cands, key=lambda i: i["expiry"])
+                exch_sym = f"{_cmd_exch}:{_near_fut['tradingsymbol']}"
+            else:
+                exch_sym = f"{_cmd_exch}:{sym_upper}"   # fallback; likely returns empty quote
+        except Exception:
+            exch_sym = f"{_cmd_exch}:{sym_upper}"
+    else:
+        # Equity / index path — unchanged from original
+        exch_sym = EXCHANGE_MAP.get(sym_upper, f"NSE:{symbol}")
     today_str = datetime.date.today().isoformat()
     cache_key = (symbol.upper(), today_str)
 
@@ -1237,6 +1330,48 @@ def api_spurt():
     })
 
 
+@oi_spurt_bp.route("/commodity-list")
+def api_commodity_list():
+    """GET /api/oi/commodity-list
+    Returns searchable MCX/NCO commodity contracts for the frontend search box.
+    Isolated from equity path — zero impact on existing /spurt or /symbol routes.
+    """
+    try:
+        kite = _get_kite()
+    except RuntimeError as e:
+        return jsonify({"commodities": [], "error": str(e)}), 401
+
+    today = datetime.date.today()
+    result = []
+    # Load each exchange once — group by exchange to minimise API calls
+    loaded = {}
+    for sym in COMMODITY_SYMBOLS:
+        exch = COMMODITY_EXCHANGE.get(sym)
+        if not exch:
+            continue
+        if exch not in loaded:
+            try:
+                loaded[exch] = get_instruments(kite, exch)
+            except Exception:
+                loaded[exch] = []
+        insts = loaded[exch]
+        opts = [
+            i for i in insts
+            if i["name"] == sym
+            and i["instrument_type"] in ("CE", "PE")
+            and i.get("expiry", today) >= today
+        ]
+        expiries = sorted(set(i["expiry"] for i in opts))
+        if expiries:
+            result.append({
+                "tradingsymbol": sym,
+                "name":         COMMODITY_DISPLAY_NAMES.get(sym, sym),
+                "expiry":       str(expiries[0]),
+                "exchange":     exch,
+            })
+    return jsonify({"commodities": result})
+
+
 @oi_spurt_bp.route("/symbol/<symbol>")
 def api_symbol(symbol):
     """GET /api/oi/symbol/RELIANCE  →  full detail."""
@@ -1248,7 +1383,11 @@ def api_symbol(symbol):
     sym = symbol.upper()
     force_refresh = request.args.get("force", "").lower() in ("1", "true", "yes")
     now_ts = time.time()
-    mkt_open = is_market_hours()
+    # ── Commodity-aware session check ──────────────────────────────────────────
+    # MCX/NCO session: 09:00–23:30 IST | Equity session: 09:15–15:40 IST
+    mkt_open = (is_commodity_session_open()
+                if sym in MCX_SYMBOLS or sym in NCO_SYMBOLS
+                else is_market_hours())
     cache_ttl = 6.0 if mkt_open else 60.0
 
     if not force_refresh:
@@ -1800,7 +1939,9 @@ def api_symbol(symbol):
         }
 
     now_iso = datetime.datetime.now().isoformat()
-    mkt_open = is_market_hours()
+    mkt_open = (is_commodity_session_open()
+                if sym in MCX_SYMBOLS or sym in NCO_SYMBOLS
+                else is_market_hours())  # commodity-aware — MCX 09:00–23:30, equity 09:15–15:40
 
     res_data = {
         "symbol":             sym,

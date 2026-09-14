@@ -1672,3 +1672,163 @@ No backend, data, or logic changes — pure HTML/JS column resequencing.
 - thead: `<th>FLOW</th>` inserted after OI%
 - buildPremRowHtml: restored `const premFlow` + added FLOW `<td>` with font-size:8px for compact display
 - Final column order: TIME | SYMBOL | STRIKE | SIDE | SPIKE | FUT B/U | OI% | FLOW | TOTAL GAIN (9 cols, 9 TDs)
+
+## 2026-09-03 — Kite Auth Discipline: Disk-Only Status Check + Expiry Cleanup
+
+**Session goal:** Eliminate live Zerodha API calls from every-page TopBar polling. Make auth a one-time Settings-page action with zero re-auth friction on other pages.
+
+**Files changed:**
+- `NextGen/backend/routers/kite.py` — MODIFIED
+- `NextGen/backend/agents/kite_data_agent.py` — MODIFIED
+- `NextGen/frontend/src/lib/stores/kite.js` — MODIFIED
+- `NextGen/frontend/src/routes/settings/+page.svelte` — MODIFIED
+
+**Summary:**
+1. **Split `/kite/auth/status` (disk-only) from `/kite/auth/verify` (live):**
+   - `/kite/auth/status` — reads `.kite_session.json` only. No Zerodha API hit. Returns `connected|no_token`. Used by every TopBar badge.
+   - `/kite/auth/verify` — calls `kite.profile()` live. On expiry: clears disk + resets agent. Used by Settings page only.
+2. **`kite_data_agent.verify_session()`** — on expiry, calls `clear_kite_session()` to purge stale token from disk. Prevents `get_kite()` infinite loop of re-reading dead token.
+3. **`kite.js` store** — `checkSession()` now calls disk-only endpoint. Added `verifySession()` for live check (Settings only).
+4. **`settings/+page.svelte`** — replaced `kiteActions.init()` with `kiteActions.verifySession()` on mount. Settings is the one place that runs the live check.
+
+**Agent reuse:** Extended KiteDataAgent — no new agents created.
+
+**Build:** ✓ 7.01s zero errors.
+
+## 2026-09-05 — 360° Command Center: Reference Video Behavior Gap Closure
+
+**Session Goal:** Match NextGen 360° Command Center behavior 1:1 with the reference video (`360Command center.webm`).
+
+**Files Changed:**
+- `NextGen/frontend/src/routes/360-command-center/_components/MasterBoard.svelte`
+- `NextGen/frontend/src/routes/360-command-center/_components/AlertFeed.svelte`
+- `NextGen/frontend/src/routes/360-command-center/_components/TopBar360.svelte`
+- `NextGen/frontend/src/routes/360-command-center/+page.svelte`
+
+**Summary of Changes:**
+1. **PHASE A — Milestone Modal (Critical):** Implemented the complete 20% Progression Modal. Strike pills in PremGain accordion now have `on:click` handlers calling `openMilestoneModal()`. Modal renders: header (symbol, strike, CE/PE badge, total gain %), stats (open/cur LTP/09:15 open), step buttons (20%/50%/100%), baseline banner, vertical timeline with peak/doubler node styling, and in-progress next-target banner. Auto-refreshes every 45s while open. API: `GET /api/option-gainers/timeline` (pre-existing NextGen backend endpoint). Escape and backdrop-click close the modal.
+2. **PHASE B — OI Heatmap Tab:** Confirmed already fully implemented (L1/L2/L3 chain, search autocomplete, history tabs) — no gap found.
+3. **PHASE C — Flash-in-Board Cross-Link:** AlertFeed now dispatches a Svelte `flashSymbol` event when a symbol is clicked in Prem Spikes. Wired through `+page.svelte` with `handleFlashSymbol()`. MasterBoard accepts `flashedSymbol` prop, applies a 3s amber glow animation (`row-flashed` CSS class), and scrolls the matching row into view via `tick()`.
+4. **PHASE D — Audio Toggle:** Added 🔔/🔕 toggle button to `TopBar360.svelte`. Dispatches `toggleAudio` event. Wired in `+page.svelte` to `audioEnabled` boolean state.
+
+**Agent Reuse Decision:** No new agents created. Milestone API delegated to existing `BoardAgent.get_contract_timeline()` → `KiteDataAgent` via pre-existing `GET /api/option-gainers/timeline` router endpoint.
+
+**Build:** `npm run build` ✓ — zero errors, 7.37s.
+
+## 2026-09-06 — 360° Command Center: PremSpike Alerts Sync with Reference Board
+
+**Session Goal:** Synchronize NextGen 360 Command Center PremSpike alerts data, volume, and presentation 1:1 with reference board (2,397 alerts for 2026-09-04).
+
+**Files Changed:**
+- `NextGen/backend/repositories/board.py`
+- `NextGen/backend/agents/premium_spike_agent.py`
+- `NextGen/backend/routers/alerts.py`
+- `NextGen/backend/agents/board_agent.py`
+- `NextGen/backend/nextgen.db`
+- `NextGen/frontend/src/routes/360-command-center/+page.svelte`
+- `NextGen/frontend/src/routes/360-command-center/_components/AlertFeed.svelte`
+
+**Summary of Changes:**
+1. **Schema & Endpoint Parity:** Updated `PremiumSpikeAgent.get_eod_summary()` and `repo_board.get_eod_alerts()` to return `{ prem_spikes: [...], live_breakouts: [...], prem_total, breakout_total, is_eod_snapshot: True }` matching reference `/api/eod-alert-summary` schema. Removed artificial `LIMIT 200` query cap to return all 2,397 alerts with full column schema (`token`, `layer`, `direction`, `spot`, `consistency`, etc.).
+2. **Database Cleanliness:** Cleaned up 2,572 duplicate synthetic 1-minute candle replay rows (`is_eod_snapshot = 1`) and removed stale offline snapshot JSON, retaining the genuine 2,397 live tick alerts (`is_eod_snapshot = 0`).
+3. **Frontend Polling Guard:** Added `if (isEodMode) return;` guard to `fetchPremSpikes()` in `+page.svelte` matching reference `360-command-center.html` L9080 to prevent continuous live polling during EOD snapshot mode.
+4. **Alert Feed Quality Filter Fix:** Removed breakout `alertQuality` constraint from Prem Spikes in `AlertFeed.svelte`. Prem Spikes now filter strictly by search text, CE/PE segment, and layer.
+5. **Backend Parity:** Ensured `snapshot.setdefault("status", "ok")` in `BoardAgent.get_gainers_board()` and imported `repo_alerts` in `PremiumSpikeAgent`.
+
+**Agent Reuse Decision:** Reused and extended existing `PremiumSpikeAgent` and `BoardAgent`. No new agents created.
+
+**Verification:**
+- `get_eod_alerts('2026-09-04')` returns exactly 2,397 alerts matching Reference `tradesignal_cache.db` 1:1.
+- First alerts match reference exactly (`15:30:05 MANAPPURAM 390.0 CE`, `15:29:11 ULTRACEMCO 11900.0 CE`, `15:28:53 BHARTIARTL 1740.0 PE`).
+- `npm run build` compiled successfully in 8.29s with zero errors.
+
+## [2026-09-11] — Crude Oil Analysis Utility Script
+
+**Session Goal:** Create standalone Crude Oil options analysis script
+
+**Files Added:**
+- `/home/rajk/Downloads/TradeSignal005/crude_analysis.py` (NEW — utility script, not part of project source)
+
+**Summary:**
+- Created `crude_analysis.py` — standalone script that accepts CRUDEOILM (MCX) or CRUDEOIL (NCO/NSE) with optional expiry override
+- Sections: ① Futures Snapshot & Buildup (LB/SB/SC/LU), ② Max Pain + ATM±5 PCR + loss table, ③ OI-based S/R with proximity filtering, ④ ASCII OI Heatmap ATM±10 strikes, ⑤ Strike detail table ATM±10 with OI%, Vol%, OI build, Strike PCR
+- No modifications to any existing project files; no agent code touched
+- Agent Reuse Decision: No agent created/modified — this is a read-only analysis utility using existing Kite session
+
+## [2026-09-11] — OI Spurt Scanner: Commodity Extension (CRUDEOILM + 4 more)
+
+**Session Goal:** Add MCX/NCO commodity symbols to OI Spurt Scanner search box with zero equity impact
+
+**Files Modified:**
+- `app/backend/oi_spurt_routes.py` — 4 touches: added MCX_SYMBOLS, NCO_SYMBOLS, COMMODITY_DISPLAY_NAMES, COMMODITY_EXCHANGE, COMMODITY_SYMBOLS constants; extended get_option_chain() with MCX/NCO elif branches; fixed futures prefix to use fut_exchange; added /api/oi/commodity-list endpoint
+- `app/oi-spurt-scanner.html` — 4 touches: added COMMODITY_SET constant; added isCommodityMarketOpen() (09:00–23:30 IST); extended loadSymbolList() to parallel-fetch commodity list; updated fetchDetail() to use commodity-aware market hours
+
+**Summary:**
+- Type "CRUDE" in search → CRUDEOILM (MCX), CRUDEOIL (NSE), NATURALGAS, GOLD, SILVER all appear with expiry shown
+- Selecting a commodity shows full OI Spurt detail: Max Pain, PCR, OI heatmap, futures buildup, S/R
+- MCX tabs use 09:00–23:30 IST market hours for the "Market Closed" indicator
+- All existing equity/index/BFO paths byte-for-byte unchanged — isolation verified by AST parse
+
+**Agent Reuse Decision:** Extended get_option_chain() (existing function) with additive elif branches. No new agent created. Commodity routing piggybacks the same Kite instruments/quote pipeline.
+
+## [2026-09-11] — GAP 1 Fix: MCX LTP routing in get_ltp_and_pivots()
+
+**Session Goal:** Fix post-audit gap — MCX/NCO symbols returning LTP=0 in right panel
+
+**Files Modified:**
+- `app/backend/oi_spurt_routes.py` — L1141: replaced single-line EXCHANGE_MAP lookup with MCX/NCO commodity routing block that resolves nearest futures tradingsymbol before quoting Kite
+
+**Summary:**
+- "MCX:CRUDEOILM" is not a valid Kite quote key; must use "MCX:CRUDEOILM26SEPFUT" form
+- New code uses get_instruments() (already cached) to find nearest futures tradingsymbol for MCX/NCO symbols
+- Equity/index path in else branch is byte-for-byte identical to original single-line code
+- Agent Reuse: extended existing get_ltp_and_pivots() — no new function
+
+## [2026-09-11] — Root Cause Fix: MCX Instruments Live Fallback in get_instruments()
+
+**Session Goal:** Fix empty commodity-list / zero LTP — MCX not in instruments DB
+
+**Files Modified:**
+- `app/backend/oi_spurt_routes.py` — get_instruments(): added Kite live API fallback with 10-min in-memory TTL when DB returns empty (MCX/NCO exchanges not in tradesignal_cache.db). NFO/BFO equity path unchanged — DB hit always returns rows.
+
+**Browser Test Results (21:34 IST, 11-Sep-2026):**
+- Search "CRUDE" → CRUDEOILM (MCX, Exp 2026-09-17) + CRUDEOIL (NSE, Exp 2026-10-08) appeared ✅
+- CRUDEOILM panel: LTP 9531, Max Pain 9500, PCR 1.12, OI heatmap populated, SHORT BUILDUP ✅
+- NIFTY regression: LTP 23398, Max Pain 23450, PCR 1.23 — fully functional ✅
+
+**Agent Reuse:** Extended existing get_instruments() with additive fallback. No new agent.
+
+## [2026-09-11] — Commodity Session Hours Fix: is_commodity_session_open()
+
+**Session Goal:** Fix Market Closed showing for commodity tabs during MCX night session (21:00 IST)
+
+**Files Modified:**
+- `app/backend/oi_spurt_routes.py`:
+  - Added `is_commodity_session_open()` helper at L365 — MCX/NCO session 09:00–23:30 IST Mon–Fri, completely isolated from equity is_market_hours()
+  - api_symbol() L1386: mkt_open now uses is_commodity_session_open() for MCX/NCO symbols, is_market_hours() for all equity — isolated change, one ternary
+
+**Impact:** market_open=True returned from /api/oi/symbol/CRUDEOILM between 09:00–23:30 IST → frontend shows Session Open, live data cache (6s refresh) active during night session
+**Equity impact: ZERO** — else branch uses is_market_hours() unchanged
+
+## [2026-09-11] — Commodity Refresh Timer Fixes (GAP A + GAP B)
+
+**Session Goal:** Ensure commodity tab auto-refresh works during MCX session hours
+
+**Files Modified:**
+- `app/oi-spurt-scanner.html`:
+  - L1942 (switchTab): replaced isMarketOpen() timer guard with commodity-aware sessionOpen check. COMMODITY_SET.has(sym) gates the MCX branch; equity symbols always hit the isMarketOpen() else arm — byte-for-byte identical.
+  - L2912 (equity close watchdog): added COMMODITY_SET guard before clearInterval. Equity timers always cleared (no change). Commodity timers preserved during MCX session; self-cancel via fetchDetail market_open=false check at 23:30 IST.
+
+**Equity impact: ZERO** — both fixes gated on COMMODITY_SET.has(sym) which equity symbols can never satisfy
+
+## [2026-09-11] — Root Cause Fix: Second mkt_open Overwrite in api_symbol()
+
+**Root cause:** api_symbol() had TWO mkt_open assignments. The first (L1388) was commodity-aware but only controlled cache_ttl. The second (L1942, just before building res_data) used is_market_hours() and was what actually went into "market_open" in the JSON response — overwriting the commodity fix.
+
+**Fix:** L1942 now uses the same commodity-aware ternary as L1388.
+
+**Validated at 22:01 IST (within MCX session):**
+- CRUDEOILM: market_open=True, cache_source=live, ltp=9563, chain=19 rows ✅
+- NIFTY: market_open=False, cache_source=eod_cache (equity closed) ✅ — zero regression
+- Commodity-list: CRUDEOILM(MCX), CRUDEOIL(NCO), NATURALGAS(MCX), GOLD(MCX), SILVER(MCX) all returning with expiries ✅
+- NCO exchange code IS valid (CRUDEOIL exp:2026-10-08 returned) ✅
