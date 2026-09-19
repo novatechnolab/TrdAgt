@@ -972,8 +972,136 @@ def oi_spurt_baseline_reset():
     return jsonify({"status": "ok", "symbols": captured,
                     "baseline_time": _oi_baseline_time.isoformat() if _oi_baseline_time else None})
 
-    with _oi_baseline_lock:
-        captured = len(_oi_baseline)
-    return jsonify({"status": "ok", "symbols": captured,
-                    "baseline_time": _oi_baseline_time.isoformat() if _oi_baseline_time else None})
 
+# ── OI Confluence Scanner Route ───────────────────────────────────────────────
+# Thin HTTP wrapper over confluence_scanner.py (isolated core logic).
+# Cache TTL = 3 minutes to avoid hammering option chain API.
+
+_confluence_cache     = {"data": None, "ts": 0.0}
+_confluence_cache_ttl = 180  # seconds
+_confluence_lock      = threading.Lock()
+_confluence_scanning  = False
+
+
+def _run_background_confluence_scan(fut_stocks, kite,
+                                    spurt_history, spurt_lock,
+                                    chain_signal_sem, get_option_chain_fn):
+    global _confluence_scanning
+    try:
+        from confluence_scanner import scan_all_stocks
+        from datetime import datetime as _dt
+        all_results = scan_all_stocks(
+            fut_cache_stocks    = fut_stocks,
+            kite                = kite,
+            spurt_history       = spurt_history,
+            spurt_lock          = spurt_lock,
+            chain_signal_sem    = chain_signal_sem,
+            get_option_chain_fn = get_option_chain_fn,
+        )
+        payload = {
+            "stocks":     all_results,
+            "count":      len(all_results),
+            "updated_at": _dt.now().strftime("%H:%M:%S"),
+        }
+        with _confluence_lock:
+            _confluence_cache["data"] = payload
+            _confluence_cache["ts"]   = time.time()
+        log.info(f"[ConfluenceScan] scan complete: {len(all_results)} qualifying stocks")
+    except Exception as e:
+        log.warning(f"[ConfluenceScan] background scan error: {e}")
+    finally:
+        with _confluence_lock:
+            _confluence_scanning = False
+
+
+@oi_scanner_bp.route("/confluence-scan")
+def confluence_scan():
+    """
+    GET /api/oi/confluence-scan?bias=all|bull|bear
+    Returns qualifying Grade A/B Bullish and Bearish stocks only.
+    Applies strict Futures + CE>=ATM + PE<=ATM buildup gate rules.
+    """
+    global _confluence_scanning
+    bias = request.args.get("bias", "all").lower()
+
+    # ── Pull dependencies from server context ─────────────────────────────
+    try:
+        import server as srv
+        kite = srv.get_kite()
+    except Exception as e:
+        return jsonify({"error": f"Kite session unavailable: {e}", "stocks": []}), 503
+
+    # ── Gate 1 data: futures buildup cache or snapshot (non-blocking) ─────
+    fut_stocks = []
+    try:
+        with srv._fut_buildup_lock:
+            fut_payload = srv._fut_buildup_cache.get("data") or {}
+        fut_stocks = fut_payload.get("stocks", [])
+    except Exception:
+        pass
+
+    if not fut_stocks:
+        # Direct SQLite fallback — NO blocking HTTP loopback
+        try:
+            snap = srv._get_fut_buildup_db_snapshot()
+            if snap:
+                fut_stocks = snap.get("stocks", [])
+        except Exception:
+            pass
+
+    if not fut_stocks:
+        return jsonify({"error": "Futures buildup data not yet available.", "stocks": []}), 202
+
+    # ── Cache check & background trigger ──────────────────────────────────
+    with _confluence_lock:
+        cached_data = _confluence_cache.get("data")
+        cache_age   = time.time() - _confluence_cache.get("ts", 0.0)
+        is_fresh    = cached_data is not None and cache_age < _confluence_cache_ttl
+        is_scanning = _confluence_scanning
+
+    # ── Resolve shared resources for background worker ────────────────────
+    try:
+        sem = srv._chain_signal_sem
+    except AttributeError:
+        sem = threading.Semaphore(3)
+    try:
+        from oi_spurt_routes import _spurt_history, _spurt_lock, get_option_chain as _get_oc
+    except Exception:
+        _spurt_history, _spurt_lock, _get_oc = {}, threading.Lock(), None
+
+    # If stale or empty, trigger background scan
+    if not is_fresh and not is_scanning and kite:
+        with _confluence_lock:
+            _confluence_scanning = True
+        t = threading.Thread(
+            target=_run_background_confluence_scan,
+            args=(fut_stocks, kite, _spurt_history, _spurt_lock, sem, _get_oc),
+            daemon=True,
+            name="ConfluenceScanWorker"
+        )
+        t.start()
+
+    # If we have any cached data (fresh or previously computed), serve immediately
+    if cached_data is not None:
+        stocks = list(cached_data.get("stocks", []))
+        if bias in ("bull", "bullish"):
+            stocks = [s for s in stocks if s["bias"] == "Bullish"]
+        elif bias in ("bear", "bearish"):
+            stocks = [s for s in stocks if s["bias"] == "Bearish"]
+        return jsonify({
+            "stocks":      stocks,
+            "count":       len(stocks),
+            "updated_at":  cached_data.get("updated_at"),
+            "from_cache":  True,
+            "is_scanning": not is_fresh,
+        })
+
+    # Cold start: return immediately (< 5ms) while background worker scans
+    return jsonify({
+        "stocks":      [],
+        "count":       0,
+        "updated_at":  "--",
+        "from_cache":  False,
+        "is_scanning": True,
+        "message":     "Initial scan running in background. Data will populate shortly.",
+    })

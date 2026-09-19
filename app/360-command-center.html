@@ -4600,10 +4600,43 @@
             <button class="fbtn" onclick="fil('aligned',this)">✅ TF Aligned</button>
             <button class="fbtn" onclick="fil('maxpain',this)">🎯 Max Pain Dev</button>
             <button class="fbtn" onclick="fil('watchlist',this)">📋 Watch List</button>
+            <button class="fbtn" onclick="fil('confluence',this)">🔬 OI Scanner</button>
           </div>
           <div id="futbld-stats-container" style="display:none;"></div>
           <div id="maxpain-stats-container" style="display:none;"></div>
           <div id="watchlist-container" style="display:none;"></div>
+          <div id="oi-confluence-panel" style="display:none;flex-direction:column;flex:1;overflow:hidden;">
+            <!-- Sub-filter row -->
+            <div style="display:flex;gap:4px;flex-wrap:wrap;padding:4px 8px;border-bottom:1px solid var(--b);flex-shrink:0;">
+              <button class="fbtn on" id="cf-filter-all"  onclick="cfSetBias('all',this)">All</button>
+              <button class="fbtn"    id="cf-filter-bull" onclick="cfSetBias('bull',this)">🟢 Bullish</button>
+              <button class="fbtn"    id="cf-filter-bear" onclick="cfSetBias('bear',this)">🔴 Bearish</button>
+              <button class="fbtn"    id="cf-filter-a"    onclick="cfSetGrade('A',this)">Grade A</button>
+              <button class="fbtn"    id="cf-filter-b"    onclick="cfSetGrade('B',this)">Grade B</button>
+              <span id="cf-updated" style="margin-left:auto;font-size:9px;color:#64748b;align-self:center;">--</span>
+              <span id="cf-spinner" style="display:none;font-size:10px;color:#f59e0b;">⟳ Loading…</span>
+            </div>
+            <!-- Results table -->
+            <div id="cf-table-wrap" style="overflow-y:auto;flex:1;">
+              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                <thead style="position:sticky;top:0;background:#0f172a;z-index:2;">
+                  <tr style="color:#94a3b8;text-align:left;">
+                    <th style="padding:4px 6px;">#</th>
+                    <th style="padding:4px 6px;">Symbol</th>
+                    <th style="padding:4px 4px;">% Chg</th>
+                    <th style="padding:4px 4px;">Fut</th>
+                    <th style="padding:4px 4px;">CE≥ATM</th>
+                    <th style="padding:4px 4px;">PE≤ATM</th>
+                    <th style="padding:4px 4px;">Grade</th>
+                    <th style="padding:4px 6px;">Signal</th>
+                  </tr>
+                </thead>
+                <tbody id="cf-tbody"></tbody>
+              </table>
+              <div id="cf-empty" style="display:none;padding:24px;text-align:center;color:#64748b;font-size:12px;">⚠️ No qualifying stocks. Market data required.</div>
+              <div id="cf-error-msg" style="display:none;padding:16px;text-align:center;color:#f87171;font-size:11px;"></div>
+            </div>
+          </div>
           <div id="conf-legend-bar" style="padding:4px 8px;font-size:8px;color:#cbd5e1;border-bottom:1px solid var(--b);
           display:flex;gap:10px;align-items:center;background:rgba(3,9,18,.5);flex-shrink:0;">
             <span style="color:#ffffff;font-weight:700;">Confluence Dots:</span>
@@ -5386,6 +5419,8 @@
         _activeChartStock = null;
       } else {
         _activeChartStock = sym;
+        // FIX: always reset view state on open so chart shows latest candles
+        if (_chartViewState && _chartViewState[sym]) delete _chartViewState[sym];
       }
       renderBoard();
     }
@@ -5462,6 +5497,24 @@
     }
 
     function renderBoard() {
+      const _cfPanel = document.getElementById('oi-confluence-panel');
+
+      if (activeFilter === 'confluence') {
+        // Hide all other panels/elements
+        ['futbld-stats-container','maxpain-stats-container','conf-legend-bar',
+         'watchlist-container','heatmap-container'].forEach(id => {
+          const el = document.getElementById(id); if (el) el.style.display = 'none';
+        });
+        const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'flex';
+        const _tbl = document.getElementById('board-tbl');  if (_tbl) _tbl.style.display = 'none';
+        if (_cfPanel) _cfPanel.style.display = 'flex';
+        loadConfluenceScan();
+        return;
+      }
+
+      // Hide confluence panel when switching away
+      if (_cfPanel) _cfPanel.style.display = 'none';
+
       if (activeFilter === 'watchlist') {
         const statsContainer = document.getElementById('futbld-stats-container');
         const mpContainer = document.getElementById('maxpain-stats-container');
@@ -6351,9 +6404,13 @@
 
       // Fetch Historical Candles
       const intervalStr = _inlineChartTf === 15 ? '15minute' : '5minute';
+      // FIX: Compute dates in IST (UTC+5:30) to avoid midnight UTC/IST boundary bug
+      // where toISOString() returns previous UTC date between 00:00–05:30 IST
       const now = new Date();
-      const toDate = now.toISOString().split('T')[0];
-      const fromDateObj = new Date(now.getTime() - 6 * 24 * 3600000);
+      const istOffset = 5.5 * 60 * 60 * 1000; // +5:30 in ms
+      const nowIST = new Date(now.getTime() + istOffset);
+      const toDate = nowIST.toISOString().split('T')[0];
+      const fromDateObj = new Date(nowIST.getTime() - 6 * 24 * 3600000);
       const fromDate = fromDateObj.toISOString().split('T')[0];
 
       let candles = [];
@@ -6377,9 +6434,18 @@
 
       if (loadingEl) loadingEl.style.display = 'none';
 
-      // FIX #3: TF-aware session candle count (75 per 5m session, 25 per 15m session)
-      const candlesPerSession = Math.round(375 / _inlineChartTf);
-      const THREE_SESSION_CANDLES = 3 * candlesPerSession;
+      // FIX: Derive actual candles-per-session from data (Kite returns 72, not 75)
+      // Count candles by date to get real session size instead of assuming 375/tf
+      const dateCounts = {};
+      candles.forEach(c => {
+        const d = new Date(c.timestamp).toISOString().split('T')[0];
+        dateCounts[d] = (dateCounts[d] || 0) + 1;
+      });
+      const dateKeys = Object.keys(dateCounts).sort();
+      const actualPerSession = dateKeys.length > 0
+        ? Math.round(dateKeys.reduce((sum, k) => sum + dateCounts[k], 0) / dateKeys.length)
+        : Math.round(375 / _inlineChartTf);
+      const THREE_SESSION_CANDLES = 3 * actualPerSession;
       const activeCandles = candles.length > THREE_SESSION_CANDLES
         ? candles.slice(-THREE_SESSION_CANDLES)
         : candles;
@@ -6744,6 +6810,146 @@
       document.querySelectorAll('.fb .fbtn').forEach(b => b.classList.remove('on'));
       if (btn) btn.classList.add('on');
       renderBoard();
+    }
+
+    /* ── OI CONFLUENCE SCANNER ─────────────────────────────────────────────── */
+    let _cfBias       = 'all';
+    let _cfGradeFilter = 'all';
+    let _cfData       = [];
+    let _cfRefreshTimer = null;
+    let _cfLastFetch  = 0;
+    const CF_TTL_MS   = 180000; // 3 minutes
+
+    function cfSetBias(bias, btn) {
+      _cfBias = bias;
+      _cfGradeFilter = 'all'; // reset grade filter when bias changes
+      document.querySelectorAll('#oi-confluence-panel .fbtn').forEach(b => b.classList.remove('on'));
+      if (btn) btn.classList.add('on');
+      _renderCfTable(_cfData);
+    }
+
+    function cfSetGrade(grade, btn) {
+      _cfGradeFilter = (_cfGradeFilter === grade) ? 'all' : grade; // toggle
+      document.querySelectorAll('#cf-filter-a, #cf-filter-b').forEach(b => b.classList.remove('on'));
+      if (_cfGradeFilter !== 'all' && btn) btn.classList.add('on');
+      _renderCfTable(_cfData);
+    }
+
+    function _renderCfTable(stocks) {
+      const tbody   = document.getElementById('cf-tbody');
+      const emptyEl = document.getElementById('cf-empty');
+      const errEl   = document.getElementById('cf-error-msg');
+      if (!tbody) return;
+
+      // Apply filters
+      let filtered = stocks || [];
+      if (_cfBias === 'bull')  filtered = filtered.filter(s => s.bias === 'Bullish');
+      if (_cfBias === 'bear')  filtered = filtered.filter(s => s.bias === 'Bearish');
+      if (_cfGradeFilter !== 'all') filtered = filtered.filter(s => s.grade === _cfGradeFilter);
+
+      if (errEl) errEl.style.display = 'none';
+
+      if (!filtered.length) {
+        tbody.innerHTML = '';
+        if (emptyEl) emptyEl.style.display = 'block';
+        return;
+      }
+      if (emptyEl) emptyEl.style.display = 'none';
+
+      const builduMap = {
+        'Long Buildup':   { short: 'LB',  cls: 'color:#22c55e;font-weight:700;' },
+        'Short Covering': { short: 'SC',  cls: 'color:#eab308;font-weight:700;' },
+        'Short Buildup':  { short: 'SB',  cls: 'color:#ef4444;font-weight:700;' },
+        'Long Unwinding': { short: 'LU',  cls: 'color:#f97316;font-weight:700;' },
+      };
+
+      tbody.innerHTML = filtered.map((s, i) => {
+        const isBull   = s.bias === 'Bullish';
+        const isGradeA = s.grade === 'A';
+        const rowBg    = isBull
+          ? (isGradeA ? 'background:rgba(34,197,94,0.12);' : 'background:rgba(34,197,94,0.06);')
+          : (isGradeA ? 'background:rgba(239,68,68,0.12);'  : 'background:rgba(239,68,68,0.06);');
+        const chgColor = s.spot_chg_pct >= 0 ? '#22c55e' : '#ef4444';
+        const chgSign  = s.spot_chg_pct >= 0 ? '+' : '';
+        const futMap   = builduMap[s.fut_buildup] || { short: s.fut_buildup, cls: '' };
+        const ceMap    = builduMap[s.ce_above_atm] || { short: s.ce_above_atm, cls: '' };
+        const peMap    = builduMap[s.pe_below_atm] || { short: s.pe_below_atm, cls: '' };
+        const gradeBadge = isGradeA
+          ? (isBull ? '🟢🟢🟢 A' : '🔴🔴🔴 A')
+          : (isBull ? '🟢🟢 B'   : '🔴🔴 B');
+        const labelColor = isBull ? '#4ade80' : '#f87171';
+
+        return `<tr style="border-bottom:1px solid rgba(255,255,255,0.04);cursor:pointer;${rowBg}"
+                    onclick="loadSymbolFromScanner('${s.symbol}')">
+          <td style="padding:5px 6px;color:#64748b;">${i + 1}</td>
+          <td style="padding:5px 6px;font-weight:700;color:#f1f5f9;">${s.symbol}</td>
+          <td style="padding:5px 4px;color:${chgColor};font-weight:600;">${chgSign}${s.spot_chg_pct.toFixed(2)}%</td>
+          <td style="padding:5px 4px;${futMap.cls}">${futMap.short}</td>
+          <td style="padding:5px 4px;${ceMap.cls}">${ceMap.short}</td>
+          <td style="padding:5px 4px;${peMap.cls}">${peMap.short}</td>
+          <td style="padding:5px 4px;font-size:10px;">${gradeBadge}</td>
+          <td style="padding:5px 6px;color:${labelColor};font-size:10px;font-weight:600;">${s.label}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function loadConfluenceScan(force) {
+      const now = Date.now();
+      if (!force && _cfData.length && (now - _cfLastFetch) < CF_TTL_MS) {
+        _renderCfTable(_cfData);
+        return;
+      }
+      const spinner = document.getElementById('cf-spinner');
+      const updEl   = document.getElementById('cf-updated');
+      const errEl   = document.getElementById('cf-error-msg');
+      const emptyEl = document.getElementById('cf-empty');
+      if (spinner) spinner.style.display = 'inline';
+      if (errEl)   errEl.style.display   = 'none';
+      if (emptyEl) emptyEl.style.display = 'none';
+
+      fetch('/api/oi/confluence-scan')
+        .then(r => r.json())
+        .then(data => {
+          if (data.error) {
+            if (errEl) { errEl.textContent = '⚠️ ' + data.error; errEl.style.display = 'block'; }
+            return;
+          }
+          if (data.is_scanning && (!data.stocks || data.stocks.length === 0)) {
+            if (emptyEl) { emptyEl.textContent = '⏳ Initial scan running in background... checking shortly'; emptyEl.style.display = 'block'; }
+            if (_cfRefreshTimer) clearTimeout(_cfRefreshTimer);
+            _cfRefreshTimer = setTimeout(() => {
+              if (activeFilter === 'confluence') loadConfluenceScan(true);
+            }, 3000);
+            return;
+          }
+          _cfData      = data.stocks || [];
+          _cfLastFetch = Date.now();
+          if (updEl) updEl.textContent = 'Updated: ' + (data.updated_at || '--');
+          _renderCfTable(_cfData);
+
+          // Schedule next auto-refresh
+          if (_cfRefreshTimer) clearTimeout(_cfRefreshTimer);
+          _cfRefreshTimer = setTimeout(() => {
+            if (activeFilter === 'confluence') loadConfluenceScan(true);
+          }, CF_TTL_MS);
+        })
+        .catch(err => {
+          if (errEl) { errEl.textContent = '⚠️ Fetch failed: ' + err.message; errEl.style.display = 'block'; }
+        })
+        .finally(() => {
+          if (spinner) spinner.style.display = 'none';
+        });
+    }
+
+    function loadSymbolFromScanner(sym) {
+      // Reuse existing symbol-selection flow — same as clicking a master board row
+      if (typeof selectSymbol === 'function') { selectSymbol(sym); return; }
+      if (typeof loadSymbol  === 'function')  { loadSymbol(sym);   return; }
+      // Fallback: find and click the matching board row
+      const rows = document.querySelectorAll('#board-body tr[data-sym]');
+      for (const row of rows) {
+        if (row.dataset.sym === sym) { row.click(); return; }
+      }
     }
 
     /* ── WATCHLIST HELPERS ── */
@@ -7578,13 +7784,22 @@
           ? Object.keys(_tokenCache).map(k => ({ sym: k, name: k, tag: 'F&O' }))
           : [];
 
+
       const indices = [
-        { sym: 'NIFTY', name: 'NIFTY 50', tag: 'INDEX' },
-        { sym: 'BANKNIFTY', name: 'NIFTY BANK', tag: 'INDEX' },
-        { sym: 'FINNIFTY', name: 'NIFTY FIN SERVICE', tag: 'INDEX' },
-        { sym: 'MIDCPNIFTY', name: 'NIFTY MID SELECT', tag: 'INDEX' },
-        { sym: 'SENSEX', name: 'BSE SENSEX', tag: 'INDEX' }
+        { sym: 'NIFTY',      name: 'NIFTY 50',              tag: 'INDEX' },
+        { sym: 'BANKNIFTY',  name: 'NIFTY BANK',            tag: 'INDEX' },
+        { sym: 'FINNIFTY',   name: 'NIFTY FIN SERVICE',     tag: 'INDEX' },
+        { sym: 'MIDCPNIFTY', name: 'NIFTY MID SELECT',      tag: 'INDEX' },
+        { sym: 'SENSEX',     name: 'BSE SENSEX',            tag: 'INDEX' },
+        // MCX commodities — supported by get_option_chain() via MCX exchange routing
+        { sym: 'CRUDEOILM',  name: 'Crude Oil Mini (MCX)',  tag: 'MCX' },
+        { sym: 'NATURALGAS', name: 'Natural Gas (MCX)',      tag: 'MCX' },
+        { sym: 'GOLD',       name: 'Gold (MCX)',             tag: 'MCX' },
+        { sym: 'SILVER',     name: 'Silver (MCX)',           tag: 'MCX' },
+        // NCO (NSE Commodity) — full-size crude
+        { sym: 'CRUDEOIL',   name: 'Crude Oil Full (NCO)',  tag: 'NCO' },
       ];
+
 
       const map = new Map();
       indices.forEach(i => map.set(i.sym, i));

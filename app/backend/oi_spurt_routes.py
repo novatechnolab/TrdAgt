@@ -684,18 +684,17 @@ def get_option_chain(kite, symbol: str):
 
         # B1 FIX: Retrieve EOD baseline non-blocking.
         # Check SQLite cache first; queue background fetch if missing (no blocking).
-        futures_oi_prev = futures_oi  # safe default
+        # NOTE: No fallback to oi_day_low — it is an intraday tick low that shifts
+        # throughout the session, making OI direction unstable. Keep futures_oi_prev=0
+        # until the SQLite baseline is ready; the L1419 guard shows "–" (loading).
+        futures_oi_prev = 0  # stays 0 until SQLite baseline warms (~30s) → shows "–"
         if fut_candidates and nearest_fut.get("instrument_token"):
             fut_ts = nearest_fut["tradingsymbol"]
             cached_fut_eod = get_cached_baseline(today_str, fut_ts)
             if cached_fut_eod is not None and cached_fut_eod > 0:
                 futures_oi_prev = cached_fut_eod
             else:
-                # Fall back to oi_day_low until background worker populates SQLite
-                futures_oi_prev = int(fq.get("oi_day_low", 0) or 0)
-                if futures_oi_prev == 0:
-                    futures_oi_prev = futures_oi
-                # Queue background fetch if not already in flight
+                # SQLite cache miss — queue background fetch; keep futures_oi_prev=0
                 key = (today_str, fut_ts)
                 with _baseline_lock:
                     if key not in _pending_baselines:
@@ -705,28 +704,34 @@ def get_option_chain(kite, symbol: str):
                             _worker_thread.start()
                         _baseline_queue.put((0, next(_baseline_seq), kite, today_str,
                                              nearest_fut["instrument_token"], fut_ts, futures_oi))
-        else:
-            futures_oi_prev = int(fq.get("oi_day_low", 0) or 0)
-            if futures_oi_prev == 0:
-                futures_oi_prev = futures_oi
+        # else: no instrument token → background fetch impossible → futures_oi_prev stays 0
     by_strike = defaultdict(dict)
     for instr in chain_instr:
         ts      = f"{exchange}:{instr['tradingsymbol']}"
         q       = quotes.get(ts, {})
         oi      = int(q.get("oi", 0) or 0)
-        # Use oi_day_low as previous OI baseline — same source as FNO Trap Detector
-        prev_oi = int(q.get("oi_day_low", 0) or 0)
-        if prev_oi == 0:
-            prev_oi = oi  # fallback: no change if no baseline
+        # Per-strike OI baseline — 3-tier priority:
+        # 1. SQLite EOD cache: yesterday's closing OI (most accurate, ~30s warm-up)
+        # 2. Kite oi_day_change reconstruction: prev_oi = oi - oi_day_change
+        #    Available immediately from first poll, same accuracy as Kite's own daily OI change.
+        # 3. 0 → oi_chg=0 → shows "–" (safe; never self-compares)
+        # REMOVED: oi_day_low fallback — it is the intraday TICK LOW of OI (not session
+        #          start OI), shifts dynamically, causes unstable direction signals on
+        #          normally-traded strikes.
+        oi_day_chg_kite = int(q.get("oi_day_change", 0) or 0)
+        # If oi_day_change=0 (data not yet available or genuinely no change) → keep 0
+        # so oi_chg=0 → "–". SQLite override below will correct if cache is ready.
+        kite_prev_oi    = (oi - oi_day_chg_kite) if oi_day_chg_kite != 0 else 0
 
         # EOD OI baseline for ALL strikes (near-ATM and OTM alike).
         # Near-ATM (≤5% from futures LTP): queued at priority 0 — served first.
         # OTM (>5%): queued at priority 2 — background, yields to near-ATM fetches.
-        # Falls back to oi_day_low only until background worker populates SQLite.
+        # SQLite overrides kite_prev_oi when available (higher accuracy for EOD baseline).
         is_near_atm = (futures_ltp <= 0) or (abs(instr["strike"] - futures_ltp) / futures_ltp <= 0.05)
         bl_priority  = 0 if is_near_atm else 2
 
-        prev_day_eod_oi = prev_oi
+        prev_day_eod_oi = kite_prev_oi   # default: Kite oi_day_change reconstruction
+
         if instr.get("instrument_token"):
             cached_val = get_cached_baseline(today_str, instr["tradingsymbol"])
             if cached_val is not None:
@@ -753,8 +758,12 @@ def get_option_chain(kite, symbol: str):
             
         oi_chg  = oi - prev_day_eod_oi
         ltp     = float(q.get("last_price", 0) or 0)
-        # Use ohlc.close as previous price — same source as FNO Trap Detector
-        prev_ltp = float(q.get("ohlc", {}).get("close", q.get("close_price", ltp)) or ltp)
+        # FIX: Do not fall back to ltp as prev_ltp — that causes self-comparison
+        # (price_up always False), making Long Buildup and Short Covering impossible
+        # for any strike where ohlc.close and close_price are both missing.
+        # Use 0.0 instead → classify() sees _prev_ltp=0 → price_up=False (safe unknown)
+        # rather than silently labelling everything as Short Buildup / Long Unwinding.
+        prev_ltp = float(q.get("ohlc", {}).get("close") or q.get("close_price") or 0.0)
 
         by_strike[instr["strike"]][instr["instrument_type"]] = {
             "ltp":      ltp,
@@ -764,6 +773,7 @@ def get_option_chain(kite, symbol: str):
             "oi_chg":   oi_chg,
             "oi_eod_chg_pct": oi_eod_chg_pct,
             "vol":      int(q.get("volume", 0) or 0),
+            "iv":       round(float(q.get("implied_volatility", 0) or 0), 1),
         }
 
     rows = []
@@ -776,10 +786,12 @@ def get_option_chain(kite, symbol: str):
             "ce_oi_chg":     ce.get("oi_chg",   0), "ce_vol":     ce.get("vol",     0),
             "ce_prev_ltp":   ce.get("prev_ltp", 0), "ce_prev_oi": ce.get("prev_oi", 0),
             "ce_oi_eod_chg_pct": ce.get("oi_eod_chg_pct", 0.0),
+            "ce_iv":         ce.get("iv", 0.0),
             "pe_ltp":        pe.get("ltp",      0), "pe_oi":      pe.get("oi",      0),
             "pe_oi_chg":     pe.get("oi_chg",   0), "pe_vol":     pe.get("vol",     0),
             "pe_prev_ltp":   pe.get("prev_ltp", 0), "pe_prev_oi": pe.get("prev_oi", 0),
             "pe_oi_eod_chg_pct": pe.get("oi_eod_chg_pct", 0.0),
+            "pe_iv":         pe.get("iv", 0.0),
         })
     return rows, str(nearest), futures_oi, futures_oi_prev, futures_ltp, futures_prev_close, None
 
@@ -841,11 +853,13 @@ def top_strikes(chain, ltp, n=5):
 
     def classify(r, side):
         oi_chg    = r[f"{side}_oi_chg"]
-        # FIX 1: net_chg was never stored in chain rows (always 0 → always "Short Buildup").
-        # Use ltp vs prev_ltp (ohlc.close from Kite) which IS stored in chain rows.
-        _ltp      = r.get(f"{side}_ltp",      0) or 0
-        _prev_ltp = r.get(f"{side}_prev_ltp", _ltp) or _ltp
+        _ltp      = r.get(f"{side}_ltp", 0) or 0
+        # FIX: Remove fallback to _ltp. If prev_ltp is 0 (unavailable), do not
+        # self-compare — keep 0 so price_up=False (safe/unknown) rather than
+        # accidentally producing False via ltp > ltp*1.005 = False.
+        _prev_ltp = r.get(f"{side}_prev_ltp") or 0.0
         price_up  = _ltp > (_prev_ltp * 1.005) if _prev_ltp > 0 else False
+
         strike    = r["strike"]
         oi        = r[f"{side}_oi"]
 
@@ -1159,6 +1173,15 @@ def get_layer1_noise_threshold(symbol: str) -> float:
     sym = symbol.upper()
     if sym in INDEX_SYMBOLS:
         return 0.05
+    # Commodity futures (MCX / NCO) — higher volatility needs wider deadband.
+    # Without this, the 0.12% Small Cap fallback barely filters 2-tick noise on crude,
+    # causing the buildup label to flip every few seconds on normal intraday moves.
+    if sym in MCX_SYMBOLS or sym in NCO_SYMBOLS:
+        if sym in {"NATURALGAS"}:
+            return 0.30   # NatGas: extreme intraday volatility (2–5% daily range)
+        if sym in {"GOLD", "SILVER"}:
+            return 0.15   # Precious metals: moderate volatility (0.5–1.5% daily range)
+        return 0.20       # CRUDEOILM, CRUDEOIL: high volatility (1–3% daily range)
     try:
         from server import _CAP_CATEGORY
         cap = _CAP_CATEGORY.get(sym, "Small Cap")
@@ -1403,30 +1426,39 @@ def api_symbol(symbol):
     futures_price_chg_pct = 0.0
     futures_oi_chg_pct = 0.0
     futures_buildup = "–"
-    
+
     if futures_oi > 0:
         if futures_prev_close > 0:
             futures_price_chg_pct = round(((futures_ltp - futures_prev_close) / futures_prev_close * 100), 2)
         if futures_oi_prev > 0:
             futures_oi_chg_pct = round(((futures_oi - futures_oi_prev) / futures_oi_prev * 100), 2)
-            
-        futures_price_up = futures_ltp > futures_prev_close
+
+        # BUG FIX: Do NOT use futures_ltp > futures_prev_close for price direction.
+        # futures_prev_close falls back to futures_ltp when ohlc.close is missing,
+        # making price direction always False — breaking Long Buildup and Short Covering.
+        # Use price_change_pct from get_ltp_and_pivots() instead:
+        #   - industry standard: spot LTP vs previous day's close (prev_close based)
+        #   - computed with historical data fallback — never self-compares
+        #   - already available at L1399, zero extra API calls
+        spot_price_up = price_change_pct > 0
         futures_oi_up = futures_oi > futures_oi_prev
-        
+
         # Matrix classification — applies asset-class noise filter before matrix
         # (0.05% Index, 0.08% Large Cap, 0.10% Mid Cap, 0.12% Small Cap)
         # Prevents low-volatility 1-paisa tick noise from flickering buildup direction.
+        # BUG FIX: use price_change_pct (not futures_price_chg_pct which was 0.0
+        # whenever futures_prev_close fell back to futures_ltp, masking all labels as Flat)
         if futures_oi_prev == 0 or futures_prev_close == 0:
             futures_buildup = "–"
-        elif futures_oi == futures_oi_prev or abs(futures_price_chg_pct) <= get_layer1_noise_threshold(sym):
+        elif futures_oi == futures_oi_prev or abs(price_change_pct) <= get_layer1_noise_threshold(sym):
             futures_buildup = "Flat"
-        elif futures_oi_up and futures_price_up:
+        elif futures_oi_up and spot_price_up:
             futures_buildup = "Long Buildup"
-        elif futures_oi_up and not futures_price_up:
+        elif futures_oi_up and not spot_price_up:
             futures_buildup = "Short Buildup"
-        elif not futures_oi_up and not futures_price_up:
+        elif not futures_oi_up and not spot_price_up:
             futures_buildup = "Long Unwinding"
-        elif not futures_oi_up and futures_price_up:
+        elif not futures_oi_up and spot_price_up:
             futures_buildup = "Short Covering"
 
     # ── History & Checklist updates ──
@@ -2185,5 +2217,4 @@ def ai_analyze_heatmap(symbol):
     except Exception as e:
         logging.error(f"[AI-HEATMAP] Gemini error: {str(e)}")
         return jsonify({"ok": False, "error": f"Gemini API error: {str(e)}"}), 500
-
 

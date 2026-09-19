@@ -1,5 +1,111 @@
 # TradeSignal — Change Log
 
+## 2026-09-19 — OI Scanner Background Thread Args Fix
+
+**Session Goal:** Fix OI Scanner permanently stuck at "Initial scan running in background" showing 0 results.
+
+**Root cause:** When the route was refactored from synchronous to background-thread execution, `_run_background_confluence_scan()` was written without forwarding `spurt_history`, `spurt_lock`, `chain_signal_sem`, and `get_option_chain_fn` to `scan_all_stocks()`. The fast path was always skipped and the slow path ran unthrottled → Kite rate-limit errors → 0 results cached → UI permanently stuck.
+
+**Files changed:**
+- `app/backend/oi_scanner_routes.py` [MODIFY] — 3 targeted edits, ~10 lines
+
+**What was done:**
+1. `_run_background_confluence_scan()` signature expanded: added `spurt_history, spurt_lock, chain_signal_sem, get_option_chain_fn`
+2. `scan_all_stocks()` call inside background fn: all 4 args now forwarded
+3. `confluence_scan()` route: resolves `sem` (from `srv._chain_signal_sem`), `_spurt_history`/`_spurt_lock`/`_get_oc` (from `oi_spurt_routes`) before launching thread; passes all 6 args in `Thread(args=...)`
+- Syntax verified: `py_compile` passed
+
+**Agent reuse decision:** No new agents created. No agent code touched.
+
+---
+
+
+## 2026-09-19 — OI Scanner Post-Audit Cleanup
+
+**Session Goal:** Fix 2 issues found in the OI Scanner audit; confirm Issue 3 (cfSetGrade) was a non-issue.
+
+**Files changed:**
+- `app/backend/oi_scanner_routes.py` [MODIFY] — removed 4-line pre-existing dead code (unreachable duplicate return block in `oi_spurt_baseline_reset()` after L972 return)
+- `app/backend/confluence_scanner.py` [MODIFY] — fixed early-return dict keys from stale `ce_disqualifier`/`pe_disqualifier` to correct `ce_labels_raw`/`pe_labels_raw` to match actual callers
+
+**What was done:**
+- Issue 1 (dead code): Deleted lines 975–978 of `oi_scanner_routes.py` — 4-line duplicate `with _oi_baseline_lock` block that was unreachable after prior `return`
+- Issue 2 (return keys): `classify_ce_pe_buildup()` early-return dict corrected to use `ce_labels_raw: []` / `pe_labels_raw: []` — matches what `apply_confluence_rules()` and `scan_all_stocks()` actually read
+- Issue 3 (cfSetGrade UX): After re-inspection, `#cf-filter-all` is the Bias All button (not a Grade button); `cfSetGrade()` correctly scopes to grade buttons only — no change needed
+- Syntax verified: `py_compile` passed on both Python files
+
+**Agent reuse decision:** No new agents created. No agent code touched.
+
+---
+
+
+## 2026-09-18 — OI Confluence Scanner Performance Fix & ATM ±10 Strikes Window
+
+**Session Goal:** Implement user requirement to restrict per-strike option chain checks strictly to ATM ± 10 strikes, eliminate all performance impact on Zerodha Kite and the OI Spurt Scanner, and prevent single-threaded Flask deadlocks.
+
+**Files changed:**
+- `app/backend/confluence_scanner.py` [MODIFY]
+- `app/backend/oi_scanner_routes.py` [MODIFY]
+- `CHANGELOG.md` [MODIFY]
+
+**Changes:**
+1. **`confluence_scanner.py`:**
+   - Updated `N_STRIKES_EACH_SIDE = 10` to evaluate up to 10 strikes above ATM for CE and 10 strikes below ATM for PE.
+   - Added `fetch_option_chain_atm()`: dedicated, focused option-chain fetcher that reads instruments from local SQLite (`db_instruments`), extracts only ATM ± 10 strikes (21 strikes total, ~42 contracts), and queries `kite.quote()`.
+   - Batch-queries `options_eod_baseline` directly from SQLite for exact daily OI change.
+   - Added Gate 1 Pre-Filter: immediately skips non-directional (Flat) futures stocks before touching the option chain.
+   - Completely isolated from `oi_spurt_routes.py`: 0 calls to `get_option_chain()`, 0 tasks enqueued into `_baseline_queue`.
+2. **`oi_scanner_routes.py`:**
+   - Removed the blocking internal `urlopen(".../api/futures-buildup")` HTTP loopback that deadlocked Flask. Directly reads `_fut_buildup_cache` or falls back to SQLite snapshot `_get_fut_buildup_db_snapshot()`.
+   - Converted heavy scanning to an asynchronous daemon background worker (`_run_background_confluence_scan`). The HTTP route `/api/oi/confluence-scan` returns immediately in `< 5ms` from cache/snapshot, preventing any browser request delays or UI freezing.
+3. **`oi_spurt_routes.py`:**
+   - Left 100% UNTOUCHED (0 changes) to guarantee zero regressions or performance impact on the OI Spurt scanner.
+
+**Agent reuse decision:** Extended isolated `confluence_scanner.py` and `oi_scanner_bp`. Zero modifications to existing `oi_spurt_routes.py`.
+
+---
+
+## 2026-09-18 — OI Confluence Scanner (Isolated Architecture) + Self-Seeding Fix
+
+**Session Goal:** Add a 🔬 OI Scanner tab to the 360 Command Center that surfaces stocks matching strict Bullish / Bearish OI confluence criteria (Futures + CE≥ATM + PE≤ATM gate checks) with Grade A/B classification.
+
+**Follow-up fix (same session):** OI Scanner tab showed "Futures buildup data not yet available" because `_fut_buildup_cache` is only populated when the "Futures Buildup" tab is clicked. Fixed: the `/confluence-scan` route now auto-seeds the cache by calling `GET /api/futures-buildup` internally (via `urllib.request` on `127.0.0.1:{PORT}`), then falls back to the SQLite EOD snapshot, and only shows the actionable error message if both sources are empty. The OI Scanner is now fully self-contained.
+
+**Files changed:**
+- `app/backend/confluence_scanner.py` [NEW]
+- `app/backend/oi_scanner_routes.py` [MODIFY — 1 new route added]
+- `app/360-command-center.html` [MODIFY — filter button, panel HTML, JS functions]
+- `CHANGELOG.md` [MODIFY]
+
+**Changes:**
+
+1. **`confluence_scanner.py` (NEW — pure isolated module, no Flask/server imports):**
+   - `_buildup_label(oi_chg, price_chg)`: Classifies a single strike's OI/price movement into `Long Buildup`, `Short Covering`, `Short Buildup`, or `Long Unwinding` with a noise floor of ±0.5%.
+   - `classify_ce_pe_buildup(chain_rows, spot_ltp, n=3)`: Identifies dominant buildup across ATM + 2 OTM strikes above (CE) and below (PE) ATM. Returns dominant signal and any disqualifying signal detected per gate.
+   - `apply_confluence_rules(fut_buildup, ce_signal, pe_signal, disq)`: Enforces strict 3-gate Bullish/Bearish criteria. Implements exact 6-scenario Grade A/B matrix; returns `None` for Neutral (not shown).
+   - `scan_all_stocks(...)`: Iterates `_fut_buildup_cache["stocks"]` → passes Gate 1 (Futures) → fetches option chain → grades → returns qualifying list only.
+
+2. **`oi_scanner_routes.py` (`/api/oi/confluence-scan` route added to existing blueprint):**
+   - 3-minute TTL result cache using simple `_confluence_cache` dict (same pattern as other routes).
+   - Pulls `_fut_buildup_cache`, `_spurt_history`, `_spurt_lock`, and `_chain_signal_sem` from `server.py` context via import.
+   - Supports optional `?bias=bull|bear` query parameter for server-side filtering.
+   - Returns `{"stocks": [...], "count": N, "updated_at": "HH:MM:SS"}` — zero mock/synthetic data.
+
+3. **`360-command-center.html` (additive only — no existing JS functions modified):**
+   - Added `<button class="fbtn" onclick="fil('confluence',this)">🔬 OI Scanner</button>` to filter bar.
+   - Added `#oi-confluence-panel` hidden div with sub-filter bar (All / 🟢 Bullish / 🔴 Bearish / Grade A / Grade B), sticky-header table, error/empty/spinner slots.
+   - Added `renderBoard()` branch for `activeFilter === 'confluence'` (shows panel, hides others).
+   - Added JS: `cfSetBias()`, `cfSetGrade()`, `_renderCfTable()`, `loadConfluenceScan()`, `loadSymbolFromScanner()`.
+
+**Verification:**
+- `py_compile`: SYNTAX OK — `confluence_scanner.py`, `oi_scanner_routes.py` ✅
+- Button accessible in filter bar; `renderBoard()` wires `activeFilter === 'confluence'` → `#oi-confluence-panel` ✅
+- Empty-state displays `⚠️ No qualifying stocks` — zero synthetic fallback ✅
+
+**Agent reuse decision:** No new agents created. `oi_scanner_bp` (existing Blueprint) reused for the new route. `_fut_buildup_cache`, `_spurt_history`, `_chain_signal_sem` consumed from existing server state — zero duplication.
+
+---
+
 ## 2026-08-25 — Fix Remaining SQLite Bypass in accumulation/ Subpackage
 
 **Goal:** Eliminate the last two places in the backend that called `kite.instruments()` directly instead of reading from SQLite.
@@ -1832,3 +1938,43 @@ No backend, data, or logic changes — pure HTML/JS column resequencing.
 - NIFTY: market_open=False, cache_source=eod_cache (equity closed) ✅ — zero regression
 - Commodity-list: CRUDEOILM(MCX), CRUDEOIL(NCO), NATURALGAS(MCX), GOLD(MCX), SILVER(MCX) all returning with expiries ✅
 - NCO exchange code IS valid (CRUDEOIL exp:2026-10-08 returned) ✅
+
+## 2026-09-17 — Chart Latest Candles Fix (360 Command Center)
+**Goal:** Fix inline chart not showing current/immediate closed session candles under Futures Buildup.
+**Files Changed:**
+- `app/360-command-center.html` — 3 frontend-only JS fixes
+- `.agents/AGENTS.md` — Policy updated to allow UI-only edits to active running server workspace
+
+**Summary:**
+1. **Bug 1 (IST date boundary):** Replaced `now.toISOString()` with IST-offset-aware date calc (`now + 5.5h`) so `toDate`/`fromDate` are correct at all hours (previously returned wrong UTC date between 00:00–05:30 IST, excluding today's session).
+2. **Bug 2 (Session candle count):** Replaced hardcoded `candlesPerSession = Math.round(375/tf)` with data-driven count derived from actual dates returned by Kite API (Kite returns 72 candles/day, not 75 — fixed slice boundary).
+3. **Bug 3 (View state reset):** Added `delete _chartViewState[sym]` on stock chart open so chart always resets to latest candles instead of resuming a previously scrolled position.
+**Agent Reuse:** No agent code touched. Pure UI fix.
+
+## 2026-09-18 — Layer 1 Futures Buildup Bug Fix
+
+**Session Goal:** Fix incorrect buildup classification in OI Spurt Scanner Layer 1 (all 4 buildup types affected).
+
+**Files Changed:**
+- `app/backend/oi_spurt_routes.py`
+
+**Summary:**
+- **Bug A fixed:** `futures_price_up = futures_ltp > futures_prev_close` was always `False` when `ohlc.close` fallback set `futures_prev_close = futures_ltp`. Replaced with `spot_price_up = price_change_pct > 0` (spot LTP vs prev_close, industry standard, from `get_ltp_and_pivots()` — no fallback issue).
+- **Bug B fixed:** Noise filter used `futures_price_chg_pct` (always 0.0 under Bug A) → all labels showed "Flat". Fixed to use `price_change_pct`.
+- **OI baseline stabilised:** Removed unstable `oi_day_low` fallback for `futures_oi_prev`. `oi_day_low` shifts downward throughout the session, causing erratic OI direction flips. Now keeps `futures_oi_prev = 0` until SQLite EOD baseline is ready (~30s), showing "–" (loading) instead. Three removal sites: L687, L693-697, L708-711.
+- **Matrix corrected:** All 4 buildup labels (Long Buildup, Short Buildup, Long Unwinding, Short Covering) now use correct, deterministic logic.
+
+**Agent Reuse Decision:** No new agents created. Fix is confined to existing route handler in `oi_spurt_routes.py`.
+
+## 2026-09-18 — Commodity Noise Threshold Fix (Layer 1)
+
+**Session Goal:** Fix incorrect noise threshold for MCX/NCO commodity symbols in Layer 1 buildup classification.
+
+**Files Changed:**
+- `app/backend/oi_spurt_routes.py`
+
+**Summary:**
+- `get_layer1_noise_threshold()` was returning 0.12% (Small Cap equity fallback) for CRUDEOILM, NATURALGAS, GOLD, SILVER, CRUDEOIL — causing the buildup label to flip every few seconds on normal intraday moves.
+- Added commodity block before the equity cap lookup: NATURALGAS → 0.30%, GOLD/SILVER → 0.15%, CRUDEOILM/CRUDEOIL → 0.20%. Zero change to equity symbol path.
+
+**Agent Reuse Decision:** No new agents created.

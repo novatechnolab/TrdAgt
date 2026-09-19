@@ -37,6 +37,7 @@ from oi_spurt_routes import oi_spurt_bp
 from fno_trap_routes import fno_trap_bp
 from notion_notes_routes import notion_notes_bp
 from fno_alpha_routes import fno_alpha_bp
+from oi_scanner_routes import oi_scanner_bp
 
 # Load .env from multiple candidate paths so it works regardless of
 # what directory the server is launched from (important for Termux).
@@ -76,6 +77,7 @@ app.register_blueprint(oi_spurt_bp)
 app.register_blueprint(fno_trap_bp)
 app.register_blueprint(notion_notes_bp)
 app.register_blueprint(fno_alpha_bp)
+app.register_blueprint(oi_scanner_bp)
 
 from flask import session
 
@@ -5690,114 +5692,97 @@ def api_confluence():
 
 
 @app.route('/api/option-chain')
-
-
 def option_chain():
+    """Option chain for 360 CC OI Heatmap — delegates to get_option_chain() in
+    oi_spurt_routes: single canonical code path shared with OI Spurt Scanner.
+    Benefits vs old standalone code:
+    - SQLite EOD baseline (tier 1, ~30s warm-up)
+    - Kite oi_day_change reconstruction (tier 2, immediate — no warm-up gap)
+    - ohlc.close for prev_ltp (no self-comparison ltp fallback)
+    - IV per strike (row.ce.iv / row.pe.iv for ivMap in apex-dashboard.html)
+    - Eliminates duplicate kite.quote() batch call
+    Response shape is identical to the old route — apex-dashboard.html unchanged.
+    """
     try:
         kite = get_kite()
         if not kite:
             return jsonify({'error': 'Not connected'}), 401
 
-        symbol = request.args.get('symbol', '')
-        expiry = request.args.get('expiry', '')
-
-        global _instruments_cache
-        if not _instruments_cache:
-            db = get_db()
-            _instruments_cache = cache_get_instruments(db)
-
-        options = [i for i in _instruments_cache
-                   if i.get('name') == symbol and i.get('segment') == 'NFO-OPT']
-
-        if not options:
+        symbol = request.args.get('symbol', '').strip().upper()
+        if not symbol:
             return jsonify({'chain': [], 'spot_price': 0, 'expiry': None, 'available_expiries': []})
 
-        def to_date_obj(e):
-            if hasattr(e, 'date'): return e.date()
-            if hasattr(e, 'isoformat'): return e
-            try: return dt.strptime(str(e).split('T')[0], '%Y-%m-%d').date()
-            except: return dt.now().date()
+        from oi_spurt_routes import get_option_chain
+        chain_rows, expiry, _, _, futures_ltp, _, err = get_option_chain(kite, symbol)
+        if err:
+            return jsonify({'chain': [], 'spot_price': 0, 'expiry': None,
+                            'available_expiries': [], 'error': err})
 
-        today = dt.now().date()
-        all_expiries_dates = sorted({to_date_obj(i['expiry']) for i in options if i.get('expiry')})
-        available_expiries = [e.isoformat() if hasattr(e, 'isoformat') else str(e) for e in all_expiries_dates]
-
-        active_expiry = None
-        if expiry:
-            exp_str = expiry.strip()
-            def expiry_matches(inst_expiry):
-                if inst_expiry is None:
-                    return False
-                if hasattr(inst_expiry, 'isoformat'):
-                    return inst_expiry.isoformat() == exp_str
-                return str(inst_expiry).split('T')[0] == exp_str
-            options = [i for i in options if expiry_matches(i.get('expiry'))]
-            active_expiry = exp_str
-        else:
-            # Default to the nearest active/upcoming expiry
-            nearest = next((e for e in all_expiries_dates if e >= today), all_expiries_dates[0] if all_expiries_dates else None)
-            if nearest:
-                options = [i for i in options if to_date_obj(i.get('expiry')) == nearest]
-                active_expiry = nearest.isoformat() if hasattr(nearest, 'isoformat') else str(nearest)
-
-        if not options:
-            return jsonify({'chain': [], 'spot_price': 0, 'expiry': active_expiry, 'available_expiries': available_expiries})
-
-        # Limit to 500 options and batch quote calls (Kite API limit ~200/call)
-        options = options[:500]
-        quotes = {}
-        batch_size = 200
-        for batch_start in range(0, len(options), batch_size):
-            batch = options[batch_start:batch_start + batch_size]
-            batch_symbols = [f"NFO:{i['tradingsymbol']}" for i in batch]
-            try:
-                quotes.update(kite.quote(batch_symbols))
-            except Exception:
-                pass
-
-        strikes = {}
-        # Map index names to their NSE trading symbols
-        nse_symbol_map = {
-            'NIFTY': 'NIFTY 50',
-            'BANKNIFTY': 'NIFTY BANK',
-            'FINNIFTY': 'NIFTY FIN SERVICE',
-        }
-        nse_name = nse_symbol_map.get(symbol, symbol)
-        underlying_sym = f"NSE:{nse_name}"
+        # Spot price — needed for ATM highlighting in 360 CC heatmap.
+        # Priority: NSE/BSE underlying LTP (equity/index) → futures_ltp (commodities).
+        # get_option_chain() already fetched futures_ltp with the correct MCX/NCO prefix;
+        # reusing it here avoids an extra kite.ltp() call for commodity symbols.
+        spot = 0
         try:
-            spot = kite.ltp([underlying_sym])[underlying_sym]['last_price']
+            _nse_map = {'NIFTY': 'NIFTY 50', 'BANKNIFTY': 'NIFTY BANK', 'FINNIFTY': 'NIFTY FIN SERVICE'}
+            spot_sym = f"NSE:{_nse_map.get(symbol, symbol)}"
+            spot = kite.ltp([spot_sym])[spot_sym]['last_price']
         except Exception:
-            spot = 0
+            pass
+        if not spot:
+            spot = futures_ltp  # commodities (CRUDEOILM, NATURALGAS, GOLD, SILVER): use MCX futures LTP
 
-        for opt in options:
-            strike = opt.get('strike', 0)
-            opt_type = opt.get('instrument_type', '')
-            ts = f"NFO:{opt['tradingsymbol']}"
-            q = quotes.get(ts, {})
+        # available_expiries from instrument cache (no extra API call, kept for API compat)
+        available_expiries = []
+        try:
+            global _instruments_cache
+            if not _instruments_cache:
+                _instruments_cache = cache_get_instruments(get_db())
+            _today = dt.now().date()
+            def _to_d(e):
+                if hasattr(e, 'date'): return e.date()
+                if hasattr(e, 'isoformat'): return e
+                try: return dt.strptime(str(e).split('T')[0], '%Y-%m-%d').date()
+                except: return _today
+            _opts = [i for i in _instruments_cache
+                     if i.get('name') == symbol and i.get('segment') == 'NFO-OPT']
+            _exp_dates = sorted({_to_d(i['expiry']) for i in _opts if i.get('expiry')})
+            available_expiries = [e.isoformat() if hasattr(e, 'isoformat') else str(e)
+                                  for e in _exp_dates]
+        except Exception:
+            pass
 
-            if strike not in strikes:
-                strikes[strike] = {'strike': strike, 'ce': {}, 'pe': {}}
-
-            side = 'ce' if opt_type == 'CE' else 'pe'
-            ltp = q.get('last_price', 0) or 0
-            prev_close = (q.get('ohlc') or {}).get('close') or ltp
-            change = ltp - prev_close if prev_close else 0
-            strikes[strike][side] = {
-                'oi': q.get('oi', 0),
-                'oiChange': q.get('oi_day_change', 0),
-                'volume': q.get('volume', 0),
-                'iv': round(q.get('implied_volatility', 0) or 0, 1),
-                'ltp': ltp,
-                'change': round(change, 2),
-                'changePct': round((change / prev_close) * 100, 2) if prev_close else 0,
-                'delta': 0
+        # Reformat: flat get_option_chain() rows → nested ce/pe for apex-dashboard.html
+        # apex-dashboard reads: .ce/.pe .oi .oiChange .ltp .change .iv  (confirmed)
+        def _fmt(row, s):
+            ltp  = float(row.get(f'{s}_ltp', 0) or 0)
+            prev = float(row.get(f'{s}_prev_ltp', 0) or 0)
+            chg  = round(ltp - prev, 2) if prev > 0 else 0.0
+            return {
+                'oi':        row.get(f'{s}_oi', 0),
+                'oiChange':  row.get(f'{s}_oi_chg', 0),
+                'volume':    row.get(f'{s}_vol', 0),
+                'iv':        row.get(f'{s}_iv', 0.0),
+                'ltp':       ltp,
+                'change':    chg,
+                'changePct': round(chg / prev * 100, 2) if prev > 0 else 0.0,
+                'delta':     0,
             }
 
-        chain = sorted(strikes.values(), key=lambda x: x['strike'])
-        return jsonify({'chain': chain, 'spot_price': spot, 'expiry': active_expiry, 'available_expiries': available_expiries})
+        chain = [{'strike': r['strike'], 'ce': _fmt(r, 'ce'), 'pe': _fmt(r, 'pe')}
+                 for r in chain_rows]
+
+        return jsonify({
+            'chain':             chain,
+            'spot_price':        spot,
+            'expiry':            expiry,
+            'available_expiries': available_expiries,
+        })
 
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+
 
 
 # ── Max Pain ──
