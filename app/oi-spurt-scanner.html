@@ -765,6 +765,22 @@
       border: 1px solid rgba(255, 255, 255, 0.15);
     }
 
+    .badge-elapsed {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 8.5px;
+      font-weight: 600;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 2px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+      vertical-align: middle;
+      letter-spacing: 0.3px;
+    }
+
     /* Layer Section Cards */
     .layer-card {
       background: var(--surface);
@@ -2106,6 +2122,11 @@
       const fOiPrev = f.oi_prev || f.oi || prevOI;
       const fOiChgPct = f.oi_change_pct ?? oiChgPct ?? 0;
       const fBuildup = f.buildup || "–";
+      const fElapsedStr = f.buildup_elapsed_str || "";
+      const fSinceTs = f.buildup_since_ts || 0;
+      const fSinceTime = f.buildup_since_time || "";
+      const fGapInfo = f.buildup_gap_info ? ` (${f.buildup_gap_info})` : "";
+      const fElapsedTitle = fSinceTime ? `Status active since ${fSinceTime}${fGapInfo}` : "Active status duration";
 
       // Determine proper buildup CSS class
       let buildupBadgeClass = "badge-flat";
@@ -2113,6 +2134,9 @@
       else if (fBuildup === "Short Buildup") buildupBadgeClass = "badge-sb";
       else if (fBuildup === "Short Covering") buildupBadgeClass = "badge-sc";
       else if (fBuildup === "Long Unwinding") buildupBadgeClass = "badge-lu";
+
+      const elapsedBadgeHtml = (fElapsedStr && fBuildup !== "–") ? `
+            <span class="badge-elapsed" id="l1-elapsed-badge" data-since="${fSinceTs}" title="${fElapsedTitle}">⏱ ${fElapsedStr}</span>` : "";
 
       const layer1Html = `
       <div class="layer-card l1" style="margin-bottom: 0;">
@@ -2125,8 +2149,9 @@
             <div style="font-size: 14px; font-weight: 700; color: var(--text);">₹${fmt(fLtp)}</div>
             <div style="font-size: 9px;" class="${pclr(fPriceChg)}">${sign(fPriceChg)}${fmt(fPriceChg)}% today</div>
           </div>
-          <div>
+          <div style="display: flex; align-items: center; gap: 6px;">
             <span class="badge-buildup ${buildupBadgeClass}">${fBuildup}</span>
+            ${elapsedBadgeHtml}
           </div>
         </div>
         <div class="kv" style="border-top: 1px solid rgba(128,128,128,0.15); padding-top: 6px;">
@@ -2920,6 +2945,26 @@
         });
       }
     }, 60000);
+
+    // Local 1-second ticker to advance active Layer 1 elapsed badge smoothly
+    setInterval(() => {
+      const el = document.getElementById('l1-elapsed-badge');
+      if (!el) return;
+      const sinceTs = parseFloat(el.getAttribute('data-since') || '0');
+      if (!sinceTs || sinceTs <= 0) return;
+      const elapsedSec = Math.max(0, Math.floor((Date.now() / 1000) - sinceTs));
+      let str = '';
+      if (elapsedSec < 60) {
+        str = `${elapsedSec}s`;
+      } else if (elapsedSec < 3600) {
+        str = `${Math.floor(elapsedSec / 60)}m`;
+      } else {
+        const hrs = Math.floor(elapsedSec / 3600);
+        const mins = Math.floor((elapsedSec % 3600) / 60);
+        str = mins > 0 ? `${hrs}h ${mins < 10 ? '0' + mins : mins}m` : `${hrs}h`;
+      }
+      el.textContent = `⏱ ${str}`;
+    }, 1000);
 
     // ─── Boot ────────────────────────────────────────────
     loadSymbolList();

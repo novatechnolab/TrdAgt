@@ -1,6 +1,23 @@
 # TradeSignal — Change Log
 
-## 2026-09-19 — OI Scanner Background Thread Args Fix
+## 2026-09-20 — Layer 1 Futures Buildup Elapsed Time Display
+
+**Session Goal:** Implement live elapsed time tracking next to the Layer 1 Futures Buildup badge (`Long Buildup`, `Short Buildup`, `Short Covering`, `Long Unwinding`, `Flat`) in the OI Spurt Scanner with continuous gap annotation and zero regression on existing functions.
+
+**Files changed:**
+- `app/backend/oi_spurt_routes.py` [MODIFY] — Added `_track_layer1_buildup()` helper, SQLite persistence in `fno_layer1_buildup_tracker`, and enriched `futures_data` response with `buildup_since_ts`, `buildup_since_time`, `buildup_elapsed_sec`, `buildup_elapsed_str`, and `buildup_gap_info`.
+- `app/oi-spurt-scanner.html` [MODIFY] — Added `.badge-elapsed` CSS, rendered the elapsed pill beside the buildup badge in Layer 1 card, and added a local 1-second JS ticker to advance time smoothly without extra network requests.
+
+**What was done:**
+1. **Zero Kite Overhead:** Reused already-computed `futures_buildup` from existing `api_symbol()` response. Zero extra Kite API calls, zero rate-limit impact.
+2. **Deterministic State Tracking:** State transitions are tracked in RAM with thread-safety and persisted to `tradesignal_cache.db` (`fno_layer1_buildup_tracker`). Day rollovers automatically reset the timer at session open.
+3. **Continuous with Gap Annotation:** If server restarts after downtime ($>15\text{ mins}$), the original transition time is preserved and annotated with the downtime window in the badge tooltip.
+4. **Device-Agnostic UI:** Responsive, compact badge styling (`8.5px`, inline-flex, zero margin-shift) prevents text wrapping or card clipping on mobile viewports ($\le 375\text{px}$).
+
+**Agent reuse decision:** Reused existing endpoints and SQLite database in `oi_spurt_routes.py`. No new agents created. Zero agent code touched.
+
+---
+
 
 **Session Goal:** Fix OI Scanner permanently stuck at "Initial scan running in background" showing 0 results.
 

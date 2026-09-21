@@ -591,6 +591,155 @@ def sync_spurt_timestamps(spurt_list):
     return spurt_list
 
 
+# ── Layer 1 Futures Buildup State Tracker ─────────────────────────────────────
+_buildup_tracker_memory = {}  # {symbol: {"date": str, "status": str, "since_ts": float, "since_time": str, "last_seen_ts": float, "gap_info": str}}
+_buildup_tracker_lock = threading.Lock()
+
+def _track_layer1_buildup(symbol: str, current_buildup: str):
+    """
+    Tracks state transitions of Layer 1 Futures Buildup and returns elapsed metadata.
+    Follows 'Continuous with Gap Annotation' policy:
+    - If status flips: resets timer to current time.
+    - If status stays same after downtime (>15m gap): keeps morning since_ts, records gap_info.
+    - Day rollover: automatically resets when date != today_str.
+    Returns: (since_ts, since_time, elapsed_sec, elapsed_str, gap_info)
+    """
+    if not symbol or current_buildup in ("–", ""):
+        return 0, "", 0, "", ""
+
+    now_ts = time.time()
+    today_str = datetime.date.today().isoformat()
+    now_dt = datetime.datetime.now()
+    now_time_str = now_dt.strftime("%H:%M:%S")
+
+    with _buildup_tracker_lock:
+        rec = _buildup_tracker_memory.get(symbol)
+
+        # Try loading from SQLite if not in RAM
+        if rec is None:
+            try:
+                conn = sqlite3.connect(DB_PATH)
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS fno_layer1_buildup_tracker (
+                        symbol TEXT PRIMARY KEY,
+                        date TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        since_ts REAL NOT NULL,
+                        since_time TEXT NOT NULL,
+                        last_seen_ts REAL NOT NULL,
+                        gap_info TEXT,
+                        updated_at REAL NOT NULL
+                    )
+                """)
+                conn.commit()
+                cur = conn.cursor()
+                cur.execute(
+                    "SELECT date, status, since_ts, since_time, last_seen_ts, gap_info FROM fno_layer1_buildup_tracker WHERE symbol = ?",
+                    (symbol,)
+                )
+                row = cur.fetchone()
+                conn.close()
+                if row:
+                    rec = {
+                        "date": row[0],
+                        "status": row[1],
+                        "since_ts": float(row[2]),
+                        "since_time": row[3],
+                        "last_seen_ts": float(row[4]),
+                        "gap_info": row[5] or ""
+                    }
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).warning(f"[Layer 1 Tracker] SQLite read failed for {symbol}: {e}")
+
+        # Day rollover check (new calendar date starts fresh)
+        if rec and rec.get("date") != today_str:
+            rec = None
+
+        db_needs_update = False
+
+        if rec is None:
+            # First observation of today
+            rec = {
+                "date": today_str,
+                "status": current_buildup,
+                "since_ts": now_ts,
+                "since_time": now_time_str,
+                "last_seen_ts": now_ts,
+                "gap_info": ""
+            }
+            db_needs_update = True
+        elif rec["status"] != current_buildup:
+            # State Changed! Transition detected
+            rec["status"] = current_buildup
+            rec["since_ts"] = now_ts
+            rec["since_time"] = now_time_str
+            rec["last_seen_ts"] = now_ts
+            rec["gap_info"] = ""
+            db_needs_update = True
+        else:
+            # State remained the SAME
+            gap_seconds = now_ts - rec["last_seen_ts"]
+            if gap_seconds > 900:  # > 15 mins gap
+                gap_start_str = datetime.datetime.fromtimestamp(rec["last_seen_ts"]).strftime("%H:%M")
+                gap_end_str = now_dt.strftime("%H:%M")
+                rec["gap_info"] = f"offline {gap_start_str}–{gap_end_str}"
+                db_needs_update = True
+            elif gap_seconds > 60:
+                db_needs_update = True
+            rec["last_seen_ts"] = now_ts
+
+        _buildup_tracker_memory[symbol] = rec
+
+        if db_needs_update:
+            try:
+                conn = sqlite3.connect(DB_PATH)
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS fno_layer1_buildup_tracker (
+                        symbol TEXT PRIMARY KEY,
+                        date TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        since_ts REAL NOT NULL,
+                        since_time TEXT NOT NULL,
+                        last_seen_ts REAL NOT NULL,
+                        gap_info TEXT,
+                        updated_at REAL NOT NULL
+                    )
+                """)
+                conn.execute("""
+                    INSERT OR REPLACE INTO fno_layer1_buildup_tracker 
+                    (symbol, date, status, since_ts, since_time, last_seen_ts, gap_info, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, (
+                    symbol,
+                    rec["date"],
+                    rec["status"],
+                    rec["since_ts"],
+                    rec["since_time"],
+                    rec["last_seen_ts"],
+                    rec.get("gap_info", ""),
+                    now_ts
+                ))
+                conn.commit()
+                conn.close()
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).warning(f"[Layer 1 Tracker] SQLite save failed for {symbol}: {e}")
+
+    # Calculate elapsed
+    elapsed_sec = max(0, int(now_ts - rec["since_ts"]))
+    if elapsed_sec < 60:
+        elapsed_str = f"{elapsed_sec}s"
+    elif elapsed_sec < 3600:
+        mins = elapsed_sec // 60
+        elapsed_str = f"{mins}m"
+    else:
+        hrs = elapsed_sec // 3600
+        mins = (elapsed_sec % 3600) // 60
+        elapsed_str = f"{hrs}h {mins:02d}m" if mins > 0 else f"{hrs}h"
+
+    return rec["since_ts"], rec["since_time"], elapsed_sec, elapsed_str, rec.get("gap_info", "")
+
 
 def get_option_chain(kite, symbol: str):
     """Nearest-expiry option chain from Kite.
@@ -1461,6 +1610,9 @@ def api_symbol(symbol):
         elif not futures_oi_up and spot_price_up:
             futures_buildup = "Short Covering"
 
+    # Layer 1 Futures Buildup Elapsed Time Tracking
+    b_since_ts, b_since_time, b_elapsed_sec, b_elapsed_str, b_gap_info = _track_layer1_buildup(sym, futures_buildup)
+
     # ── History & Checklist updates ──
     is_flat_futures = False
     futures_oi_change = 0
@@ -2012,7 +2164,12 @@ def api_symbol(symbol):
             "oi": futures_oi,
             "oi_prev": futures_oi_prev,
             "oi_change_pct": futures_oi_chg_pct,
-            "buildup": futures_buildup
+            "buildup": futures_buildup,
+            "buildup_since_ts": b_since_ts,
+            "buildup_since_time": b_since_time,
+            "buildup_elapsed_sec": b_elapsed_sec,
+            "buildup_elapsed_str": b_elapsed_str,
+            "buildup_gap_info": b_gap_info
         }
     }
 
