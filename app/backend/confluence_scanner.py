@@ -177,12 +177,12 @@ def apply_confluence_rules(fut_buildup: str, ce_signal: str, pe_signal: str,
     return None
 
 
-def fetch_option_chain_atm(kite, symbol: str, spot_ltp: float, window: int = N_STRIKES_EACH_SIDE) -> list:
+def fetch_option_chain_atm(kite, symbol: str, spot_ltp: float, window: int = N_STRIKES_EACH_SIDE,
+                           opts_for_symbol: list = None, baseline_map: dict = None) -> list:
     """
     Lightweight, focused option chain fetcher strictly for ATM +- window strikes.
-    - Uses local SQLite db_instruments (zero Kite instrument API calls).
-    - Fetches quotes only for ATM +- window strikes (max 21 strikes, ~42 contracts).
-    - NEVER touches oi_spurt_routes or _baseline_queue. Zero performance impact.
+    Supports in-memory opts_for_symbol and baseline_map for high performance.
+    Falls back to SQLite queries if not pre-provided.
     """
     if not kite or spot_ltp <= 0:
         return []
@@ -190,11 +190,14 @@ def fetch_option_chain_atm(kite, symbol: str, spot_ltp: float, window: int = N_S
     try:
         import datetime
         from collections import defaultdict
-        from db_instruments import get_cached_instruments
 
         exchange = "BFO" if symbol.upper() in ("SENSEX", "BANKEX") else "NFO"
-        instruments = get_cached_instruments(exchange)
-        opts = [i for i in instruments if i.get("name") == symbol and i.get("instrument_type") in ("CE", "PE")]
+        if opts_for_symbol is not None:
+            opts = opts_for_symbol
+        else:
+            from db_instruments import get_cached_instruments
+            instruments = get_cached_instruments(exchange)
+            opts = [i for i in instruments if i.get("name") == symbol and i.get("instrument_type") in ("CE", "PE")]
         if not opts:
             return []
 
@@ -224,24 +227,28 @@ def fetch_option_chain_atm(kite, symbol: str, spot_ltp: float, window: int = N_S
         if not quotes:
             return []
 
-        # Batch lookup EOD OI baseline from SQLite for precise daily OI change
-        baseline_map = {}
-        try:
-            import sqlite3, os
-            db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tradesignal_cache.db")
-            if os.path.exists(db_path):
-                ts_symbols = [inst["tradingsymbol"] for inst in filtered_instr]
-                placeholders = ",".join("?" * len(ts_symbols))
-                conn = sqlite3.connect(db_path)
-                cur = conn.cursor()
-                cur.execute(
-                    f"SELECT tradingsymbol, eod_oi FROM options_eod_baseline WHERE date = ? AND tradingsymbol IN ({placeholders})",
-                    [today_d.isoformat()] + ts_symbols
-                )
-                baseline_map = dict(cur.fetchall())
-                conn.close()
-        except Exception:
-            pass
+        # Batch lookup EOD OI baseline from SQLite if not provided
+        if baseline_map is None:
+            baseline_map = {}
+            try:
+                import sqlite3, os
+                db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tradesignal_cache.db")
+                if os.path.exists(db_path):
+                    ts_symbols = [inst["tradingsymbol"] for inst in filtered_instr]
+                    placeholders = ",".join("?" * len(ts_symbols))
+                    conn = sqlite3.connect(db_path)
+                    cur = conn.cursor()
+                    cur.execute("SELECT MAX(date) FROM options_eod_baseline WHERE date <= ?", (today_d.isoformat(),))
+                    d_row = cur.fetchone()
+                    base_date = d_row[0] if d_row and d_row[0] else today_d.isoformat()
+                    cur.execute(
+                        f"SELECT tradingsymbol, eod_oi FROM options_eod_baseline WHERE date = ? AND tradingsymbol IN ({placeholders})",
+                        [base_date] + ts_symbols
+                    )
+                    baseline_map = dict(cur.fetchall())
+                    conn.close()
+            except Exception:
+                pass
 
         by_strike = defaultdict(dict)
         for inst in filtered_instr:
@@ -251,7 +258,7 @@ def fetch_option_chain_atm(kite, symbol: str, spot_ltp: float, window: int = N_S
             ltp  = float(q.get("last_price", 0) or 0)
             prev = float(q.get("ohlc", {}).get("close") or q.get("close_price") or 0.0)
             prev_oi = baseline_map.get(inst["tradingsymbol"], 0)
-            oi_chg = (oi - prev_oi) if prev_oi > 0 else int(q.get("oi_day_change", 0) or 0)
+            oi_chg = (oi - prev_oi) if prev_oi > 0 else 0
             by_strike[inst["strike"]][inst["instrument_type"]] = {
                 "ltp": ltp,
                 "prev_ltp": prev,
@@ -281,11 +288,57 @@ def fetch_option_chain_atm(kite, symbol: str, spot_ltp: float, window: int = N_S
 def scan_all_stocks(fut_cache_stocks: list, kite, spurt_history: dict = None,
                     spurt_lock = None, chain_signal_sem = None, get_option_chain_fn = None) -> list:
     """
-    Iterate over stocks in the futures buildup cache.
-    Applies Gate 1 pre-filter immediately, queries only ATM +- 10 strikes,
-    applies strict confluence gates and grade matrix.
+    High-performance batch confluence scanner:
+    - Loads all NFO instruments into RAM once (0 SQLite hits in inner loop).
+    - Loads latest EOD baseline map once into RAM.
+    - Pre-filters Gate 1 stocks.
+    - Batch quotes ATM +- 10 strikes in chunks of 250 (completes in ~5-8s).
+    - Classifies buildups and applies confluence rules.
     """
     results = []
+    if not fut_cache_stocks or not kite:
+        return results
+
+    import datetime
+    import sqlite3
+    import os
+    from collections import defaultdict
+    from db_instruments import get_cached_instruments
+
+    today_d = datetime.date.today()
+    today_iso = today_d.isoformat()
+
+    # 1. Load instruments once and index by symbol in memory
+    try:
+        instruments = get_cached_instruments("NFO")
+        opts_by_sym = defaultdict(list)
+        for i in instruments:
+            if i.get("instrument_type") in ("CE", "PE") and i.get("name"):
+                opts_by_sym[i["name"]].append(i)
+    except Exception as e:
+        log.warning(f"[ConfluenceScan] instruments load failed: {e}")
+        return results
+
+    # 2. Load latest available EOD baseline map once
+    baseline_map = {}
+    try:
+        db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tradesignal_cache.db")
+        if os.path.exists(db_path):
+            conn = sqlite3.connect(db_path)
+            cur = conn.cursor()
+            cur.execute("SELECT MAX(date) FROM options_eod_baseline WHERE date <= ?", (today_iso,))
+            d_row = cur.fetchone()
+            base_date = d_row[0] if d_row and d_row[0] else today_iso
+            cur.execute("SELECT tradingsymbol, eod_oi FROM options_eod_baseline WHERE date = ?", (base_date,))
+            baseline_map = dict(cur.fetchall())
+            conn.close()
+    except Exception as e:
+        log.debug(f"[ConfluenceScan] baseline map load error: {e}")
+
+    # 3. Filter Gate 1 candidates & select ATM +- 10 strikes
+    candidates = []
+    candidate_contracts = {}
+    all_ts_needed = []
 
     for stock in fut_cache_stocks:
         symbol      = stock.get("symbol", "")
@@ -294,72 +347,98 @@ def scan_all_stocks(fut_cache_stocks: list, kite, spurt_history: dict = None,
 
         if not symbol or not fut_buildup or spot_ltp <= 0:
             continue
-
-        # ── Gate 1 Pre-Filter: skip immediately if Futures buildup is not directional ──
         if fut_buildup not in _BULL_FUT_VALID and fut_buildup not in _BEAR_FUT_VALID:
             continue
 
-        # ── Fast path: use _spurt_history live ticks if available ──────────
-        chain_rows = None
-        if spurt_history and spurt_lock:
-            try:
-                with spurt_lock:
-                    ticks = list(spurt_history.get(symbol, []))
-                if len(ticks) >= 2:
-                    t_cur = ticks[-1]
-                    t_prv = ticks[-2]
-                    strike_keys = [s for s in t_cur.get("strikes", {}) if isinstance(s, (int, float))]
-                    if strike_keys:
-                        chain_rows = []
-                        for strike in strike_keys:
-                            cur_s = t_cur["strikes"][strike]
-                            prv_s = t_prv["strikes"].get(strike, {})
-                            chain_rows.append({
-                                "strike":      strike,
-                                "ce_oi_chg":   cur_s.get("ce_oi", 0) - prv_s.get("ce_oi", 0),
-                                "ce_ltp":      cur_s.get("ce_ltp", 0),
-                                "ce_prev_ltp": prv_s.get("ce_ltp", 0),
-                                "pe_oi_chg":   cur_s.get("pe_oi", 0) - prv_s.get("pe_oi", 0),
-                                "pe_ltp":      cur_s.get("pe_ltp", 0),
-                                "pe_prev_ltp": prv_s.get("pe_ltp", 0),
-                            })
-            except Exception as e:
-                log.debug(f"[{symbol}] spurt_history read error: {e}")
-
-        # ── Focused Path: fetch only ATM +- 10 strikes via dedicated fetcher ──
-        if not chain_rows and kite:
-            if chain_signal_sem:
-                try:
-                    acquired = chain_signal_sem.acquire(blocking=True, timeout=1.5)
-                    if acquired:
-                        try:
-                            chain_rows = fetch_option_chain_atm(kite, symbol, spot_ltp, window=N_STRIKES_EACH_SIDE)
-                        finally:
-                            chain_signal_sem.release()
-                except Exception as e:
-                    log.debug(f"[{symbol}] option chain fetch error: {e}")
-            else:
-                chain_rows = fetch_option_chain_atm(kite, symbol, spot_ltp, window=N_STRIKES_EACH_SIDE)
-
-        if not chain_rows:
+        opts = opts_by_sym.get(symbol, [])
+        if not opts:
             continue
 
-        # ── Classify CE/PE buildup on ATM +- 10 strikes ──────────────────
-        signals = classify_ce_pe_buildup(chain_rows, spot_ltp, n=N_STRIKES_EACH_SIDE)
+        valid_exp = sorted(e for e in set(i["expiry"] for i in opts if i.get("expiry")) if e >= today_d)
+        if not valid_exp:
+            continue
 
-        ce_signal    = signals["ce_dominant"]
-        pe_signal    = signals["pe_dominant"]
-        ce_labels    = signals["ce_labels_raw"]
-        pe_labels    = signals["pe_labels_raw"]
+        nearest = valid_exp[0]
+        chain_instr = [i for i in opts if i.get("expiry") == nearest]
+        all_strikes = sorted(set(i["strike"] for i in chain_instr if isinstance(i.get("strike"), (int, float))))
+        if not all_strikes:
+            continue
 
-        # ── Apply confluence rules ──────────────────────────────────────────
+        atm_strike = min(all_strikes, key=lambda s: abs(s - spot_ltp))
+        atm_idx    = all_strikes.index(atm_strike)
+        start_idx  = max(0, atm_idx - N_STRIKES_EACH_SIDE)
+        end_idx    = min(len(all_strikes), atm_idx + N_STRIKES_EACH_SIDE + 1)
+        sel_strikes = set(all_strikes[start_idx:end_idx])
+
+        filtered_instr = [i for i in chain_instr if i["strike"] in sel_strikes]
+        if not filtered_instr:
+            continue
+
+        candidates.append(stock)
+        candidate_contracts[symbol] = filtered_instr
+        exchange = "BFO" if symbol.upper() in ("SENSEX", "BANKEX") else "NFO"
+        for inst in filtered_instr:
+            all_ts_needed.append(f"{exchange}:{inst['tradingsymbol']}")
+
+    # 4. Batch quote all needed contracts in chunks of 250
+    all_quotes = {}
+    chunk_size = 250
+    for idx in range(0, len(all_ts_needed), chunk_size):
+        chunk = all_ts_needed[idx:idx + chunk_size]
+        try:
+            all_quotes.update(kite.quote(chunk))
+        except Exception as q_err:
+            log.debug(f"[ConfluenceScan] batch quote error: {q_err}")
+
+    # 5. Evaluate confluence rules per candidate
+    for stock in candidates:
+        symbol      = stock["symbol"]
+        spot_ltp    = float(stock["ltp"])
+        fut_buildup = stock["buildup"]
+        exchange    = "BFO" if symbol.upper() in ("SENSEX", "BANKEX") else "NFO"
+        filtered_instr = candidate_contracts[symbol]
+
+        by_strike = defaultdict(dict)
+        for inst in filtered_instr:
+            ts   = f"{exchange}:{inst['tradingsymbol']}"
+            q    = all_quotes.get(ts, {})
+            oi   = int(q.get("oi", 0) or 0)
+            ltp  = float(q.get("last_price", 0) or 0)
+            prev = float(q.get("ohlc", {}).get("close") or q.get("close_price") or 0.0)
+            prev_oi = baseline_map.get(inst["tradingsymbol"], 0)
+            oi_chg  = (oi - prev_oi) if prev_oi > 0 else 0
+            by_strike[inst["strike"]][inst["instrument_type"]] = {
+                "ltp": ltp, "prev_ltp": prev, "oi": oi, "oi_chg": oi_chg,
+            }
+
+        rows = []
+        for strike in sorted(by_strike.keys()):
+            ce = by_strike[strike].get("CE", {})
+            pe = by_strike[strike].get("PE", {})
+            rows.append({
+                "strike":      strike,
+                "ce_ltp":      ce.get("ltp", 0),
+                "ce_prev_ltp": ce.get("prev_ltp", 0),
+                "ce_oi_chg":   ce.get("oi_chg", 0),
+                "pe_ltp":      pe.get("ltp", 0),
+                "pe_prev_ltp": pe.get("prev_ltp", 0),
+                "pe_oi_chg":   pe.get("oi_chg", 0),
+            })
+
+        signals = classify_ce_pe_buildup(rows, spot_ltp, n=N_STRIKES_EACH_SIDE)
+        ce_signal = signals["ce_dominant"]
+        pe_signal = signals["pe_dominant"]
+        ce_labels = signals["ce_labels_raw"]
+        pe_labels = signals["pe_labels_raw"]
+
         result = apply_confluence_rules(fut_buildup, ce_signal, pe_signal, ce_labels, pe_labels)
         if result is None:
-            continue  # Neutral — not shown
+            continue
 
         results.append({
             "symbol":         symbol,
             "spot_chg_pct":   stock.get("spot_chg_pct", 0),
+            "oi_chg_pct":     stock.get("oi_chg_pct", 0),
             "fut_ltp":        stock.get("fut_ltp", 0),
             "fut_buildup":    fut_buildup,
             "ce_above_atm":   ce_signal,

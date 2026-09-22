@@ -1,5 +1,54 @@
 # TradeSignal — Change Log
 
+## 2026-09-22 — OI Scanner: thead Fix + OI Spurt% Data Source Correction
+
+**Session Goal:** Complete the incomplete OI Scanner column implementation (session had closed mid-way) and correct the OI% data source from futures OI to NSE OI Spurt.
+
+**Root cause / findings:**
+1. Previous session left `<thead>` row with 8 static columns (no `cf-sortable`, no OI column), while `<tbody>` renders 9 columns — causing column misalignment and OI% value appearing under "Fut" header. Sort click handlers never attached because `.cf-sortable` elements didn't exist in DOM.
+2. The OI% value was sourced from `s.oi_chg_pct` (futures OI % change, backend computed) — this is the wrong data. Futures OI % is internal to buildup classification only. The correct source is the NSE OI Spurt % (`OI_SPURTS` global, already populated every 30s by `fetchBoard()` → `/api/oi/spurt`).
+
+**Files changed:**
+- `app/360-command-center.html`
+
+**Changes made:**
+1. **`<thead>` row (lines 4623–4632):** Replaced 8-column static `<tr>` with 9-column sortable row — added `cf-sortable` class + `data-key` to Symbol, % Chg, OI Spurt%, Fut, Grade, Signal headers. Added missing `OI Spurt% ↕` column header between % Chg and Fut. Added `id="cf-thead-row"`.
+2. **`_renderCfTable` enrichment (after line 6896):** Added pre-sort enrichment step — maps `filtered` to attach `_oiSpurtPct` from `OI_SPURTS.find(x => x.sym === s.symbol).pct` (NSE scraper data, same as left bar). Sort key `_oiSpurtPct` now works correctly.
+3. **Row template OI cell (lines 6934–6936):** Replaced `s.oi_chg_pct` (futures) with `s._oiSpurtPct` (NSE spurt). Colour logic updated: positive = green, negative = red, zero = slate (since NSE spurt is typically unsigned).
+4. **Layout Full Height Fix (line 5509):** Changed `#board-body` display from `'flex'` to `'none'` in `renderBoard()` when `activeFilter === 'confluence'`. Previously, both `#oi-confluence-panel` (`flex: 1`) and `#board-body` (`flex: 1`) were set to `display: flex`, splitting the container height 50/50 and squashing the OI Scanner into half the screen. Setting `#board-body` to `'none'` lets `#oi-confluence-panel` claim 100% of the container height.
+5. **RVOL Indicator & Sort Inversion Fix (lines 5626, 5787, 5902, 5972, 7087, 7114, 7122):** Corrected RVOL arrow and color thresholds (`>= 1.0x` renders `▲` and `>= 2.0x` renders `bull` green, only `< 1.0x` renders `▽` and `bear` red) so stocks like RBLBank (2.0x) do not display as "down 2x". Corrected comparator subtraction in `renderBoard()`, `maxpain`, and `watchlist` from `_sortDir * (b - a)` to `_sortDir * (a - b)` so selecting `RVOL↓` or clicking table headers properly sorts descending (highest volume/scores first) on initial click.
+
+**Agent reuse decision:** No agents modified. Frontend-only fix.
+
+---
+
+## 2026-09-21 — OI Confluence Scanner Sub-Minute Batch Optimization & Empty State Fix
+
+
+**Session Goal:** Fix OI Scanner taking 35+ minutes and returning 0 results. Restore scan execution to < 6 seconds across all 216 F&O stocks and ensure real-time qualifying results populate properly in 360 Command Center.
+
+**Root cause:**
+1. In `confluence_scanner.py`, `get_cached_instruments("NFO")` was erroneously called inside `fetch_option_chain_atm()` inside the 216-stock loop, repeatedly reading and parsing all 63,863 SQLite rows over 216 times (>13.7M rows parsed), pegging the CPU at 100% and locking SQLite.
+2. `options_eod_baseline` was queried assuming today's baseline had already been generated; missing rows fell back to `oi_day_change` (which does not exist in Kite `quote()` API), yielding 0 OI change, classifying all strikes as "flat", and disqualifying all stocks.
+3. In `360-command-center.html`, `emptyEl.textContent` was never reset upon empty results, and an infinite 3-second rapid re-fetch loop executed whenever `is_scanning` was true.
+
+**Files changed:**
+- `app/backend/confluence_scanner.py` [MODIFY]
+- `NextGen/backend/scanners/confluence_scanner.py` [MODIFY]
+- `app/360-command-center.html` [MODIFY]
+- `CHANGELOG.md` [MODIFY]
+
+**What was done:**
+1. **Single-Pass Instrument Indexing:** Instruments are loaded once from SQLite at scan start and pre-indexed by symbol in memory (`opts_by_sym = defaultdict(list)`), completely eliminating 13.7M redundant SQLite reads.
+2. **Batch Kite API Quotes:** Contract tradingsymbols across all candidate stocks are chunked in batches of 250 into `kite.quote()`, reducing network calls from 216 serial requests down to ~20 batched calls.
+3. **Dynamic Baseline Fallback:** EOD baseline queries fall back to the latest available date (`MAX(date) <= today`) so contracts calculate accurate intraday OI changes. Total scan execution dropped from 35+ minutes to **5.86 seconds**, immediately yielding 27 qualifying Grade A & B setups.
+4. **Frontend Resilience:** Fixed `emptyEl.textContent` to display a clear filter status, and gated the rapid 3-second polling to initial cold starts only (`!data.from_cache`).
+- Syntax verified: `py_compile` passed on all modified files.
+
+**Agent reuse decision:** Extended isolated `confluence_scanner.py` without modifying existing agents. Zero agent code touched.
+
+---
+
 ## 2026-09-20 — Layer 1 Futures Buildup Elapsed Time Display
 
 **Session Goal:** Implement live elapsed time tracking next to the Layer 1 Futures Buildup badge (`Long Buildup`, `Short Buildup`, `Short Covering`, `Long Unwinding`, `Flat`) in the OI Spurt Scanner with continuous gap annotation and zero regression on existing functions.

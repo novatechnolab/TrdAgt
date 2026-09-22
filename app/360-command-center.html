@@ -4605,7 +4605,7 @@
           <div id="futbld-stats-container" style="display:none;"></div>
           <div id="maxpain-stats-container" style="display:none;"></div>
           <div id="watchlist-container" style="display:none;"></div>
-          <div id="oi-confluence-panel" style="display:none;flex-direction:column;flex:1;overflow:hidden;">
+          <div id="oi-confluence-panel" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden;">
             <!-- Sub-filter row -->
             <div style="display:flex;gap:4px;flex-wrap:wrap;padding:4px 8px;border-bottom:1px solid var(--b);flex-shrink:0;">
               <button class="fbtn on" id="cf-filter-all"  onclick="cfSetBias('all',this)">All</button>
@@ -4617,18 +4617,19 @@
               <span id="cf-spinner" style="display:none;font-size:10px;color:#f59e0b;">⟳ Loading…</span>
             </div>
             <!-- Results table -->
-            <div id="cf-table-wrap" style="overflow-y:auto;flex:1;">
+            <div id="cf-table-wrap" style="overflow-y:auto;flex:1;min-height:0;">
               <table style="width:100%;border-collapse:collapse;font-size:11px;">
                 <thead style="position:sticky;top:0;background:#0f172a;z-index:2;">
-                  <tr style="color:#94a3b8;text-align:left;">
+                  <tr id="cf-thead-row" style="color:#94a3b8;text-align:left;">
                     <th style="padding:4px 6px;">#</th>
-                    <th style="padding:4px 6px;">Symbol</th>
-                    <th style="padding:4px 4px;">% Chg</th>
-                    <th style="padding:4px 4px;">Fut</th>
+                    <th class="cf-sortable" data-key="symbol" style="padding:4px 6px;cursor:pointer;">Symbol ↕</th>
+                    <th class="cf-sortable" data-key="spot_chg_pct" style="padding:4px 4px;cursor:pointer;">% Chg ↕</th>
+                    <th class="cf-sortable" data-key="_oiSpurtPct" style="padding:4px 4px;cursor:pointer;">OI Spurt% ↕</th>
+                    <th class="cf-sortable" data-key="fut_buildup" style="padding:4px 4px;cursor:pointer;">Fut ↕</th>
                     <th style="padding:4px 4px;">CE≥ATM</th>
                     <th style="padding:4px 4px;">PE≤ATM</th>
-                    <th style="padding:4px 4px;">Grade</th>
-                    <th style="padding:4px 6px;">Signal</th>
+                    <th class="cf-sortable" data-key="grade" style="padding:4px 4px;cursor:pointer;">Grade ↕</th>
+                    <th class="cf-sortable" data-key="bias" style="padding:4px 6px;cursor:pointer;">Signal ↕</th>
                   </tr>
                 </thead>
                 <tbody id="cf-tbody"></tbody>
@@ -5505,7 +5506,7 @@
          'watchlist-container','heatmap-container'].forEach(id => {
           const el = document.getElementById(id); if (el) el.style.display = 'none';
         });
-        const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'flex';
+        const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
         const _tbl = document.getElementById('board-tbl');  if (_tbl) _tbl.style.display = 'none';
         if (_cfPanel) _cfPanel.style.display = 'flex';
         loadConfluenceScan();
@@ -5622,7 +5623,7 @@
             pcr: s => s.pcr || 0,
             oi_spurt_pct: s => s.oi_spurt_pct || 0,
           }[_sortCol];
-          if (_sortFn) rows.sort((a, b) => _sortDir * (_sortFn(b) - _sortFn(a)));
+          if (_sortFn) rows.sort((a, b) => _sortDir * (_sortFn(a) - _sortFn(b)));
         }
 
         const mcEl = document.getElementById('mc');
@@ -5783,7 +5784,7 @@
           oiChg: s => s.oiChg,
           score: s => calcScore(s),
         }[_sortCol];
-        if (_sortFn) rows.sort((a, b) => _sortDir * (_sortFn(b) - _sortFn(a)));
+        if (_sortFn) rows.sort((a, b) => _sortDir * (_sortFn(a) - _sortFn(b)));
       }
       const mcEl = document.getElementById('mc');
       if (mcEl) mcEl.textContent = rows.length;
@@ -5898,7 +5899,7 @@
         <td class="mono ${dCls}">${s.dxcnt > 0 ? '+' : ''}${s.dxcnt}D</td>
         <td class="mono ${s.gap > 0 ? 'bull' : s.gap < 0 ? 'bear' : ''}">${s.gap > 0 ? '+' : ''}${s.gap}%</td>
         <td class="mono" style="font-size:9px;color:${s.instHi ? 'var(--cyn)' : 'var(--t1)'}">${s.inst}</td>
-        <td class="mono"><span class="${s.rvol >= 3 ? 'bull' : s.rvol < 1 ? 'bear' : ''}">${s.rvol >= 3 ? '▲' : '▽'} ${s.rvol}x</span></td>
+        <td class="mono"><span class="${s.rvol >= 2 ? 'bull' : s.rvol < 1 ? 'bear' : ''}">${s.rvol >= 1 ? '▲' : '▽'} ${s.rvol}x</span></td>
         <td class="mono" style="font-size:9px;"><span class="bull">${s.fhS}x</span><br/><span style="color:var(--t3);">${s.fhC}x</span></td>
         <td class="mono" style="font-size:9px;"><span class="${s.e9hCls}">${s.e9hText}</span></td>
         <td class="mono" style="color:var(--t1);font-weight:700;">&#8377;${spotPriceFormatted}</td>
@@ -5968,7 +5969,7 @@
       <td class="mono ${dCls}">${s.dxcnt > 0 ? '+' : ''}${s.dxcnt}D</td>
       <td><div class="gain-cell"><span class="gbadge">${s.gain}%</span>${sp}</div></td>
       <td class="mono ${s.gap > 0 ? 'bull' : s.gap < 0 ? 'bear' : ''}">${s.gap > 0 ? '+' : ''}${s.gap}%</td>
-      <td class="mono"><span class="${s.rvol >= 3 ? 'bull' : s.rvol < 1 ? 'bear' : ''}">${s.rvol >= 3 ? '▲' : '▽'} ${s.rvol}x</span></td>
+      <td class="mono"><span class="${s.rvol >= 2 ? 'bull' : s.rvol < 1 ? 'bear' : ''}">${s.rvol >= 1 ? '▲' : '▽'} ${s.rvol}x</span></td>
       <td class="mono" style="font-size:9px;"><span class="bull">${s.fhS}x</span><br/><span style="color:var(--t3);">${s.fhC}x</span></td>
       <td class="mono" style="font-size:9px;"><span class="${s.e9hCls}">${s.e9hText}</span></td>
       <td><span class="${gc}">${sc}</span></td>
@@ -6813,12 +6814,47 @@
     }
 
     /* ── OI CONFLUENCE SCANNER ─────────────────────────────────────────────── */
-    let _cfBias       = 'all';
+    let _cfBias        = 'all';
     let _cfGradeFilter = 'all';
-    let _cfData       = [];
+    let _cfData        = [];
     let _cfRefreshTimer = null;
-    let _cfLastFetch  = 0;
-    const CF_TTL_MS   = 180000; // 3 minutes
+    let _cfLastFetch   = 0;
+    const CF_TTL_MS    = 180000; // 3 minutes
+
+    // Sort state
+    let _cfSortCol  = null;   // key string or null (default backend order)
+    let _cfSortDir  = -1;     // -1 = desc, +1 = asc
+
+    // Wire header clicks once DOM is ready
+    document.addEventListener('DOMContentLoaded', function () {
+      document.querySelectorAll('.cf-sortable').forEach(function (th) {
+        th.addEventListener('click', function () {
+          const key = th.dataset.key;
+          if (_cfSortCol === key) {
+            _cfSortDir *= -1;
+          } else {
+            _cfSortCol = key;
+            _cfSortDir = -1;
+          }
+          _renderCfTable(_cfData);
+        });
+      });
+    });
+
+    function _cfUpdateSortIndicators() {
+      document.querySelectorAll('.cf-sortable').forEach(function (th) {
+        const key  = th.dataset.key;
+        const base = th.getAttribute('data-label') || th.textContent.replace(/[▲▼↕]/g, '').trim();
+        if (!th.getAttribute('data-label')) th.setAttribute('data-label', base);
+        if (key === _cfSortCol) {
+          th.textContent = base + ' ' + (_cfSortDir === -1 ? '▼' : '▲');
+          th.style.color = '#38bdf8';
+        } else {
+          th.textContent = base + ' ↕';
+          th.style.color = '#94a3b8';
+        }
+      });
+    }
 
     function cfSetBias(bias, btn) {
       _cfBias = bias;
@@ -6851,10 +6887,42 @@
 
       if (!filtered.length) {
         tbody.innerHTML = '';
-        if (emptyEl) emptyEl.style.display = 'block';
+        if (emptyEl) {
+          emptyEl.textContent = '⚠️ No qualifying stocks found for current filter criteria.';
+          emptyEl.style.display = 'block';
+        }
+        _cfUpdateSortIndicators();
         return;
       }
       if (emptyEl) emptyEl.style.display = 'none';
+
+      // Enrich each row with NSE OI Spurt % from global OI_SPURTS (same data as left bar scraper)
+      filtered = filtered.map(function(s) {
+        var sp = (typeof OI_SPURTS !== 'undefined' && Array.isArray(OI_SPURTS))
+          ? (OI_SPURTS.find(function(x) { return x.sym === s.symbol; }) || null) : null;
+        return Object.assign({}, s, { _oiSpurtPct: sp ? sp.pct : 0 });
+      });
+
+      // Apply sort
+      if (_cfSortCol) {
+        filtered = [...filtered].sort((a, b) => {
+          let av = a[_cfSortCol], bv = b[_cfSortCol];
+          // Numeric compare
+          if (typeof av === 'number' && typeof bv === 'number') {
+            return _cfSortDir * (av - bv);
+          }
+          // Grade: A < B (A is better so desc means A first)
+          if (_cfSortCol === 'grade') {
+            return _cfSortDir * (av < bv ? 1 : av > bv ? -1 : 0);
+          }
+          // String compare
+          av = (av || '').toString().toLowerCase();
+          bv = (bv || '').toString().toLowerCase();
+          return _cfSortDir * av.localeCompare(bv);
+        });
+      }
+
+      _cfUpdateSortIndicators();
 
       const builduMap = {
         'Long Buildup':   { short: 'LB',  cls: 'color:#22c55e;font-weight:700;' },
@@ -6871,6 +6939,9 @@
           : (isGradeA ? 'background:rgba(239,68,68,0.12);'  : 'background:rgba(239,68,68,0.06);');
         const chgColor = s.spot_chg_pct >= 0 ? '#22c55e' : '#ef4444';
         const chgSign  = s.spot_chg_pct >= 0 ? '+' : '';
+        const oiPct    = s._oiSpurtPct || 0;
+        const oiColor  = oiPct > 0 ? '#22c55e' : (oiPct < 0 ? '#ef4444' : '#64748b');
+        const oiSign   = oiPct > 0 ? '+' : '';
         const futMap   = builduMap[s.fut_buildup] || { short: s.fut_buildup, cls: '' };
         const ceMap    = builduMap[s.ce_above_atm] || { short: s.ce_above_atm, cls: '' };
         const peMap    = builduMap[s.pe_below_atm] || { short: s.pe_below_atm, cls: '' };
@@ -6884,6 +6955,7 @@
           <td style="padding:5px 6px;color:#64748b;">${i + 1}</td>
           <td style="padding:5px 6px;font-weight:700;color:#f1f5f9;">${s.symbol}</td>
           <td style="padding:5px 4px;color:${chgColor};font-weight:600;">${chgSign}${s.spot_chg_pct.toFixed(2)}%</td>
+          <td style="padding:5px 4px;color:${oiColor};font-weight:600;">${oiSign}${oiPct.toFixed(2)}%</td>
           <td style="padding:5px 4px;${futMap.cls}">${futMap.short}</td>
           <td style="padding:5px 4px;${ceMap.cls}">${ceMap.short}</td>
           <td style="padding:5px 4px;${peMap.cls}">${peMap.short}</td>
@@ -6914,7 +6986,7 @@
             if (errEl) { errEl.textContent = '⚠️ ' + data.error; errEl.style.display = 'block'; }
             return;
           }
-          if (data.is_scanning && (!data.stocks || data.stocks.length === 0)) {
+          if (!data.from_cache && data.is_scanning && (!data.stocks || data.stocks.length === 0)) {
             if (emptyEl) { emptyEl.textContent = '⏳ Initial scan running in background... checking shortly'; emptyEl.style.display = 'block'; }
             if (_cfRefreshTimer) clearTimeout(_cfRefreshTimer);
             _cfRefreshTimer = setTimeout(() => {
@@ -7012,7 +7084,7 @@
             if (!sb) return -1;
             const va = _wlSortFn(sa), vb = _wlSortFn(sb);
             if (typeof va === 'string') return _wlSortDir * va.localeCompare(vb);
-            return _wlSortDir * (vb - va);
+            return _wlSortDir * (va - vb);
           });
         }
       }
@@ -7039,7 +7111,7 @@
         const gc = gradeClass(sc);
         const sCls = s.spot > 0 ? 'bull' : s.spot < 0 ? 'bear' : '';
         const gapCls = s.gap > 0 ? 'bull' : s.gap < 0 ? 'bear' : '';
-        const rvolCls = s.rvol >= 3 ? 'bull' : s.rvol < 1 ? 'bear' : '';
+        const rvolCls = s.rvol >= 2 ? 'bull' : s.rvol < 1 ? 'bear' : '';
         return `<tr>
           <td class="rank">${idx + 1}</td>
           <td class="sym" style="font-weight:800;color:var(--t1);cursor:pointer;" onclick="flashSymbolInBoard('${sym}')">${sym}</td>
@@ -7047,7 +7119,7 @@
           <td>${futBadge(s.fut)}</td>
           <td class="mono ${s.oiChg > 0 ? 'bull' : s.oiChg < 0 ? 'bear' : 'oi-zero'}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
           <td class="mono ${gapCls}">${s.gap > 0 ? '+' : ''}${s.gap}%</td>
-          <td class="mono"><span class="${rvolCls}">${s.rvol >= 3 ? '▲' : '▽'} ${s.rvol}x</span></td>
+          <td class="mono"><span class="${rvolCls}">${s.rvol >= 1 ? '▲' : '▽'} ${s.rvol}x</span></td>
           <td class="mono" style="font-size:9px;"><span class="bull">${s.fhS}x</span><br/><span style="color:var(--t3);">${s.fhC}x</span></td>
           <td style="white-space:nowrap;">${tfBadge(s.conf[0], '15m')}${tfBadge(s.conf[1], '1H')}${tfBadge(s.conf[2], 'D')}</td>
           <td><span class="${gc}">${sc}</span></td>
