@@ -110,6 +110,54 @@ def _resolve_fo_token(symbol: str) -> int | None:
     return int(tok) if tok else None
 
 
+_spot_cache = {}
+_spot_cache_lock = threading.Lock()
+
+
+def _resolve_spot_token(symbol: str, exchange: str = "NSE") -> int | None:
+    """
+    Resolve the spot/equity instrument token for a stock or index.
+    Checks well-known index tokens first, then cached DB instruments.
+    """
+    clean = symbol.strip().upper()
+    indices = {
+        'NIFTY 50': 256265, 'NIFTY50': 256265,
+        'NIFTY BANK': 260105, 'NIFTYBANK': 260105, 'BANKNIFTY': 260105,
+        'NIFTY FIN SERVICE': 257801, 'FINNIFTY': 257801,
+        'NIFTY MIDCAP SELECT': 288009, 'MIDCPNIFTY': 288009,
+        'NIFTY 100': 258049, 'INDIA VIX': 264969,
+        'NIFTY IT': 259849, 'NIFTY AUTO': 261641,
+        'NIFTY PHARMA': 261637, 'NIFTY METAL': 261465,
+        'NIFTY REALTY': 261529, 'NIFTY ENERGY': 261673,
+        'NIFTY FMCG': 261441,
+        'SENSEX': 265, 'BANKEX': 274441,
+    }
+    if clean in indices:
+        return indices[clean]
+
+    global _spot_cache
+    with _spot_cache_lock:
+        if exchange not in _spot_cache:
+            try:
+                from db_instruments import get_cached_instruments
+                instrs = get_cached_instruments(exchange)
+                _spot_cache[exchange] = {
+                    i.get('tradingsymbol'): i.get('instrument_token')
+                    for i in instrs if i.get('tradingsymbol')
+                }
+                print(f'[MARKET] Spot cache loaded for {exchange}: {len(_spot_cache[exchange])} symbols')
+            except Exception as e:
+                print(f'[MARKET] Spot instrument fetch failed for {exchange}: {e}')
+                return None
+        cache = _spot_cache.get(exchange, {})
+
+    tok = cache.get(clean)
+    if tok:
+        print(f'[MARKET] Resolved spot token for {symbol} ({exchange}): {tok}')
+        return int(tok)
+    return None
+
+
 def _ensure_kite():
     """
     Lazy Kite initialization called at the start of every market API request.
@@ -283,18 +331,27 @@ def api_subscribe():
     fo_token = d.get("fo_token")
     exchange = d.get("exchange", "NSE")
 
-    if not symbol or not token:
-        return jsonify({"error": "symbol and token required"}), 400
+    if not symbol:
+        return jsonify({"error": "symbol required"}), 400
+
+    # Auto-resolve spot/equity token if missing or 0
+    if not token or int(token) == 0:
+        token = _resolve_spot_token(symbol, exchange)
+
+    if not token:
+        return jsonify({"error": f"symbol and token required; could not resolve token for {symbol}"}), 400
+
+    token = int(token)
 
     # Auto-resolve fo_token from NFO instruments when not supplied by caller.
     # Indices (VIX, etc.) won't have a FUT contract — _resolve_fo_token returns None.
     if fo_token is None:
         fo_token = _resolve_fo_token(symbol)
 
-    market_registry.add(symbol, int(token), exchange,
+    market_registry.add(symbol, token, exchange,
                         int(fo_token) if fo_token else None)
-    _subscribe(int(token))
-    return jsonify({"status": "ok", "symbol": symbol, "fo_token": fo_token})
+    _subscribe(token)
+    return jsonify({"status": "ok", "symbol": symbol, "token": token, "fo_token": fo_token})
 
 
 @market_bp.route("/api/unsubscribe", methods=["POST"])

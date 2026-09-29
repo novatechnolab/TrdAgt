@@ -1,6 +1,219 @@
 # TradeSignal — Change Log
 
-## 2026-09-22 — OI Scanner: thead Fix + OI Spurt% Data Source Correction
+## 2026-09-29 — 🎯 OI Spurt Scanner: Directional Futures OI % Arrow Fix
+
+**Session Goal:** Ensure ▲/▼ arrows for Futures OI Change % in Layer 1 (Directional Commitment) are persistently visible on initial load, tab switch, EOD snapshots, and live updates.
+
+**Root Cause:** The previous implementation relied strictly on `Math.abs(fOiChgPct - prevFOiChgPct) > 0.1` between consecutive 15-second polls. Because `prev` is empty on first load, polling is inactive off-market, and delta is 0 between NSE 3-minute updates, the arrow remained blank.
+
+**Implementation Details:**
+- Updated `fOiArrow` in `app/oi-spurt-scanner.html` to render directly based on `fOiChgPct` sign (`> 0` -> `▲`, `< 0` -> `▼`, `=== 0` -> `''`).
+- Styled with `pclr(fOiChgPct)` (`.pos` green for positive, `.neg` red for negative).
+- Verified in live browser subagent across index & equity symbols (`FINNIFTY`: `-73.01% ▼`, `BANKNIFTY`: `-35.00% ▼`).
+
+**Files Changed:**
+- `app/oi-spurt-scanner.html` [MODIFY] — Updated `fOiArrow` logic in `buildDetail()`
+
+---
+
+## 2026-09-29 — 🎯 OI Spurt Scanner: Futures OI % Arrow Indicator Fix
+
+**Session Goal:** Fix missing ▲/▼ arrows for Futures OI Change % in Layer 1 (Directional Commitment) of the OI Spurt Scanner detail panel.
+
+**Root Cause:** Arrow was never rendered — `prevDetails` did not persist `futures_oi_change_pct`, and the Layer 1 HTML template had no arrow injection in the `kv-v` span.
+
+**Implementation:**
+- **`prevDetails` persistence:** Added `futures_oi_change_pct: (d.futures_data || {}).oi_change_pct` to the `prevDetails[sym]` save block so previous futures OI% is available on next refresh cycle.
+- **`fOiArrow` computation (Option B):** Arrow color inherits from `pclr(fOiChgPct)` (same color as the value itself) — arrow can never contradict the buildup badge. Threshold set to `> 0.1%` (matching `detectChanges()`) to prevent noise flicker.
+- **Layer 1 template injection:** `${fOiArrow}` appended inside the `kv-v` span at "Futures OI Change %" row.
+
+**Files changed:**
+- `app/oi-spurt-scanner.html` [MODIFY] — 3 targeted edits (prevDetails, fOiArrow computation, kv-v span)
+
+---
+
+## 2026-09-29 — ⚡ Futures Spike Alerts: Trend Alignment & Alert Frequency Sorting
+
+
+**Session Goal:** Enable users to filter and prioritize Futures Spike Alerts by directional trend alignment (`🎯 Aligned` — identifying stocks trending cleanly Bullish/Bearish vs choppy/conflicted EMAs) and by symbol alert frequency (`🔥 Count` — surfacing high-velocity persistent movers).
+
+**Implementation Details:**
+- **Alignment Conviction Engine (`_fsGetAlignment`):** Correlates real-time 3-minute futures price velocity moves with multi-timeframe EMA alignment (5m, 15m, 1h, Day) from `window._crossoverMap` / `/api/ema-crossovers`:
+  - `🎯 BULL` (Score 3): Spike UP while overall EMA trend is Bullish.
+  - `🎯 BEAR` (Score 3): Spike DOWN while overall EMA trend is Bearish.
+  - `⚠️ CTR-UP` / `⚠️ CTR-DN` (Score 1): Counter-trend spikes against dominant trend.
+  - `〰️ CHOP` (Score 0): Conflicted or flat multi-timeframe EMAs.
+- **Interactive Sort Controls:** Added segmented quick-sort toggle buttons `🎯 Aligned` and `🔥 Count` in the feed toolbar, supporting both single-click high-to-low and reverse toggling.
+- **Table Column & Header:** Added dedicated `ALIGN` column with badge visualizers and clickable sort header in `<colgroup>` and `<thead>`.
+- **Master Grouping & Flat Feed Support:** Seamlessly integrates with both `GROUP BY SYMBOL` (aggregating `_count` per symbol group) and the flat alert chronological feed.
+- **State Hydration:** Hydrated `window._crossoverMap` directly in `applyCrossoverData(data)` for zero-latency lookups.
+
+**Files changed:**
+- `app/360-command-center.html` [MODIFY]:
+  - Implemented `_fsGetAlignment()`.
+  - Added `aligned` and `count` sort handlers in `_fsCompareAlerts()`.
+  - Added `🎯 Aligned` and `🔥 Count` quick-sort buttons in `controlsHtml`.
+  - Removed unnecessary `✕ Clear` button from toolbar controls to prevent unintended alert resets.
+  - Added `ALIGN` column in `<colgroup>`, `<thead>`, and row builder.
+  - Ensured `applyCrossoverData` updates `window._crossoverMap`.
+- `CHANGELOG.md` [MODIFY]: Documented changes.
+
+**Agent Reuse Decision:** Reused existing multi-timeframe EMA crossover state and frontend alert feed components without adding any new agents or altering backend contracts.
+
+## 2026-09-29 — ⚡ Futures Spike Alerts: Autonomous Live Kite Quote Engine
+
+**Session Goal:** Fix Futures Spike Alerts producing zero alerts during live market hours despite significant moves (e.g. PolicyBazaar dropping >1.0%).
+
+**Root Cause:**
+1. The scanner passively relied on in-memory `_fut_buildup_cache` from `server.py`, which is only updated when a browser queries `/api/futures-buildup`. When browsing other tabs (e.g., Market Profiler), no quotes were ever updated.
+2. Python module duality (`import server as _srv` in `futures_spike_alerts.py` vs `__main__` entrypoint) permanently locked the scanner onto an initial static boot snapshot, comparing frozen prices against frozen prices ($0.00\%$ change).
+
+**Files changed:**
+- `app/backend/futures_spike_alerts.py` [MODIFY]:
+  - Implemented `_get_near_month_futs(kite)` to cache all 216 near-month F&O contracts once daily.
+  - Implemented `_fetch_live_stocks(kite)` executing a single `kite.quote(216)` call every 15s (benchmark: ~0.16s).
+  - Updated `_read_cache()` to prioritize live Kite quotes with graceful fallback to DB snapshot.
+  - Updated `_get_kite()` to search `sys.modules['__main__']` alongside `sys.modules['server']`.
+- `app/backend/server.py` [MODIFY]:
+  - Registered `sys.modules['server'] = sys.modules[__name__]` when running as `__main__` to prevent dual-module state isolation.
+- `CHANGELOG.md` [MODIFY]: Documented changes.
+
+**Agent Reuse Decision:** Reused existing `futures_spike_alerts.py` engine without creating new agents.
+
+## 2026-09-29 — 📊 Market Profiler: Spot & Index Token Resolution Fix
+
+**Session Goal:** Fix Market Profiler tab in `360-command-center.html` failing to stream live data and remaining stuck in `WAITING` / `N/A` state when symbols are searched/selected.
+
+**Root Cause:**
+1. Frontend `_mpEnsureSymList()` stripped `instrument_token` when mapping `/api/equity-list` and copying `_oiSymbolList`, and hardcoded indices lacked tokens. This caused `mpSelectFromSugg()` to pass `token: 0`.
+2. `_mpSubscribe()` sent `token: 0` to `/market/api/subscribe`, which rejected the request with `400 Bad Request` (`symbol and token required`), so `market_registry.add()` was never invoked and `/market/api/all` remained empty.
+
+**Files changed:**
+- `app/backend/market_routes.py` [MODIFY]:
+  - Added `_resolve_spot_token(symbol, exchange)` with index token map and `db_instruments.get_cached_instruments(exchange)` fallback.
+  - Updated `api_subscribe()` to auto-resolve `token` if missing or 0 before validating.
+- `app/360-command-center.html` [MODIFY]:
+  - Preserved `token: s.instrument_token || s.token` in `_mpEnsureSymList()` and `_oiSymbolList`.
+  - Added standard instrument tokens to `INDICES_MP` (`NIFTY 50`: 256265, `NIFTY BANK`: 260105, `SENSEX`: 265, etc.).
+  - Added auto-subscribe guard in `renderMktProfilerView()` if symbol tab is active but not yet subscribed.
+- `CHANGELOG.md` [MODIFY]: Documented changes.
+
+**Agent Reuse Decision:** Reused existing `market_routes.py` and `360-command-center.html` Market Profiler components without creating new agents.
+
+## 2026-09-27 — ⚡ Futures Spike Alerts: Strict Buildup Shift Gating (|OI Delta| ≥ 0.30%)
+
+**Session Goal:** Enforce strict buildup shift gating in `futures_spike_alerts.py` where a symbol's established buildup tag (`Long Buildup`, `Short Covering`, `Short Buildup`, `Long Unwinding`) strictly cannot change to any other buildup tag unless the 3-minute velocity alert exhibits $|\Delta\text{OI}_{3\text{m}}| \ge 0.30\%$; otherwise the previous buildup tag is preserved. Cleanly purged SQLite table and rebuilt full-session EOD historical replay.
+
+**Files changed:**
+- `app/backend/futures_spike_alerts.py` [MODIFY]:
+  - Added `_last_buildup: Dict[str, str]` tracking across `_scan_once()` (live) and `last_buildup` in `_rebuild_from_kite()` (historical replay).
+  - Gated candidate buildup transitions such that `buildup = candidate` only if `candidate == prev_buildup` or `abs(oi_delta) >= OI_SHIFT_DELTA` (0.30%). If $|oi\_delta| < 0.30\%$, the alert strictly retains `prev_buildup`.
+  - Added `_last_buildup.clear()` to `clear_alerts()` and day-start flush.
+- `CHANGELOG.md` [MODIFY]: Documented changes.
+
+**Agent Reuse Decision:** Reused existing background engine `futures_spike_alerts.py` without modifying UI, routes, or other agents.
+
+## 2026-09-26 — ⚡ Futures Spike Alerts: Table Scroll Preservation & Polling Stabilization
+
+**Session Goal:** Fix the table scroll position jumping to the top in the ⚡ Fut Spikes tab (`360-command-center.html`) during periodic background refreshes and user interactions.
+
+**Files changed:**
+- `app/360-command-center.html` [MODIFY]:
+  - Added an unchanged-data guard to `_fsFetch()` in EOD mode (`_fsIsEOD && _fsEODDate === newDate && _fsAlerts.length === newAlerts.length`) to prevent redundant periodic re-renders every 5 seconds when alert data is unchanged.
+  - Added explicit scroll position persistence (`prevScrollTop` / `prevScrollLeft`) across re-renders in `_fsRender()` targeting `#fs-table-shell`, ensuring the scroll state stays locked at the user's position during row expand/collapse, column sorting, search filters, and new alert arrivals.
+- `CHANGELOG.md` [MODIFY]: Documented changes.
+
+**Agent Reuse Decision:** Reused existing UI rendering pipeline without modifying other alert tabs or backend architecture.
+
+## 2026-09-26 — ⚡ Futures Spike Alerts: Price Velocity Threshold (≥0.15%) & Pure Price Triggering
+
+**Session Goal:** Update the Futures Spike Alert engine to trigger exclusively on price velocity with threshold `PRICE_SPIKE_PCT = 0.15%` (down from 0.60%), remove `OI_BURST_DELTA` as an independent alert trigger condition while preserving OI metrics for display, and update the UI controls and footer.
+
+**Files changed:**
+- `app/backend/futures_spike_alerts.py` [MODIFY]:
+  - Updated `PRICE_SPIKE_PCT = 0.15`.
+  - Removed `OI_BURST_DELTA` triggering condition in `_scan_once()` and `_rebuild_from_kite()` so alerts fire purely on price velocity $\ge 0.15\%$. OI delta and buildup remain populated for contextual analytics.
+  - Re-ran clean historical replay across all F&O stocks with the new threshold, producing 3,060 genuine full-day alerts across 89 symbols (with `FORTIS` capturing 63 alerts, including 13:41, 13:44, and 13:47).
+- `app/360-command-center.html` [MODIFY]:
+  - Removed the `TRIGGER: All | Price | OI` filter segmented button group from the toolbar since all alerts are now Price Velocity.
+  - Updated footer threshold text to: `⚡ Fires on ≥0.15% price velocity within 3 min · 3-min cooldown per symbol`.
+- `CHANGELOG.md` [MODIFY]: Documented changes.
+
+**Agent Reuse Decision:** Reused existing background engine `futures_spike_alerts.py` and existing UI without adding new agents.
+
+## 2026-09-26 — ⚡ Futures Spike Alerts: Full-Day Historical Replay, Symbol Grouping & Sortable UI Parity
+
+**Session Goal:** 
+1. Redesign the ⚡ Fut Spikes tab in `360-command-center.html` to visually mirror the Prem Spikes tab with toolbar controls, default group-by-symbol mode with expand/collapse subrows (`└─`), count badges, and full interactive sorting on all table columns.
+2. Fix backend historical replay where zero-value baseline OI at market open (09:15) was causing `oi_delta` inflation and saturation of fake alerts, and remove artificial slicing caps that were truncating full-day session alerts across F&O stocks.
+
+**Files changed:**
+- `app/backend/futures_spike_alerts.py` [MODIFY]:
+  - Fixed `_rebuild_from_kite()` to dynamically resolve `day_open_oi` from the first non-zero OI candle (protecting against exchange tick delays at 09:15) and guarded `oi_old > 0` to prevent division-by-zero/inflation.
+  - Aligned alert dictionary keys (`old_ltp`, `ltp`, `trigger`, `buildup`, `cap`, `direction`, `ts`) with live scanner keys so historical rows have exact price transition flows (`old_ltp -> ltp`) instead of `0.0 -> 0.0`.
+  - Removed `alerts[:MAX_ALERTS]` truncation in `_save_eod_snapshot()` to ensure all full-day alerts across all ~200 F&O contracts are retained and served.
+  - Added cache reset in `clear_alerts()`.
+- `app/360-command-center.html` [MODIFY]:
+  - Replaced `_fsRender()` with a high-density, interactive table component matching the Prem Spikes design system (`.ps-controls`, `.ps-table`, `.master-row`, `.detail-row`).
+  - Added default group-by-symbol state (`_fsGroupBySymbol = true`), expandable master rows with blue count pill badges and arrow toggles (`▶`/`▼`), and subrows with tree indicators (`└─`).
+  - Made all columns (`TIME`, `SYMBOL`, `MOVE`, `FUT LTP`, `OI Δ`, `TRIGGER`, `BUILDUP`, `CAP`) clickable and sortable with directional indicators (`▲`, `▼`, `↕`).
+  - Removed `.slice(0, 300)` cap in `_fsFetch()` for EOD snapshots to render all full-day alerts across all stocks.
+- `CHANGELOG.md` [MODIFY]: Documented session changes and root cause analysis.
+
+**Agent Reuse Decision:** Reused existing background engine `futures_spike_alerts.py`, existing routes in `server.py`, and existing Alert Feed in `360-command-center.html`. Zero new agents created.
+
+## 2026-09-26 — 🔄 EOD Alert Snapshot Automatic Rebuild, Off-Market Retention & Progress Bar
+
+**Session Goal:** Restore the automatic off-market EOD snapshot reconstruction and retention mechanism for both Premium Spike Alerts and Futures Spike Alerts across weekends and holidays when the server is started post-market, and add a real-time 0–100% progress bar with elapsed timer to the Prem Spikes tab during EOD rebuild.
+
+**Files changed:**
+- `app/backend/futures_spike_alerts.py` [MODIFY] — Added `_get_kite()`, `_rebuild_from_kite()` with near-month F&O futures 1-minute historical OHLCV + OI replay, and wired it as an automatic fallback in `_run_eod_snapshot_bg()` when the database table has zero alerts for the session. Disk JSON and SQLite persistence enabled.
+- `app/backend/option_gainers_alerts.py` [MODIFY] — Added progress metrics tracking (`start_ts`, `processed`, `total`, `progress_pct`, `elapsed_secs`) to `_run_eod_snapshot_bg()` and exposed via `get_status()`.
+- `app/backend/server.py` [MODIFY] — 
+  1. Updated `/api/option-gainers-alerts` and `/api/futures-spike-alerts` off-market guards to check `(after is None or after == 0)`, preventing initial cursor queries from bypassing EOD snapshot loading.
+  2. Updated `/api/eod-alert-summary` to check and trigger `get_eod_snapshot()` from both `option_gainers_alerts` and `futures_spike_alerts` on cache/DB miss, return `"status": "loading"` with live rebuild progress and elapsed time metrics, and include `fut_spikes` and `fut_total` in response.
+  3. Added off-market startup hook in `_startup_kite_services()` to automatically pre-warm EOD snapshots when backend boots outside market hours.
+- `app/360-command-center.html` [MODIFY] — 
+  1. Added device-agnostic 0–100% progress bar component with elapsed timer `⏱️ Elapsed: MM:SS` and contract counter `(processed/total)` in the Prem Spikes tab during EOD snapshot reconstruction.
+  2. Added active 2s status polling (`_startPremProgressPoller`) during EOD rebuild mode that smoothly transitions to the alerts table upon 100% completion.
+  3. Updated `fetchEodAlertSummary()` to populate `_fsAlerts` (`fut_spikes`), and update alert counters and active alert feed tabs.
+
+**Agent Reuse Decision:** Reused existing background engines `option_gainers_alerts` and `futures_spike_alerts`, existing routes in `server.py`, and existing Alert Feed in `360-command-center.html`. Zero new agents created.
+
+**Safeguards & Verification:**
+- Both `.py` files compiled cleanly with `py_compile`.
+- Live market hours strictly protected: all rebuild logic gated behind `not is_market_hours() and not is_premarket()`. Live scanners continue unaltered.
+- Dual-layer persistence: disk JSON (`premium_alerts_eod_snapshot_*.json`, `futures_spike_eod_snapshot_*.json`) and SQLite tables retain Friday's session data across the entire weekend and NSE holidays without re-fetching or wiping.
+
+## 2026-09-26 — ⚡ Futures Spike Alerts: EOD Snapshot Parity
+
+**Session Goal:** Add full EOD snapshot parity to the Futures Spike Alert engine, matching the behavior of `option_gainers_alerts` (Premium Spikes).
+
+**Files changed:**
+- `app/backend/futures_spike_alerts.py` — Added: `_eod_snapshot_cache`, `_last_reset_date`, day-start flush in `_scanner_loop`, `get_eod_snapshot()`, `is_eod_snapshot_running()`, `_run_eod_snapshot_bg()`, `_save_eod_snapshot()`, `_expected_trading_date()`, `_snapshot_path()`, `_cleanup_old_snapshots()`. **Key difference from premium:** EOD snapshot reads directly from `futures_spike_alerts` SQLite table (no Kite historical API calls) — alerts were already persisted live during the day.
+- `app/backend/server.py` — Updated `futures_spike_alerts_api()` route with off-market EOD fallback: serves cached snapshot, returns `status: loading` while rebuilding.
+- `app/360-command-center.html` — Updated `_fsFetch()` to handle `is_eod_snapshot` (replaces full list, resets seq cursor) and `status: loading` (shows spinner). Added `_fsIsEOD`/`_fsEODDate` state vars. Footer shows `📅 EOD Snapshot · {date}` badge when displaying historical data. Clear button resets EOD state.
+
+**Safeguards:** Both `.py` files pass `py_compile`. All 8 HTML symbols verified present.
+
+## 2026-09-26 — ⚡ Futures Spike Alert Engine (New Feature)
+
+**Session Goal:** Implement a new "Futures Spike Alert" tab in 360-Command-Center, mirrored after the existing Premium Spike architecture, to fire intraday velocity/OI-burst alerts for F&O futures.
+
+**Agent reuse decision:** No new agent created. The scanner reads the existing `_fut_buildup_cache` in-process dict (already populated by `futures_buildup_board()`) — zero new Kite API calls, zero new polling threads beyond one lightweight daemon.
+
+**Files changed:**
+- `app/backend/futures_spike_alerts.py` — **NEW** (~220 lines). Isolated velocity scanner: rolling 3-min deque per symbol, fires when price moves ≥0.6% or OI delta ≥2% within the window. Persists to `futures_spike_alerts` SQLite table (isolated from `premium_spike_alerts`). Exposes `get_alerts()`, `get_status()`, `clear_alerts()`, `get_alerts_from_db_by_date()`. Thread-safe with `threading.Lock()`.
+- `app/backend/server.py` — **+21 lines** (additive only). Added `lazy_start_futures_spike_scanner()` guard (identical pattern to `lazy_start_option_gainers_alerts()`), one boot call alongside existing scanners, and 3 new routes: `GET /api/futures-spike-alerts`, `GET /api/futures-spike-alerts/status`, `POST /api/futures-spike-alerts/clear`. Zero existing lines modified.
+- `app/360-command-center.html` — **+~120 lines** (additive only). Added `⚡ Fut Spikes` tab button, `fut_spikes` case in `aTab()`, and complete isolated `_fs*` JS namespace with incremental poll (`?after=seq`), dedup, filter controls (Direction/Trigger), compact table render with color-coded direction, trigger badges (OI BURST / PRICE VEL), and buildup/cap tags. Poll auto-starts/stops with tab focus. `_fsStopPoll()` called on every tab switch away. Zero changes to Prem Spikes, Bulls/Bears, OI Heatmap, or any other existing tab.
+
+**Safeguards verified:**
+- `python3 -c "import py_compile..."` — SYNTAX OK on both `.py` files
+- All 9 JS symbols (`_fsRender`, `_fsStartPoll`, etc.) confirmed present in HTML
+- `lazy_start_futures_spike_scanner()` wrapped in `try/except` — server continues if module fails to load
+- Scanner daemon sleeps when `is_market_hours()` returns False (zero load off-market)
+
+
 
 **Session Goal:** Complete the incomplete OI Scanner column implementation (session had closed mid-way) and correct the OI% data source from futures OI to NSE OI Spurt.
 
@@ -2044,3 +2257,141 @@ No backend, data, or logic changes — pure HTML/JS column resequencing.
 - Added commodity block before the equity cap lookup: NATURALGAS → 0.30%, GOLD/SILVER → 0.15%, CRUDEOILM/CRUDEOIL → 0.20%. Zero change to equity symbol path.
 
 **Agent Reuse Decision:** No new agents created.
+
+## 2026-09-26 — Market Profiler Tab in Alert Feed
+
+**Session Goal:** Add Market Profiler as a new multi-tab feature in the 360 Command Center Alert Feed.
+
+**Files Changed:**
+- `app/360-command-center.html` — Frontend only, no backend changes
+
+**What was done:**
+- Added `📊 Mkt Profiler` tab to `#atabs` strip in Alert Feed
+- Added dedicated `#mp-profiler-wrap` container (sibling to `#afeed`) — shown/hidden via `_mpToggleContainers()`. Zero writes to `#afeed`, zero impact to existing tabs.
+- Added full Market Profiler JS engine (~500 lines): state vars, poll start/stop, subscribe/unsubscribe lifecycle, symbol search with autocomplete, multi-tab chip strip, card render, in-place DOM patch updates, Chart.js instances in isolated `_mpCharts{}` namespace
+- Added CSS block (~160 lines) with `mp-*` prefix classes — no collision with existing styles
+- Integrated `stopMktProfilerPoll()` into `aTab()` for all other tab switches (OI Heatmap, Prem, BB, etc.)
+- Polling: 1s interval, guarded by `_pageHidden` and `_activeAlertTab === 'mkt_profiler'`
+- Reuses `_oiSymbolList` if loaded (no duplicate `/api/equity-list` call)
+- CVD-vs-Book conflict badge added (spoof mitigation — shows ⚠️ when CVD and Order Book signals contradict)
+- Charts: 3 mini Chart.js lines per symbol (CVD, VWAP vs Price, OI) — 60-point rolling history
+
+**Agent reuse decision:** No new agents created. All data flows through existing `market_routes.py` (`/market/api/*`) — zero backend changes.
+
+**Kite API impact:** Zero additional REST calls during live hours. OI poller bundles all MP tokens into existing 5s `kite.quote()` batch call.
+
+## 2026-09-26 — Market Profiler Backend Integration Fix
+
+**Session Goal:** Fix field mapping between backend nested snapshot and frontend flat field expectations.
+
+**Files Changed:**
+- `app/360-command-center.html` — Frontend only
+
+**What was done:**
+- Added `_mpNormalizeSnap(raw)` function that flattens the nested `full_snapshot()` response:
+  - `cvd.cvd` → `cvd`, `cvd.buy_vol` → `buy_vol`, `cvd.tick_count` → `ticks`, `cvd.bias` → `cvd_signal`
+  - `vwap.vwap` → `vwap`, `vwap.upper_band` → `vwap_upper`, `vwap.lower_band` → `vwap_lower`
+  - `order_book.total_bid_qty/ask_qty` → `bid_qty/ask_qty`, computed `bid_pct` (0–100%) and `top5_imb/full_imb` as % delta
+  - `oi_volume.oi_chg` → `oi_change`, `oi_volume.volume` → `oi_volume`, `oi_volume.signal` → `oi_signal`
+  - `s.overall` → `overall_signal`, `s.last_price` → `ltp`
+- `_mpFetchAndUpdate()` now calls `_mpNormalizeSnap(raw)` before storing to cache and updating panels
+- Zero backend changes
+
+## 2026-09-26 — Backend OHLC Fix for Market Profiler (Live Hours)
+
+**Session Goal:** Fix prev_close / O / H / L / change_pct showing "—" during live market hours in Market Profiler.
+
+**Files Changed:**
+- `app/backend/market_engine.py` — SymbolProfiler class only (+18 lines, 0 deleted)
+
+**What was done:**
+- Added `_ohlc` and `_change_pct` instance vars to `SymbolProfiler.__init__()`
+- `process_tick()` now extracts `tick["ohlc"]` (present in Kite WS full-mode ticks) and stores prev_close/O/H/L; computes change_pct = (ltp - prev_close) / prev_close * 100
+- `full_snapshot()` exposes: `prev_close`, `open`, `high`, `low`, `change_pct` at top-level (null until first tick)
+- Zero impact on existing consumers: market-profiler.html reads these via `snap.premarket.*` only (off-hours), never from top-level; 360-CC normalizer already maps top-level `prev_close/open/high/low/change_pct` directly
+
+**Agent reuse decision:** No new agents. Change is confined to SymbolProfiler — the in-process data model class.
+
+**Impact audit:** Verified all consumers (market-profiler.html, 360-command-center.html, market_routes.py api_all/api_snapshot). All read by explicit key name and ignore unknown keys. Purely additive.
+
+## 2026-09-27 — Layer 1 OI Change % Arrow Indicator
+**Session Goal:** Add ▲/▼ arrow tick to Futures OI Change % in OI Spurt Layer 1 panel.
+**Files Changed:**
+- `app/360-command-center.html`
+
+**Summary:**
+- Added `const _prevOiChgPctMap = {}` at module scope (L8411) alongside other OI heatmap state vars — tracks last-poll OI Change % per symbol.
+- Modified L9514 (`renderOIHeatmapCard` only): OI Change % value now appends a ▲ (green, `.bull`) or ▼ (red, `.bear`) arrow when the value rises/falls by more than 0.01% vs the previous render call. Deadband of ±0.01% suppresses noise on rounding changes.
+- Change is strictly isolated to `renderOIHeatmapCard()` — zero impact on `renderBoard()`, `renderWatchlist()`, `renderOIBoard()`, or any other render path.
+- No backend changes. No new API fields. No server restart required.
+
+## 2026-09-27 — OI Arrow Indicator Gap Fixes (Audit Follow-up)
+**Session Goal:** Fix 3 gaps identified in post-implementation audit of OI Change % arrow indicator.
+**Files Changed:**
+- `app/360-command-center.html`
+
+**Gaps Fixed:**
+- **Gap 1 (Memory accumulation):** Added `_prevOiChgPctDate` module-scope companion var. Day-rollover check at top of `renderOIHeatmapCard` clears `_prevOiChgPctMap` when trade date changes.
+- **Gap 2 (sym='—' junk key):** Added `_validSym` guard — map reads/writes only execute when sym is a real symbol string, never for '—' fallback.
+- **Gap 3 (Strip card missing arrow):** Strip card at L9470 now shows same ▲/▼ arrow as detail row.
+- **Architecture improvement:** Removed IIFE from template literal. Arrow pre-computed once (`_prevOiPct`, `_oiDelta`, `_oiArr`, `_oiArrCls`) in function body before template. Map updated once per render cycle — eliminates any double-update risk. Both strip and detail row share same pre-computed values.
+
+---
+
+## 2026-09-28 — Fut Spikes Tab: Zero Alerts Root Cause Fix
+
+**Session Goal:** Diagnose and fix why the Fut Spikes tab showed no alerts.
+
+**Root Causes Identified:**
+1. `lazy_start_futures_spike_scanner()` permanently blocked retry when Kite session wasn't ready (set `_futures_spike_started=True` even on `get_kite()` failure)
+2. `_fut_buildup_cache` was only populated by `/api/futures-buildup` (UI-driven), so the spike scanner silently returned zero stocks on every poll if the Futures Buildup Board tab had never been visited
+3. `_read_cache()` had no fallback to the DB snapshot
+
+**Files Changed:**
+- `app/backend/server.py` — Fix A + Fix B in `lazy_start_futures_spike_scanner()`
+- `app/backend/futures_spike_alerts.py` — Fix C in `_read_cache()`
+
+**Summary:**
+- **Fix A:** `lazy_start_futures_spike_scanner()` now only sets `_futures_spike_started=True` after a confirmed successful start. Kite session failures no longer permanently block retry.
+- **Fix B:** On scanner start, seeds `_fut_buildup_cache` from `_get_fut_buildup_db_snapshot()` if the live cache is empty, so the spike scanner has stock data immediately at startup.
+- **Fix C:** `_read_cache()` now falls back to DB snapshot when the live cache is empty, and seeds the cache on first use — scanner fires even if `/api/futures-buildup` was never called this session.
+
+**Agent Reuse Decision:** No new agent created. All 3 fixes are targeted patches to the existing `futures_spike_alerts.py` scanner and its startup guard in `server.py`. No new scanning loop or agent was warranted.
+
+## 2026-09-28 (Addendum) — Fut Spikes: Real Root Cause Identified & Fixed
+
+**Actual Root Cause:** `lazy_start_futures_spike_scanner()` had a `get_kite()` guard that was never needed. The futures spike scanner reads exclusively from `_fut_buildup_cache` and the DB snapshot — it makes ZERO direct Kite API calls. The `get_kite()` call at startup failed (session token verification via `kite.profile()` timed out/failed during heavy startup load), set `_last_failed_token`, and then every subsequent `get_kite()` call returned `None` immediately — permanently blocking the scanner thread from ever starting.
+
+**Files Changed:**
+- `app/backend/server.py` — Removed `get_kite()` guard from `lazy_start_futures_spike_scanner()`. Scanner now starts unconditionally and seeds from DB snapshot.
+
+**Validation:** Syntax-checked both files. Restart required to apply.
+
+## 2026-09-28 (Final) — Fut Spikes: Two Root Cause Bugs Fixed
+
+**Root Cause 1 — futures_spike_alerts.py `_read_cache()` (line 215):**
+`cached.get("data", {})` returns `None` when the key exists with value `None`.
+`None.get("stocks", [])` → `AttributeError` → caught by outer except → `return []` immediately,
+never reaching the DB snapshot fallback. Fix: `_data = cached.get("data"); stocks = _data.get(...) if _data else []`
+
+**Root Cause 2 — server.py `start_kite_dependent_services()` missing call:**
+`lazy_start_futures_spike_scanner()` was only called from orchestrator routes (lazy, on first API hit).
+Added explicit call in `start_kite_dependent_services()` so it fires at every Kite connect, same as pre-market scanner.
+
+**Files Changed:**
+- `app/backend/futures_spike_alerts.py` — None-safe data access in `_read_cache()`
+- `app/backend/server.py` — Added `lazy_start_futures_spike_scanner()` to `start_kite_dependent_services()`
+
+**Validation:** Syntax-checked both files. Restart required.
+
+## 2026-09-28 (Off-Hours) — Fut Spike Scanner: Stop Busy-Looping Overnight
+
+**Issue:** `_scanner_loop()` woke up every 45s overnight (30s off-hours sleep + 15s POLL_INTERVAL both firing).
+The 15s `time.sleep(POLL_INTERVAL_SECS)` was unconditional — ran even on the `continue` path.
+
+**Fix:**
+- Off-hours sleep increased from 30s → **300s (5 minutes)**
+- `time.sleep(POLL_INTERVAL_SECS)` moved inside the market-hours branch only
+- Exception handler retains its own 15s sleep
+
+**Files Changed:** `app/backend/futures_spike_alerts.py`

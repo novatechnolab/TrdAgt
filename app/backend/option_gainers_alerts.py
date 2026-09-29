@@ -41,7 +41,16 @@ _last_scan = None
 _last_error = None
 _tracked_contracts = 0
 _sampled_contracts = 0
-_eod_snapshot_cache = {"result": None, "ts": 0.0, "running": False}
+_eod_snapshot_cache = {
+    "result": None,
+    "ts": 0.0,
+    "running": False,
+    "start_ts": 0.0,
+    "total": 0,
+    "processed": 0,
+    "progress_pct": 0.0,
+    "elapsed_secs": 0.0,
+}
 _EOD_CACHE_TTL = 28800
 _last_reset_date = None   # Tracks last day-start flush date (YYYY-MM-DD)
 
@@ -225,6 +234,9 @@ def get_alerts(after=None):
 
 def get_status():
     with _lock:
+        now_ts = time.time()
+        start_ts = _eod_snapshot_cache.get("start_ts", 0.0)
+        elapsed = round(now_ts - start_ts, 1) if (_eod_snapshot_cache["running"] and start_ts > 0) else _eod_snapshot_cache.get("elapsed_secs", 0.0)
         return {
             "status": "live" if is_market_hours() else "idle",
             "last_scan": _last_scan,
@@ -237,6 +249,10 @@ def get_status():
             "premium_spike_pct": PREMIUM_SPIKE_PCT,
             "spot_spike_pct": SPOT_SPIKE_PCT,
             "eod_snapshot_loading": _eod_snapshot_cache["running"],
+            "eod_progress_pct": _eod_snapshot_cache.get("progress_pct", 0.0),
+            "eod_elapsed_secs": elapsed,
+            "eod_processed": _eod_snapshot_cache.get("processed", 0),
+            "eod_total": _eod_snapshot_cache.get("total", 0),
         }
 
 
@@ -531,7 +547,13 @@ def is_eod_snapshot_running():
 
 
 def _run_eod_snapshot_bg():
+    start_ts = time.time()
     _eod_snapshot_cache["running"] = True
+    _eod_snapshot_cache["start_ts"] = start_ts
+    _eod_snapshot_cache["progress_pct"] = 0.0
+    _eod_snapshot_cache["processed"] = 0
+    _eod_snapshot_cache["total"] = 0
+    _eod_snapshot_cache["elapsed_secs"] = 0.0
     try:
         kite = _get_kite()
         if not kite:
@@ -545,6 +567,9 @@ def _run_eod_snapshot_bg():
         if not board:
             _save_eod_snapshot(expected_date, [])
             return
+
+        total_contracts = len(board)
+        _eod_snapshot_cache["total"] = total_contracts
 
         spot_token_map = _resolve_spot_tokens(kite, {info["symbol"] for info in board.values()})
         spot_candles = {}
@@ -563,6 +588,9 @@ def _run_eod_snapshot_bg():
             if not option_map:
                 continue
             alerts.extend(_replay_contract_eod(token, info, option_map, spot_candles[symbol], last_alert_ts))
+            _eod_snapshot_cache["processed"] = idx + 1
+            _eod_snapshot_cache["progress_pct"] = round(((idx + 1) / max(1, total_contracts)) * 100.0, 1)
+            _eod_snapshot_cache["elapsed_secs"] = round(time.time() - start_ts, 1)
             if idx % 3 == 0:
                 time.sleep(0.35)
 
@@ -574,6 +602,8 @@ def _run_eod_snapshot_bg():
     except Exception as exc:
         logger.warning("[Premium Alerts EOD] Snapshot failed: %s", exc, exc_info=True)
     finally:
+        _eod_snapshot_cache["progress_pct"] = 100.0
+        _eod_snapshot_cache["elapsed_secs"] = round(time.time() - start_ts, 1)
         _eod_snapshot_cache["running"] = False
 
 

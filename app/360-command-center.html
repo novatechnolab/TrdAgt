@@ -1165,6 +1165,167 @@
       animation: oipulse 1s ease-out 1;
     }
 
+    /* ══ MARKET PROFILER TAB (ALERT FEED) ══ */
+    .mp-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+    .mp-search-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--b);
+      background: var(--card);
+      flex-shrink: 0;
+    }
+    .mp-search-input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--b);
+      border-radius: 5px;
+      padding: 5px 10px;
+      font-size: 11px;
+      color: var(--t1);
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: border .15s;
+    }
+    .mp-search-input:focus { border-color: #38bdf8; }
+    .mp-sugg-box {
+      position: absolute;
+      z-index: 200;
+      background: var(--card);
+      border: 1px solid var(--b);
+      border-radius: 6px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.35);
+      max-height: 200px;
+      overflow-y: auto;
+      width: calc(100% - 32px);
+      left: 16px;
+      top: auto;
+      display: none;
+    }
+    .mp-sugg-box.open { display: block; }
+    .mp-sugg-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      font-size: 11px;
+      transition: background .1s;
+    }
+    .mp-sugg-item:hover, .mp-sugg-item.act { background: rgba(56,189,248,.12); }
+    .mp-si-sym { font-weight: 700; color: var(--t1); min-width: 80px; }
+    .mp-si-name { color: var(--t2); font-size: 10px; flex: 1; }
+    .mp-si-tag { font-size: 9px; padding: 1px 5px; border-radius: 3px; background: rgba(56,189,248,.15); color: #38bdf8; font-weight: 700; }
+    .mp-chips-row {
+      display: flex;
+      gap: 4px;
+      padding: 4px 8px;
+      overflow-x: auto;
+      flex-shrink: 0;
+      border-bottom: 1px solid var(--b);
+      scrollbar-width: none;
+    }
+    .mp-chips-row::-webkit-scrollbar { display: none; }
+    .mp-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 20px;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid var(--b);
+      background: var(--bg);
+      color: var(--t2);
+      white-space: nowrap;
+      transition: background .12s, border-color .12s, color .12s;
+    }
+    .mp-chip:hover { background: rgba(56,189,248,.1); border-color: #38bdf8; color: #38bdf8; }
+    .mp-chip.active { background: rgba(56,189,248,.18); border-color: #38bdf8; color: #38bdf8; }
+    .mp-tab-close {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 12px; height: 12px; border-radius: 50%;
+      font-size: 8px; color: var(--t3); transition: background .12s, color .12s;
+    }
+    .mp-tab-close:hover { background: rgba(239,68,68,.25); color: #ef4444; }
+    .mp-content {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 6px;
+    }
+    .mp-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 8px 10px 6px;
+      border-bottom: 1px solid var(--b);
+      flex-shrink: 0;
+    }
+    .mp-sym-title { font-size: 16px; font-weight: 800; color: var(--t1); letter-spacing: .02em; }
+    .mp-pre-stats { font-size: 10px; color: var(--t2); margin-top: 3px; }
+    .mp-ltp { font-size: 15px; font-weight: 800; color: #22c55e; font-family: 'IBM Plex Mono', monospace; }
+    .mp-panels {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 6px;
+    }
+    @media (max-width: 520px) { .mp-panels { grid-template-columns: 1fr; } }
+    .mp-panel {
+      background: var(--card);
+      border: 1px solid var(--b);
+      border-radius: 6px;
+      padding: 8px 10px;
+    }
+    .mp-panel-title {
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--t3);
+      margin-bottom: 6px;
+    }
+    .mp-stat-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+    .mp-stat { display: flex; flex-direction: column; gap: 1px; min-width: 48px; }
+    .mp-stat-label { font-size: 9px; color: var(--t3); text-transform: uppercase; }
+    .mp-stat-val { font-size: 13px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; color: var(--t1); }
+    .mp-stat-val.bull { color: #22c55e; }
+    .mp-stat-val.bear { color: #ef4444; }
+    .mp-stat-val.neu  { color: var(--t2); }
+    .mp-badge {
+      display: inline-block; padding: 2px 7px; border-radius: 4px;
+      font-size: 9px; font-weight: 800; text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+    .mp-b-bull { background: rgba(34,197,94,.15); color: #22c55e; border: 1px solid rgba(34,197,94,.3); }
+    .mp-b-bear { background: rgba(239,68,68,.15); color: #ef4444; border: 1px solid rgba(239,68,68,.3); }
+    .mp-b-neu  { background: rgba(148,163,184,.12); color: var(--t2); border: 1px solid var(--b); }
+    .mp-b-warn { background: rgba(245,158,11,.15); color: #f59e0b; border: 1px solid rgba(245,158,11,.3); }
+    .mp-imb-row { display: flex; align-items: center; gap: 4px; margin: 4px 0; }
+    .mp-imb-track { flex: 1; height: 5px; background: rgba(239,68,68,.2); border-radius: 3px; overflow: hidden; }
+    .mp-imb-fill { height: 100%; background: #22c55e; border-radius: 3px; transition: width .4s; }
+    .mp-charts-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 5px; padding: 0 6px 6px; }
+    @media (max-width: 520px) { .mp-charts-row { grid-template-columns: 1fr; } }
+    .mp-chart-box { background: var(--card); border: 1px solid var(--b); border-radius: 5px; padding: 4px 6px; }
+    .mp-chart-label { font-size: 9px; color: var(--t3); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 3px; }
+    .mp-chart-canvas { height: 56px; position: relative; }
+    .mp-conflict-badge {
+      font-size: 9px; padding: 2px 6px; border-radius: 3px;
+      background: rgba(245,158,11,.15); color: #f59e0b;
+      border: 1px solid rgba(245,158,11,.3); margin-left: 4px;
+      font-weight: 700;
+    }
+
     /* MASTER TABLE */
     .tbl {
       width: 100%;
@@ -4694,13 +4855,16 @@
       </div>
       <div class="tabs" id="atabs">
         <div class="tab on" onclick="aTab('prem',this)">🔥 Prem Spikes</div>
+        <div class="tab" onclick="aTab('fut_spikes',this)">⚡ Fut Spikes</div>
         <div class="tab" onclick="aTab('bb',this)">📊 Bulls/Bears</div>
         <div class="tab" onclick="aTab('brk_events',this)">📡 Breakouts</div>
         <div class="tab" onclick="aTab('oi_heatmap',this)">🔥 OI Heatmap</div>
         <div class="tab" onclick="aTab('bup',this)">📈 B/U Shift</div>
         <div class="tab" onclick="aTab('ema_conv',this)">📉 PreCross</div>
+        <div class="tab" onclick="aTab('mkt_profiler',this)">📊 Mkt Profiler</div>
       </div>
       <div class="cb" id="afeed" style="padding:6px;"></div>
+      <div id="mp-profiler-wrap" style="display:none;height:100%;overflow:hidden;position:relative;"></div>
     </div>
 
     <!-- COL 3: RIGHT PANEL -->
@@ -4799,6 +4963,12 @@
     let _searchCursorPos = 0;
     let BREAKOUT_ALERTS = [];   // Live Breakout / EMA Crossover Alerts
     let _lastPremSeq = 0;       // incremental poll cursor
+    let _premEodLoading = false;
+    let _premEodProgress = 0.0;
+    let _premEodElapsed = 0.0;
+    let _premEodProcessed = 0;
+    let _premEodTotal = 0;
+    let _premProgressTimer = null;
     let OI_SPURTS = [];
     let BULLS = [];
     let BEARS = [];
@@ -7349,8 +7519,31 @@
     </div>
   `;
 
+      let progressBarHtml = '';
+      if (_premEodLoading) {
+        const m = Math.floor(_premEodElapsed / 60);
+        const s = Math.floor(_premEodElapsed % 60);
+        const elapsedFmt = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        const pctClamped = Math.min(100, Math.max(0, _premEodProgress));
+        progressBarHtml = `
+          <div style="margin:6px 8px;padding:8px 12px;background:var(--s2);border:1px solid rgba(56,189,248,0.3);border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,0.25);">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;margin-bottom:5px;flex-wrap:wrap;gap:4px;">
+              <span style="font-weight:700;color:var(--cyn);display:flex;align-items:center;gap:6px;">
+                <span class="ac-pulse-dot" style="background:#38bdf8;width:7px;height:7px;border-radius:50%;display:inline-block;"></span>
+                REBUILDING EOD SNAPSHOT
+              </span>
+              <span style="font-family:var(--mono);color:var(--amb);font-weight:600;">⏱️ Elapsed: ${elapsedFmt}</span>
+              <span style="font-family:var(--mono);font-weight:700;color:var(--green);">${pctClamped.toFixed(1)}%${_premEodTotal > 0 ? ` (${_premEodProcessed}/${_premEodTotal})` : ''}</span>
+            </div>
+            <div style="width:100%;height:6px;background:rgba(255,255,255,0.08);border-radius:3px;overflow:hidden;">
+              <div style="width:${pctClamped}%;height:100%;background:linear-gradient(90deg, #38bdf8, #22c55e);transition:width 0.3s ease;border-radius:3px;"></div>
+            </div>
+          </div>
+        `;
+      }
+
       if (!filtered.length) {
-        feed.innerHTML = `<div class="ps-wrap">${controlsHtml}<div class="empty" style="flex:1;"><div class="ei">⚡</div><div class="et">No Premium Spikes</div><div class="es">Waiting for spike alerts or adjust filters…</div></div></div>`;
+        feed.innerHTML = `<div class="ps-wrap">${controlsHtml}${progressBarHtml}<div class="empty" style="flex:1;"><div class="ei">⚡</div><div class="et">${_premEodLoading ? 'Reconstructing EOD Spikes…' : 'No Premium Spikes'}</div><div class="es">${_premEodLoading ? 'Replaying historical 1-minute option candles across all F&O strikes.' : 'Waiting for spike alerts or adjust filters…'}</div></div></div>`;
         _restoreSearchFocus();
         return;
       }
@@ -7400,6 +7593,7 @@
       feed.innerHTML = `
     <div class="ps-wrap">
       ${controlsHtml}
+      ${progressBarHtml}
       <div class="ps-table-shell">
         <table class="ps-table">
           <colgroup>
@@ -7531,6 +7725,17 @@
     let _bbFilterBears = 'all';
     let _activeAlertTab = 'prem';
 
+    /* ── Market Profiler Tab State ── */
+    let _mpActiveSym      = null;   // symbol whose panel is visible
+    let _mpTabs           = [];     // ['RELIANCE', 'ITC', ...]
+    let _mpSubMap         = {};     // sym → { token, exchange }
+    let _mpPollTimer      = null;   // setInterval handle
+    let _mpCharts         = {};     // sym → { cvd, vwap, oi } Chart.js instances
+    let _mpCache          = {};     // sym → last full snapshot
+    let _mpSuggList       = [];     // instrument list for search
+    let _mpSuggLoaded     = false;
+    let _mpSuggActiveIdx  = -1;
+
     function setBBFilter(side, filter) {
       if (side === 'bulls') _bbFilterBulls = filter;
       else _bbFilterBears = filter;
@@ -7604,17 +7809,38 @@
   </div>`;
     }
 
+    function _mpToggleContainers(showProfiler) {
+      const afeed = document.getElementById('afeed');
+      const mpWrap = document.getElementById('mp-profiler-wrap');
+      if (afeed)  afeed.style.display  = showProfiler ? 'none' : '';
+      if (mpWrap) mpWrap.style.display = showProfiler ? '' : 'none';
+    }
+
     function aTab(type, el) {
       _activeAlertTab = type;
       document.querySelectorAll('#atabs .tab').forEach(t => t.classList.remove('on'));
       el.classList.add('on');
       if (type === 'oi_heatmap') {
+        _mpToggleContainers(false);
+        stopMktProfilerPoll();
         startOIHeatmapAutoRefresh();
         renderOIHeatmapView(_activeOIHeatmapSym || null);
         return;
       } else {
         stopOIHeatmapAutoRefresh();
       }
+      if (type === 'mkt_profiler') {
+        _mpToggleContainers(true);
+        _mpEnsureSymList();
+        renderMktProfilerView(_mpActiveSym);
+        startMktProfilerPoll();
+        return;
+      } else {
+        _mpToggleContainers(false);
+        stopMktProfilerPoll();
+      }
+      if (type === 'fut_spikes') { _fsRender(); _fsStartPoll(); return; }
+      else { _fsStopPoll(); }
       if (type === 'prem' || type === 'brk_events') { renderAlerts(); return; }
       if (type === 'bb') { renderBBView(); return; }
       if (type === 'ema_conv') { renderEMAConv(); return; }
@@ -7670,6 +7896,421 @@
       </div>`;
       }
     }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       ⚡ FUTURES SPIKE ALERTS — Isolated _fs* namespace, zero side-effects
+       Reads /api/futures-spike-alerts with ?after=<seq> incremental cursor.
+       Poll runs only when 'fut_spikes' tab is active (_activeAlertTab check).
+    ═══════════════════════════════════════════════════════════════════ */
+    let _fsAlerts        = [];      // in-memory alert list (newest first)
+    let _fsLastSeq       = 0;       // incremental cursor
+    let _fsPollTimer     = null;    // setInterval handle
+    let _fsTypeFilter    = 'all';  // 'all' | 'UP' | 'DOWN'
+    let _fsCapFilter     = 'all';  // 'all' | 'Large Cap' | 'Mid Cap' | 'Small Cap'
+    let _fsTrigFilter    = 'all';  // 'all' | 'PRICE_VELOCITY' | 'OI_BURST'
+    let _fsGroupBySymbol = true;   // Group by symbol by default
+    let _fsExpanded      = new Set();
+    let _fsSearchQuery   = '';
+    let _fsSortCol       = 'time'; // Default sort: time descending
+    let _fsSortDir       = -1;     // -1: desc, 1: asc
+    let _fsSearchHadFocus = false;
+    let _fsSearchCursorPos = 0;
+
+    function _fsStartPoll() {
+      if (_fsPollTimer) return;
+      _fsPollTimer = setInterval(() => {
+        if (!_pageHidden && _activeAlertTab === 'fut_spikes') _fsFetch();
+      }, 5000);
+      _fsFetch(); // immediate first fetch
+    }
+
+    function _fsStopPoll() {
+      if (_fsPollTimer) { clearInterval(_fsPollTimer); _fsPollTimer = null; }
+    }
+
+    let _fsIsEOD   = false;
+    let _fsEODDate = '';
+
+    async function _fsFetch() {
+      try {
+        const r = await fetch('/api/futures-spike-alerts?after=' + _fsLastSeq);
+        if (!r.ok) return;
+        const d = await r.json();
+
+        // EOD loading state — show spinner
+        if (d.status === 'loading') {
+          const feed = document.getElementById('afeed');
+          if (feed && _activeAlertTab === 'fut_spikes')
+            feed.innerHTML = '<div class="empty"><div class="ei">⏳</div><div class="et">Rebuilding EOD Snapshot…</div><div class="es">Reading futures spike alerts from database for last trading day.</div></div>';
+          return;
+        }
+
+        // EOD snapshot — replace entire list, reset cursor
+        if (d.is_eod_snapshot) {
+          const newAlerts = d.alerts || [];
+          const newDate = d.trade_date || '';
+          // Guard: avoid re-rendering and resetting DOM if snapshot data is unchanged
+          if (_fsIsEOD && _fsEODDate === newDate && _fsAlerts.length === newAlerts.length) {
+            return;
+          }
+          _fsAlerts  = newAlerts;
+          _fsIsEOD   = true;
+          _fsEODDate = newDate;
+          _fsLastSeq = 0;
+          if (_activeAlertTab === 'fut_spikes') _fsRender();
+          return;
+        }
+
+        // Live incremental
+        const incoming = d.alerts || [];
+        if (!incoming.length) return;
+        incoming.forEach(a => {
+          if (!_fsAlerts.find(x => x.seq === a.seq)) _fsAlerts.unshift(a);
+        });
+        _fsAlerts = _fsAlerts.slice(0, 1000);
+        const maxSeq = Math.max(...incoming.map(a => a.seq || 0));
+        if (maxSeq > _fsLastSeq) _fsLastSeq = maxSeq;
+        _fsIsEOD = false;
+        if (_activeAlertTab === 'fut_spikes') _fsRender();
+      } catch(e) { /* silent */ }
+    }
+
+    function setFsTypeFilter(val) {
+      _fsTypeFilter = val;
+      _fsRender();
+    }
+
+    function setFsTrigFilter(val) {
+      _fsTrigFilter = val;
+      _fsRender();
+    }
+
+    function onFsSearch(val) {
+      _fsSearchQuery = val;
+      const inp = document.getElementById('fs-search-input');
+      if (inp) {
+        _fsSearchHadFocus = true;
+        _fsSearchCursorPos = inp.selectionStart;
+      }
+      _fsRender();
+    }
+
+    function toggleFsGroupBy(checked) {
+      _fsGroupBySymbol = checked;
+      _fsRender();
+    }
+
+    window.toggleFsSymbol = function(sym, event) {
+      if (event) event.stopPropagation();
+      if (_fsExpanded.has(sym)) {
+        _fsExpanded.delete(sym);
+      } else {
+        _fsExpanded.add(sym);
+      }
+      _fsRender();
+    };
+
+    function _fsRestoreSearchFocus() {
+      const inp = document.getElementById('fs-search-input');
+      if (inp && _fsSearchHadFocus) {
+        inp.focus();
+        try { inp.setSelectionRange(_fsSearchCursorPos, _fsSearchCursorPos); } catch (e) {}
+      }
+    }
+
+    function _fsGetAlignment(sym, dir) {
+      const cleanSym = (sym || '').replace(/^(NSE:|BSE:)/i, '').toUpperCase();
+      const cross = (window._crossoverMap && (window._crossoverMap[cleanSym] || window._crossoverMap[sym])) || {};
+      const align = (cross.alignment || '').toLowerCase();
+      const isUp = dir === 'UP' || (typeof dir === 'number' && dir > 0);
+      const isDn = dir === 'DOWN' || (typeof dir === 'number' && dir < 0);
+
+      if (isUp && align === 'bullish') return { score: 3, label: '🎯 BULL', cls: 'tag-green', title: 'Bullish Aligned (Spike UP in Bullish Trend)' };
+      if (isDn && align === 'bearish') return { score: 3, label: '🎯 BEAR', cls: 'tag-red', title: 'Bearish Aligned (Spike DOWN in Bearish Trend)' };
+      if (align === 'mixed' || !align) return { score: 0, label: '〰️ CHOP', cls: 'tag-neutral', title: 'Choppy / Conflicted EMAs' };
+      if (isUp && align === 'bearish') return { score: 1, label: '⚠️ CTR-UP', cls: 'tag-purple', title: 'Counter-Trend UP (in Bearish Trend)' };
+      if (isDn && align === 'bullish') return { score: 1, label: '⚠️ CTR-DN', cls: 'tag-blue', title: 'Counter-Trend DOWN (in Bullish Trend)' };
+      return { score: 0, label: '〰️ CHOP', cls: 'tag-neutral', title: 'Choppy' };
+    }
+
+    function _fsSortBy(col) {
+      if (_fsSortCol === col) {
+        _fsSortDir = -_fsSortDir;
+      } else {
+        _fsSortCol = col;
+        _fsSortDir = (col === 'symbol' || col === 'trigger' || col === 'buildup' || col === 'cap') ? 1 : -1;
+      }
+      _fsRender();
+    }
+
+    function _fsCompareAlerts(a, b, col, dir) {
+      let va, vb;
+      switch (col) {
+        case 'time':
+          va = a.ts || (a.time ? a.time.replace(/:/g, '') : 0);
+          vb = b.ts || (b.time ? b.time.replace(/:/g, '') : 0);
+          break;
+        case 'symbol':
+          return dir * (a.symbol || '').localeCompare(b.symbol || '');
+        case 'aligned': {
+          const aAlign = _fsGetAlignment(a.symbol, a.direction || (a.price_move_pct > 0 ? 'UP' : 'DOWN')).score;
+          const bAlign = _fsGetAlignment(b.symbol, b.direction || (b.price_move_pct > 0 ? 'UP' : 'DOWN')).score;
+          if (aAlign !== bAlign) return (aAlign - bAlign) * dir;
+          return ((a.ts || 0) - (b.ts || 0)) * -1;
+        }
+        case 'count': {
+          const countA = a._count != null ? a._count : (_fsAlerts ? _fsAlerts.filter(x => x.symbol === a.symbol).length : 1);
+          const countB = b._count != null ? b._count : (_fsAlerts ? _fsAlerts.filter(x => x.symbol === b.symbol).length : 1);
+          if (countA !== countB) return (countA - countB) * dir;
+          return ((a.ts || 0) - (b.ts || 0)) * -1;
+        }
+        case 'move':
+          va = a.price_move_pct != null ? a.price_move_pct : 0;
+          vb = b.price_move_pct != null ? b.price_move_pct : 0;
+          break;
+        case 'ltp':
+          va = a.ltp != null ? a.ltp : (a.fut_ltp != null ? a.fut_ltp : 0);
+          vb = b.ltp != null ? b.ltp : (b.fut_ltp != null ? b.fut_ltp : 0);
+          break;
+        case 'oi':
+          va = a.oi_delta != null ? a.oi_delta : 0;
+          vb = b.oi_delta != null ? b.oi_delta : 0;
+          break;
+        case 'trigger':
+          return dir * (a.trigger || a.trigger_type || '').localeCompare(b.trigger || b.trigger_type || '');
+        case 'buildup':
+          return dir * (a.buildup || '').localeCompare(b.buildup || '');
+        case 'cap':
+          return dir * (a.cap || '').localeCompare(b.cap || '');
+        default:
+          va = a.ts || (a.time ? a.time.replace(/:/g, '') : 0);
+          vb = b.ts || (b.time ? b.time.replace(/:/g, '') : 0);
+      }
+      if (va < vb) return -1 * dir;
+      if (va > vb) return 1 * dir;
+      return 0;
+    }
+
+    function buildFsRowHtml(a, isMaster = true, hasSubrows = false, isExpanded = false, subrowsCount = 0) {
+      const isUp = a.direction === 'UP' || (a.price_move_pct > 0);
+      const col = isUp ? 'var(--bull)' : 'var(--bear)';
+      const arrow = isUp ? '▲' : '▼';
+      const moveStr = `${arrow}${Math.abs(a.price_move_pct || 0).toFixed(2)}%`;
+      const oldLtp = a.old_ltp || 0;
+      const ltp = a.ltp || a.fut_ltp || 0;
+      const ltpFlow = (oldLtp > 0 && ltp > 0) ? `₹${oldLtp.toFixed(1)}→₹${ltp.toFixed(1)}` : (ltp > 0 ? `₹${ltp.toFixed(1)}` : '—');
+      const oiDeltaVal = a.oi_delta || 0;
+      const oiDeltaStr = `${oiDeltaVal > 0 ? '+' : ''}${oiDeltaVal.toFixed(1)}%`;
+      const oiCls = oiDeltaVal > 0 ? 'bull' : (oiDeltaVal < 0 ? 'bear' : '');
+
+      const isOiBurst = (a.trigger === 'OI_BURST') || (a.trigger_type === 'OI_BURST');
+      const isVelOi = (a.trigger === 'VELOCITY_AND_OI') || (a.trigger_type === 'VELOCITY_AND_OI');
+      const trigBadge = isOiBurst
+        ? `<span style="background:rgba(251,191,36,.15);color:#fbbf24;border:1px solid rgba(251,191,36,.3);font-size:8px;font-weight:700;padding:1px 5px;border-radius:3px;">OI BURST</span>`
+        : (isVelOi
+          ? `<span style="background:rgba(168,85,247,.15);color:#c084fc;border:1px solid rgba(168,85,247,.3);font-size:8px;font-weight:700;padding:1px 5px;border-radius:3px;">VEL+OI</span>`
+          : `<span style="background:rgba(99,102,241,.15);color:#818cf8;border:1px solid rgba(99,102,241,.3);font-size:8px;font-weight:700;padding:1px 5px;border-radius:3px;">PRICE VEL</span>`);
+
+      const alignInfo = _fsGetAlignment(a.symbol, a.direction || (a.price_move_pct > 0 ? 'UP' : 'DOWN'));
+      const alignTag = `<span class="cbadge ${alignInfo.cls}" style="font-size:7.5px;padding:1px 4px;font-weight:700;" title="${alignInfo.title}">${alignInfo.label}</span>`;
+
+      const bldp = a.buildup || '';
+      let bldpTag = '<span style="color:var(--t3);">—</span>';
+      if (bldp) {
+        const bldpCls = bldp.includes('Long Buildup') ? 'tag-green' : (bldp.includes('Short Buildup') ? 'tag-red' : (bldp.includes('Short Covering') ? 'tag-blue' : 'tag-purple'));
+        bldpTag = `<span class="cbadge ${bldpCls}" style="font-size:8px;padding:1px 4px;">${bldp}</span>`;
+      }
+
+      const cap = a.cap || '';
+      const capTag = cap ? `<span style="background:var(--s3);color:var(--t3);font-size:8px;padding:1px 4px;border-radius:3px;border:1px solid var(--bd);">${cap}</span>` : '<span style="color:var(--t3);">—</span>';
+
+      let symbolContent = '';
+      if (isMaster) {
+        const toggleIcon = hasSubrows
+          ? `<span class="ps-expand-btn" onclick="toggleFsSymbol('${a.symbol}', event)">${isExpanded ? '▼' : '▶'}</span>`
+          : `<span class="ps-expand-btn" style="opacity:0">▶</span>`;
+        const countBadge = hasSubrows
+          ? `<span class="ps-count-pill" onclick="toggleFsSymbol('${a.symbol}', event)" title="${subrowsCount} alerts">${subrowsCount}</span>`
+          : '';
+        symbolContent = `<span style="display:inline-flex;align-items:center;">${toggleIcon}<span class="sym" style="cursor:pointer;" onclick="flashSymbolInBoard('${a.symbol}')">${a.symbol}</span>${countBadge}</span>`;
+      } else {
+        symbolContent = `<span style="display:inline-flex;align-items:center;padding-left:14px;color:var(--t2);font-size:9px;">└─ <span class="sym" style="cursor:pointer;margin-left:3px;" onclick="flashSymbolInBoard('${a.symbol}')">${a.symbol}</span></span>`;
+      }
+
+      const rowClass = isMaster ? 'master-row' : 'detail-row';
+      const clickHandler = (isMaster && hasSubrows) ? `onclick="toggleFsSymbol('${a.symbol}', event)"` : '';
+
+      return `
+    <tr class="${rowClass}" ${clickHandler} style="border-left:3px solid ${col};">
+      <td class="mono" style="color:var(--t2);font-size:8.5px;">${a.time || '-'}</td>
+      <td>${symbolContent}</td>
+      <td style="white-space:nowrap;">${alignTag}</td>
+      <td class="mono" style="color:${col};font-weight:800;font-size:9.5px;">${moveStr}</td>
+      <td class="mono" style="color:var(--t2);font-size:8.5px;white-space:nowrap;">${ltpFlow}</td>
+      <td class="mono ${oiCls}" style="font-size:9px;font-weight:700;">${oiDeltaStr}</td>
+      <td>${trigBadge}</td>
+      <td>${bldpTag}</td>
+      <td>${capTag}</td>
+    </tr>
+  `;
+    }
+
+    function _fsRender() {
+      const feed = document.getElementById('afeed');
+      if (!feed) return;
+
+      const oldShell = document.getElementById('fs-table-shell');
+      const prevScrollTop = oldShell ? oldShell.scrollTop : 0;
+      const prevScrollLeft = oldShell ? oldShell.scrollLeft : 0;
+
+      const q = (_fsSearchQuery || '').trim().toLowerCase();
+      let filtered = _fsAlerts.filter(a => {
+        if (_fsTypeFilter !== 'all') {
+          const isUp = a.direction === 'UP' || (a.price_move_pct > 0);
+          const dir = isUp ? 'UP' : 'DOWN';
+          if (dir !== _fsTypeFilter) return false;
+        }
+        if (_fsCapFilter !== 'all' && (a.cap || '') !== _fsCapFilter) return false;
+        if (_fsTrigFilter !== 'all') {
+          const trig = a.trigger || a.trigger_type || '';
+          if (trig !== _fsTrigFilter) return false;
+        }
+        if (q) {
+          const matchText = `${a.symbol || ''} ${a.trigger || ''} ${a.buildup || ''} ${a.cap || ''}`.toLowerCase();
+          if (!matchText.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const controlsHtml = `
+        <div class="ps-controls" style="flex-wrap:wrap;gap:4px;">
+          <input type="text" class="ps-search" id="fs-search-input" placeholder="Filter symbol, buildup, cap…" value="${_fsSearchQuery ? _escapeHtml(_fsSearchQuery) : ''}" oninput="onFsSearch(this.value)">
+          <div class="ps-seg">
+            <button class="${_fsTypeFilter === 'all' ? 'active' : ''}" onclick="setFsTypeFilter('all')">All</button>
+            <button class="${_fsTypeFilter === 'UP' ? 'active' : ''}" onclick="setFsTypeFilter('UP')">▲ UP</button>
+            <button class="${_fsTypeFilter === 'DOWN' ? 'active' : ''}" onclick="setFsTypeFilter('DOWN')">▼ DN</button>
+          </div>
+          <div class="ps-seg">
+            <button class="${_fsSortCol === 'aligned' ? 'active' : ''}" onclick="_fsSortBy('aligned')" title="Sort by Trend Alignment (Trending Bull/Bear vs Chop)">🎯 Aligned</button>
+            <button class="${_fsSortCol === 'count' ? 'active' : ''}" onclick="_fsSortBy('count')" title="Sort by Alert Frequency">🔥 Count</button>
+          </div>
+          <label class="ps-check-lbl">
+            <input type="checkbox" id="fs-chk-group" ${_fsGroupBySymbol ? 'checked' : ''} onchange="toggleFsGroupBy(this.checked)">
+            GROUP BY SYMBOL
+          </label>
+          <div style="margin-left:auto;font-size:8.5px;font-weight:700;color:var(--t2);font-family:var(--mono);">
+            ${filtered.length} ALERTS
+          </div>
+        </div>
+      `;
+
+      if (!filtered.length) {
+        feed.innerHTML = `
+          <div class="ps-wrap">
+            ${controlsHtml}
+            <div class="empty" style="flex:1;">
+              <div class="ei">⚡</div>
+              <div class="et">No Futures Spike Alerts</div>
+              <div class="es">Scanner fires when a futures contract moves ≥0.15% within 3 min.</div>
+            </div>
+            <div style="padding:4px 8px;font-size:9px;color:var(--t3);border-top:1px solid var(--bd);flex-shrink:0;">
+              ${_fsIsEOD ? '📅 EOD Snapshot · ' + _fsEODDate + ' · ' : ''}⚡ 0 alerts · Fires on ≥0.15% price velocity within 3 min · 3-min cooldown per symbol
+            </div>
+          </div>
+        `;
+        _fsRestoreSearchFocus();
+        return;
+      }
+
+      let rowsHtml = '';
+      if (_fsGroupBySymbol) {
+        const groups = {};
+        filtered.forEach(a => {
+          if (!groups[a.symbol]) groups[a.symbol] = [];
+          groups[a.symbol].push(a);
+        });
+
+        const masterRows = Object.keys(groups).map(sym => {
+          groups[sym].sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+          const mAlert = groups[sym][0];
+          mAlert._count = groups[sym].length;
+          return {
+            symbol: sym,
+            masterAlert: mAlert,
+            allAlerts: groups[sym]
+          };
+        });
+
+        masterRows.sort((ga, gb) => _fsCompareAlerts(ga.masterAlert, gb.masterAlert, _fsSortCol, _fsSortDir));
+
+        masterRows.forEach(row => {
+          const sym = row.symbol;
+          const isExpanded = _fsExpanded.has(sym);
+          const hasSubrows = row.allAlerts.length > 1;
+
+          rowsHtml += buildFsRowHtml(row.masterAlert, true, hasSubrows, isExpanded, row.allAlerts.length);
+
+          if (isExpanded && hasSubrows) {
+            row.allAlerts.forEach((alert, idx) => {
+              if (idx === 0) return;
+              rowsHtml += buildFsRowHtml(alert, false, false, false, 0);
+            });
+          }
+        });
+      } else {
+        const sorted = [...filtered].sort((a, b) => _fsCompareAlerts(a, b, _fsSortCol, _fsSortDir));
+        rowsHtml = sorted.map(a => buildFsRowHtml(a, true, false, false, 0)).join('');
+      }
+
+      const sortInd = (col) => _fsSortCol === col ? (_fsSortDir === 1 ? ' ▲' : ' ▼') : ' <span style="opacity:0.35;">↕</span>';
+
+      feed.innerHTML = `
+        <div class="ps-wrap">
+          ${controlsHtml}
+          <div class="ps-table-shell" id="fs-table-shell">
+            <table class="ps-table">
+              <colgroup>
+                <col style="width:52px;">
+                <col style="width:84px;">
+                <col style="width:58px;">
+                <col style="width:56px;">
+                <col style="width:82px;">
+                <col style="width:46px;">
+                <col style="width:72px;">
+                <col style="width:72px;">
+                <col style="width:52px;">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th onclick="_fsSortBy('time')" style="cursor:pointer;user-select:none;">TIME${sortInd('time')}</th>
+                  <th onclick="_fsSortBy('symbol')" style="cursor:pointer;user-select:none;">SYMBOL${sortInd('symbol')}</th>
+                  <th onclick="_fsSortBy('aligned')" style="cursor:pointer;user-select:none;" title="Trend Alignment">ALIGN${sortInd('aligned')}</th>
+                  <th onclick="_fsSortBy('move')" style="cursor:pointer;user-select:none;">MOVE${sortInd('move')}</th>
+                  <th onclick="_fsSortBy('ltp')" style="cursor:pointer;user-select:none;">FUT LTP${sortInd('ltp')}</th>
+                  <th onclick="_fsSortBy('oi')" style="cursor:pointer;user-select:none;">OI Δ${sortInd('oi')}</th>
+                  <th onclick="_fsSortBy('trigger')" style="cursor:pointer;user-select:none;">TRIGGER${sortInd('trigger')}</th>
+                  <th onclick="_fsSortBy('buildup')" style="cursor:pointer;user-select:none;">BUILDUP${sortInd('buildup')}</th>
+                  <th onclick="_fsSortBy('cap')" style="cursor:pointer;user-select:none;">CAP${sortInd('cap')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHtml}
+              </tbody>
+            </table>
+          </div>
+          <div style="padding:4px 8px;font-size:9px;color:var(--t3);border-top:1px solid var(--bd);flex-shrink:0;">
+            ${_fsIsEOD ? '📅 EOD Snapshot · ' + _fsEODDate + ' · ' : ''}⚡ ${filtered.length} alert${filtered.length!==1?'s':''} · Fires on ≥0.15% price velocity within 3 min · 3-min cooldown per symbol
+          </div>
+        </div>
+      `;
+      const newShell = document.getElementById('fs-table-shell');
+      if (newShell && (prevScrollTop > 0 || prevScrollLeft > 0)) {
+        newShell.scrollTop = prevScrollTop;
+        newShell.scrollLeft = prevScrollLeft;
+      }
+      _fsRestoreSearchFocus();
+    }
+    /* END ⚡ FUTURES SPIKE ALERTS */
 
     /* RIGHT PANEL OI BOARD */
     function renderOIBoard() {
@@ -7805,6 +8446,8 @@
     let _oiSymbolList = [];
     let _suggActiveIdx = -1;
     let _oiSymbolsLoaded = false;
+    const _prevOiChgPctMap = {};  // Layer 1 only: tracks last-poll OI Change % per symbol for ▲/▼ arrow indicator
+    let _prevOiChgPctDate   = '';   // Gap 1 fix: trade date tracker for day-rollover clear
 
     function startOIHeatmapAutoRefresh() {
       stopOIHeatmapAutoRefresh();
@@ -7820,6 +8463,614 @@
       if (_oiHeatmapAutoRefreshTimer) {
         clearInterval(_oiHeatmapAutoRefreshTimer);
         _oiHeatmapAutoRefreshTimer = null;
+      }
+    }
+
+    /* ══════════════════════════════════════════════════════
+       MARKET PROFILER TAB ENGINE
+       Data source: GET /market/api/all (1s poll, in-memory from Kite WS)
+       Pattern: mirrors OI Heatmap multi-tab engine
+    ══════════════════════════════════════════════════════ */
+
+    function startMktProfilerPoll() {
+      stopMktProfilerPoll();
+      _mpPollTimer = setInterval(() => {
+        if (!_pageHidden && _activeAlertTab === 'mkt_profiler' && _mpActiveSym) {
+          _mpFetchAndUpdate();
+        }
+      }, 1000);
+    }
+
+    function stopMktProfilerPoll() {
+      if (_mpPollTimer) { clearInterval(_mpPollTimer); _mpPollTimer = null; }
+    }
+
+    /* Load equity list for search (reuse if already populated by OI Heatmap) */
+    async function _mpEnsureSymList() {
+      if (_mpSuggLoaded) return;
+      try {
+        const INDICES_MP = [
+          {sym:'NIFTY 50',           token:256265,  name:'Nifty 50 Index',       tag:'IDX', exchange:'NSE'},
+          {sym:'NIFTY BANK',         token:260105,  name:'Bank Nifty Index',    tag:'IDX', exchange:'NSE'},
+          {sym:'NIFTY FIN SERVICE',  token:257801,  name:'Fin Nifty',           tag:'IDX', exchange:'NSE'},
+          {sym:'NIFTY MIDCAP SELECT',token:288009,  name:'Midcap Nifty',        tag:'IDX', exchange:'NSE'},
+          {sym:'NIFTY 100',          token:258049,  name:'Nifty 100 Index',      tag:'IDX', exchange:'NSE'},
+          {sym:'INDIA VIX',          token:264969,  name:'India VIX',            tag:'IDX', exchange:'NSE'},
+          {sym:'NIFTY IT',           token:259849,  name:'Nifty IT Index',       tag:'IDX', exchange:'NSE'},
+          {sym:'SENSEX',             token:265,     name:'BSE Sensex',          tag:'IDX', exchange:'BSE'},
+          {sym:'BANKEX',             token:274441,  name:'BSE Bankex',          tag:'IDX', exchange:'BSE'},
+        ];
+
+        // Prefer the already-loaded _oiSymbolList (OI heatmap) if tokens present
+        if (typeof _oiSymbolList !== 'undefined' && _oiSymbolList.length && _oiSymbolList.some(s => s.token)) {
+          const stocks = _oiSymbolList.map(s => ({
+            sym: s.sym,
+            token: s.token || 0,
+            name: s.name || s.sym,
+            tag: s.tag || 'F&O',
+            exchange: s.exchange || 'NSE'
+          }));
+          _mpSuggList = [...INDICES_MP, ...stocks];
+          _mpSuggLoaded = true;
+          return;
+        }
+        const r = await fetch('/api/equity-list');
+        const d = await r.json();
+        const stocks = (d.stocks || []).map(s => ({
+          sym: s.tradingsymbol,
+          token: s.instrument_token || s.token || 0,
+          name: s.name || s.tradingsymbol,
+          tag: 'F&O',
+          exchange: s.exchange || 'NSE'
+        }));
+        _mpSuggList = [...INDICES_MP, ...stocks];
+        _mpSuggLoaded = true;
+      } catch(e) { console.warn('[MP] symbol list load failed', e); }
+    }
+
+    /* Subscribe a symbol to market stream */
+    async function _mpSubscribe(sym, token, exchange) {
+      if (_mpSubMap[sym]) return; // already subscribed
+      try {
+        if (!token || token === 0) {
+          const found = _mpSuggList.find(i => i.sym === sym);
+          if (found && found.token) token = found.token;
+        }
+        const res = await fetch('/market/api/subscribe', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ symbol: sym, token: token || 0, exchange: exchange || 'NSE' })
+        });
+        const d = await res.json().catch(() => ({}));
+        _mpSubMap[sym] = { token, exchange: exchange || 'NSE' };
+        console.log(`[MP] Subscribed ${sym}, fo_token=${d.fo_token}`);
+      } catch(e) { console.warn('[MP] subscribe error', e); }
+    }
+
+    /* Unsubscribe a symbol */
+    async function _mpUnsubscribe(sym) {
+      const sub = _mpSubMap[sym];
+      if (!sub) return;
+      try {
+        await fetch('/market/api/unsubscribe', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ token: sub.token })
+        });
+      } catch(e) { console.warn('[MP] unsubscribe error', e); }
+      delete _mpSubMap[sym];
+    }
+
+    /* Add a tab for a symbol (called from search dropdown) */
+    async function mpAddTab(sym, token, exchange) {
+      if (!sym) return;
+      sym = sym.trim().toUpperCase();
+      if (!_mpTabs.includes(sym)) {
+        _mpTabs.push(sym);
+        await _mpSubscribe(sym, token, exchange);
+      }
+      _mpActiveSym = sym;
+      renderMktProfilerView(sym);
+      startMktProfilerPoll();
+    }
+
+    /* Close a symbol tab */
+    async function mpCloseTab(e, sym) {
+      if (e) { e.stopPropagation(); e.preventDefault(); }
+      sym = (sym || '').trim().toUpperCase();
+      const idx = _mpTabs.indexOf(sym);
+      if (idx !== -1) _mpTabs.splice(idx, 1);
+      await _mpUnsubscribe(sym);
+      // destroy charts to free memory
+      if (_mpCharts[sym]) {
+        try { _mpCharts[sym].cvd.destroy(); _mpCharts[sym].vwap.destroy(); _mpCharts[sym].oi.destroy(); } catch(e2){}
+        delete _mpCharts[sym];
+      }
+      delete _mpCache[sym];
+      // shift active to neighbour
+      if (_mpActiveSym === sym) {
+        const ni = Math.min(idx, _mpTabs.length - 1);
+        _mpActiveSym = _mpTabs[ni] || null;
+      }
+      renderMktProfilerView(_mpActiveSym);
+      if (!_mpActiveSym) stopMktProfilerPoll();
+    }
+
+    /* Fetch /market/api/all and update visible panel */
+    /* ── Normalize nested backend snapshot → flat fields the UI expects ── *
+     *  Backend full_snapshot() returns:                                      *
+     *    { symbol, last_price, cvd:{cvd,buy_vol,...}, vwap:{vwap,...},       *
+     *      order_book:{...}, oi_volume:{...}, overall, premarket:{...} }     *
+     *  This function flattens it so _mpUpdatePanels() can use flat keys.    */
+    function _mpNormalizeSnap(s) {
+      if (!s) return {};
+      const cvd  = s.cvd        || {};
+      const vwap = s.vwap       || {};
+      const book = s.order_book || {};
+      const oiv  = s.oi_volume  || {};
+      const pm   = s.premarket  || {};
+
+      // bid_pct: percentage of total depth on bid side (0–100)
+      const totalBid = book.total_bid_qty || 0;
+      const totalAsk = book.total_ask_qty || 0;
+      const bidPct   = (totalBid + totalAsk) > 0
+        ? Math.round(totalBid / (totalBid + totalAsk) * 100)
+        : null;
+
+      // top5_imb as percentage delta: (top5_bid - top5_ask) / (top5_bid + top5_ask) * 100
+      const t5b = book.top5_bid_qty || 0;
+      const t5a = book.top5_ask_qty || 0;
+      const top5Imb = (t5b + t5a) > 0
+        ? parseFloat(((t5b - t5a) / (t5b + t5a) * 100).toFixed(1))
+        : null;
+      // full imb as same percentage
+      const fullImb = (totalBid + totalAsk) > 0
+        ? parseFloat(((totalBid - totalAsk) / (totalBid + totalAsk) * 100).toFixed(1))
+        : null;
+
+      return {
+        // identity
+        symbol        : s.symbol || s.sym,
+        token         : s.token,
+        session       : s.session,
+        // price
+        ltp           : s.last_price ?? pm.last_price ?? null,
+        change_pct    : s.change_pct ?? pm.change_pct ?? null,
+        prev_close    : s.prev_close ?? pm.prev_close ?? null,
+        open          : s.open       ?? pm.open       ?? null,
+        high          : s.high       ?? pm.high       ?? null,
+        low           : s.low        ?? pm.low        ?? null,
+        // CVD
+        cvd           : cvd.cvd       ?? null,
+        buy_vol       : cvd.buy_vol   ?? null,
+        sell_vol      : cvd.sell_vol  ?? null,
+        ticks         : cvd.tick_count ?? null,
+        cvd_signal    : cvd.bias      ?? 'WAITING',   // backend key is "bias"
+        // VWAP
+        vwap          : vwap.vwap        ?? null,
+        vwap_upper    : vwap.upper_band  ?? null,     // backend key is "upper_band"
+        vwap_lower    : vwap.lower_band  ?? null,     // backend key is "lower_band"
+        vol_trend     : vwap.vol_trend   ?? null,
+        vwap_signal   : vwap.signal      ?? 'WAITING',
+        // Order Book
+        top5_imb      : top5Imb,
+        full_imb      : fullImb,
+        bid_qty       : totalBid,
+        ask_qty       : totalAsk,
+        bid_pct       : bidPct,
+        book_signal   : book.signal      ?? 'WAITING',
+        // OI + Volume
+        oi            : oiv.oi           ?? null,
+        oi_change     : oiv.oi_chg       ?? null,     // backend key is "oi_chg"
+        oi_volume     : oiv.volume       ?? null,
+        oi_signal     : oiv.signal       ?? 'WAITING',
+        oi_description: oiv.description  ?? '',
+        // Overall
+        overall_signal: s.overall        ?? 'WAITING', // backend key is "overall"
+        // pass through premarket for off-hours OHLC
+        premarket     : pm,
+      };
+    }
+
+    async function _mpFetchAndUpdate() {
+      if (!_mpActiveSym) return;
+      try {
+        const r = await fetch('/market/api/all');
+        if (!r.ok) return;
+        const data = await r.json();
+        if (!Array.isArray(data)) return;
+        const raw = data.find(d => d.symbol === _mpActiveSym || d.sym === _mpActiveSym);
+        if (raw) {
+          const snap = _mpNormalizeSnap(raw);
+          _mpCache[_mpActiveSym] = snap;
+          _mpUpdatePanels(_mpActiveSym, snap);
+        }
+      } catch(e) { /* silent */ }
+    }
+
+    /* ── Search dropdown ── */
+    function mpShowSugg(val) {
+      const box = document.getElementById('mp-sugg-box');
+      if (!box) return;
+      const q = (val || '').trim().toLowerCase();
+      if (!q) { box.classList.remove('open'); _mpSuggActiveIdx = -1; return; }
+      const res = _mpSuggList.filter(i =>
+        i.sym.toLowerCase().includes(q) || (i.name||'').toLowerCase().includes(q)
+      ).slice(0, 20);
+      if (!res.length) { box.classList.remove('open'); return; }
+      box.innerHTML = res.map((r, i) =>
+        `<div class="mp-sugg-item" id="mp-sugg-${i}" onmousedown="mpSelectFromSugg('${r.sym}',${r.token||0},'${r.tag||'NSE'}','${r.exchange||'NSE'}')">
+          <span class="mp-si-sym">${r.sym}</span>
+          <span class="mp-si-name">${r.name||''}</span>
+          <span class="mp-si-tag">${r.tag||'F&O'}</span>
+        </div>`
+      ).join('');
+      box.classList.add('open');
+      _mpSuggActiveIdx = -1;
+    }
+
+    function mpHandleSearchKey(e) {
+      const box = document.getElementById('mp-sugg-box');
+      const items = box ? box.querySelectorAll('.mp-sugg-item') : [];
+      if (e.key === 'ArrowDown') {
+        _mpSuggActiveIdx = Math.min(_mpSuggActiveIdx + 1, items.length - 1);
+      } else if (e.key === 'ArrowUp') {
+        _mpSuggActiveIdx = Math.max(_mpSuggActiveIdx - 1, 0);
+      } else if (e.key === 'Enter') {
+        if (_mpSuggActiveIdx >= 0 && items[_mpSuggActiveIdx]) items[_mpSuggActiveIdx].dispatchEvent(new MouseEvent('mousedown'));
+        return;
+      } else if (e.key === 'Escape') {
+        if (box) box.classList.remove('open');
+        return;
+      }
+      items.forEach((el, i) => el.classList.toggle('act', i === _mpSuggActiveIdx));
+      if (items[_mpSuggActiveIdx]) items[_mpSuggActiveIdx].scrollIntoView({block:'nearest'});
+    }
+
+    function mpSelectFromSugg(sym, token, tag, exchange) {
+      const inp = document.getElementById('mp-search-input');
+      if (inp) { inp.value = ''; }
+      const box = document.getElementById('mp-sugg-box');
+      if (box) box.classList.remove('open');
+      // Resolve token from _mpSuggList if 0 (indices have hardcoded tokens)
+      const found = _mpSuggList.find(i => i.sym === sym);
+      const resolvedToken = (found && found.token) ? found.token : (token || 0);
+      const resolvedExchange = (found && found.exchange) ? found.exchange : (exchange || 'NSE');
+      mpAddTab(sym, resolvedToken, resolvedExchange);
+    }
+
+    /* ── Render ── */
+    function renderMktProfilerView(sym) {
+      const wrap = document.getElementById('mp-profiler-wrap');
+      if (!wrap) return;
+      sym = (sym || _mpActiveSym || '').trim().toUpperCase();
+      if (sym && !_mpTabs.includes(sym)) _mpTabs.push(sym);
+      if (sym) _mpActiveSym = sym;
+
+      wrap.innerHTML = `
+        <div class="mp-wrap">
+          <!-- Search bar -->
+          <div class="mp-search-bar" style="position:relative;">
+            <input type="text" id="mp-search-input" class="mp-search-input"
+              placeholder="🔍 Search symbol (e.g. RELIANCE, NIFTY 50)…"
+              autocomplete="off"
+              oninput="mpShowSugg(this.value)"
+              onkeydown="mpHandleSearchKey(event)"
+              onblur="setTimeout(()=>{const b=document.getElementById('mp-sugg-box');if(b)b.classList.remove('open');},180)" />
+            <div class="mp-sugg-box" id="mp-sugg-box"></div>
+          </div>
+          <!-- Symbol chip tabs -->
+          ${_mpTabs.length ? `
+          <div class="mp-chips-row">
+            ${_mpTabs.map(c => `
+              <div class="mp-chip ${c === sym ? 'active' : ''}" onclick="_mpActiveSym='${c}';renderMktProfilerView('${c}');startMktProfilerPoll();" title="${c}">
+                <span>${c}</span>
+                <span class="mp-tab-close" onclick="mpCloseTab(event,'${c}')" title="Close">✕</span>
+              </div>`).join('')}
+          </div>` : ''}
+          <!-- Content -->
+          <div class="mp-content" id="mp-content">
+            ${!sym
+              ? `<div class="empty" style="padding:40px 16px;text-align:center;">
+                   <div class="ei" style="font-size:28px;margin-bottom:8px;">📊</div>
+                   <div class="et" style="font-size:13px;font-weight:700;color:var(--t1);margin-bottom:4px;">Market Profiler</div>
+                   <div class="es" style="font-size:11px;color:var(--t2);line-height:1.6;">Search a stock or index above to open its live microstructure profile.<br>CVD · VWAP · Order Book · OI</div>
+                 </div>`
+              : _mpRenderCard(sym)}
+          </div>
+        </div>`;
+
+      // Init charts after DOM is painted
+      if (sym) {
+        if (!_mpSubMap[sym]) {
+          const found = _mpSuggList.find(i => i.sym === sym);
+          const tok = (found && found.token) ? found.token : 0;
+          _mpSubscribe(sym, tok, (found && found.exchange) || 'NSE');
+        }
+        requestAnimationFrame(() => { _mpInitCharts(sym); });
+        // Immediate first fetch
+        _mpFetchAndUpdate();
+      }
+    }
+
+    function _mpRenderCard(sym) {
+      const snap = _mpCache[sym] || {};
+      const id = sym.replace(/[^A-Za-z0-9]/g, '_');
+      const ltp = snap.ltp != null ? '₹' + Number(snap.ltp).toLocaleString('en-IN',{maximumFractionDigits:2}) : '—';
+      const chgPct = snap.change_pct != null ? snap.change_pct : (snap.premarket && snap.premarket.change_pct != null ? snap.premarket.change_pct : null);
+      const chgStr = chgPct != null ? (chgPct >= 0 ? '+' : '') + chgPct.toFixed(2) + '%' : '';
+      const chgCls = chgPct != null ? (chgPct >= 0 ? 'bull' : 'bear') : '';
+      const prev = snap.prev_close || (snap.premarket && snap.premarket.prev_close);
+      const open = snap.open || (snap.premarket && snap.premarket.open);
+      const high = snap.high || (snap.premarket && snap.premarket.high);
+      const low  = snap.low  || (snap.premarket && snap.premarket.low);
+      const fmtP = v => v != null ? Number(v).toLocaleString('en-IN',{maximumFractionDigits:2}) : '—';
+      const fmtK = v => { if(v==null) return '—'; const a=Math.abs(v),s=v<0?'-':''; return a>=1e7?s+(a/1e7).toFixed(2)+'Cr':a>=1e5?s+(a/1e5).toFixed(2)+'L':a>=1000?s+(a/1000).toFixed(1)+'K':s+a.toFixed(0); };
+      const fmtSgn = v => v==null?'—':((v>0?'+':'')+fmtK(v));
+
+      // CVD
+      const cvd    = snap.cvd != null ? fmtSgn(snap.cvd) : 'N/A';
+      const bvol   = snap.buy_vol  != null ? fmtK(snap.buy_vol)  : 'N/A';
+      const svol   = snap.sell_vol != null ? fmtK(snap.sell_vol) : 'N/A';
+      const ticks  = snap.ticks != null ? snap.ticks : 'N/A';
+      const cvdSig = snap.cvd_signal || 'WAITING';
+
+      // VWAP
+      const vwap   = snap.vwap != null ? fmtP(snap.vwap) : 'N/A';
+      const vup    = snap.vwap_upper != null ? fmtP(snap.vwap_upper) : 'N/A';
+      const vdn    = snap.vwap_lower != null ? fmtP(snap.vwap_lower) : 'N/A';
+      const vtrd   = snap.vol_trend || 'N/A';
+      const vwapSig = snap.vwap_signal || 'WAITING';
+
+      // Order Book
+      const t5imb  = snap.top5_imb != null ? (snap.top5_imb > 0 ? '+' : '') + snap.top5_imb.toFixed(1) + '%' : 'N/A';
+      const fimb   = snap.full_imb != null ? (snap.full_imb > 0 ? '+' : '') + snap.full_imb.toFixed(1) + '%' : 'N/A';
+      const bq     = snap.bid_qty != null ? fmtK(snap.bid_qty) : 'N/A';
+      const aq     = snap.ask_qty != null ? fmtK(snap.ask_qty) : 'N/A';
+      const bookSig = snap.book_signal || 'WAITING';
+      const bidPct = snap.bid_pct != null ? snap.bid_pct.toFixed(0) : null;
+      const imbBarW = bidPct != null ? Math.min(100, Math.max(0, parseFloat(bidPct))) : 50;
+      const imbBarCol = imbBarW > 55 ? '#22c55e' : imbBarW < 45 ? '#ef4444' : 'var(--t3)';
+
+      // CVD-vs-Book conflict detection (spoof mitigation)
+      const cvdBull = cvdSig && (cvdSig.includes('BULL') || cvdSig === 'BUY_PRESSURE');
+      const cvdBear = cvdSig && (cvdSig.includes('BEAR') || cvdSig === 'SELL_PRESSURE');
+      const bookBull = bookSig && (bookSig.includes('BUY') || bookSig === 'BID_WALL_ABSORBED');
+      const bookBear = bookSig && (bookSig.includes('SELL') || bookSig === 'ASK_WALL_ABSORBED');
+      const conflict = (cvdBull && bookBear) || (cvdBear && bookBull);
+      const conflictBadge = conflict ? `<span class="mp-conflict-badge" title="CVD and Order Book disagree — possible spoof">⚠️ CVD/Book Conflict</span>` : '';
+
+      // OI
+      const oi     = snap.oi != null ? fmtK(snap.oi) : '0';
+      const oiChg  = snap.oi_change != null ? fmtSgn(snap.oi_change) : 'N/A';
+      const oiVol  = snap.oi_volume != null ? fmtK(snap.oi_volume) : '0';
+      const oiSig  = snap.oi_signal || 'WAITING';
+      const oiDesc = snap.oi_description || (snap.session !== 'live' ? 'Market closed' : '');
+
+      const BMAP = { BULLISH:'mp-b-bull',BEARISH:'mp-b-bear',NEUTRAL:'mp-b-neu',WAITING:'mp-b-neu',
+        ABOVE_VWAP:'mp-b-bull',BELOW_VWAP:'mp-b-bear',AT_VWAP:'mp-b-neu',
+        STRONG_BUY_PRESSURE:'mp-b-bull',BUY_PRESSURE:'mp-b-bull',ASK_WALL_ABSORBED:'mp-b-bull',
+        STRONG_SELL_PRESSURE:'mp-b-bear',SELL_PRESSURE:'mp-b-bear',BID_WALL_ABSORBED:'mp-b-bear',
+        BALANCED:'mp-b-neu',FRESH_POSITIONS:'mp-b-bull',WEAK_TREND:'mp-b-warn',
+        UNWINDING:'mp-b-bear',INDECISION:'mp-b-neu',NO_DATA:'mp-b-neu',
+        STRONG_BULL:'mp-b-bull',MILD_BULL:'mp-b-bull',MILD_BEAR:'mp-b-bear',STRONG_BEAR:'mp-b-bear',
+        RISING:'mp-b-bull',FALLING:'mp-b-bear',FLAT:'mp-b-neu',CLOSED:'mp-b-neu',OFF_HOURS:'mp-b-neu' };
+      const bc = s => BMAP[s] || 'mp-b-neu';
+
+      return `
+        <!-- Header -->
+        <div class="mp-card-head">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="mp-sym-title" id="mp-sym-${id}">${sym}</span>
+              <span class="mp-badge ${bc(snap.overall_signal||'WAITING')}" id="mp-overall-${id}">${snap.overall_signal||'WAITING'}</span>
+            </div>
+            <div class="mp-pre-stats" id="mp-pre-${id}">
+              PREV: <b>${fmtP(prev)}</b> &nbsp; O: <b>${fmtP(open)}</b> &nbsp; H: <b style="color:#22c55e">${fmtP(high)}</b> &nbsp; L: <b style="color:#ef4444">${fmtP(low)}</b>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            <div style="text-align:right;">
+              <div class="mp-ltp" id="mp-ltp-${id}">${ltp}</div>
+              <div style="font-size:11px;font-weight:600;font-family:'IBM Plex Mono',monospace;" class="${chgCls}" id="mp-chg-${id}">${chgStr}</div>
+            </div>
+            <button class="ibtn" style="padding:2px 6px;font-size:10px;" onclick="_mpFetchAndUpdate()" title="Refresh">↺</button>
+          </div>
+        </div>
+
+        <!-- 4 panels -->
+        <div class="mp-panels">
+          <!-- CVD -->
+          <div class="mp-panel">
+            <div class="mp-panel-title">① CVD — Cumulative Volume Delta</div>
+            <div class="mp-stat-row">
+              <div class="mp-stat"><div class="mp-stat-label">CVD</div><div class="mp-stat-val bull" id="mp-cvd-${id}">${cvd}</div></div>
+              <div class="mp-stat"><div class="mp-stat-label">Buy Vol</div><div class="mp-stat-val bull" id="mp-bvol-${id}">${bvol}</div></div>
+              <div class="mp-stat"><div class="mp-stat-label">Sell Vol</div><div class="mp-stat-val bear" id="mp-svol-${id}">${svol}</div></div>
+              <div class="mp-stat"><div class="mp-stat-label">Ticks</div><div class="mp-stat-val" id="mp-ticks-${id}">${ticks}</div></div>
+            </div>
+            <span class="mp-badge ${bc(cvdSig)}" id="mp-cvdsig-${id}">${cvdSig}</span>
+          </div>
+          <!-- VWAP -->
+          <div class="mp-panel">
+            <div class="mp-panel-title">② VWAP + Volume</div>
+            <div class="mp-stat-row">
+              <div class="mp-stat"><div class="mp-stat-label">VWAP</div><div class="mp-stat-val" id="mp-vwap-${id}">${vwap}</div></div>
+              <div class="mp-stat"><div class="mp-stat-label">+1σ</div><div class="mp-stat-val bull" id="mp-vup-${id}">${vup}</div></div>
+              <div class="mp-stat"><div class="mp-stat-label">-1σ</div><div class="mp-stat-val bear" id="mp-vdn-${id}">${vdn}</div></div>
+              <div class="mp-stat"><div class="mp-stat-label">Vol Trend</div><div class="mp-stat-val" id="mp-vtrd-${id}">${vtrd}</div></div>
+            </div>
+            <span class="mp-badge ${bc(vwapSig)}" id="mp-vwapsig-${id}">${vwapSig}</span>
+          </div>
+          <!-- Order Book -->
+          <div class="mp-panel">
+            <div class="mp-panel-title">③ Order Book — 20 Level Depth${conflictBadge}</div>
+            <div class="mp-stat-row">
+              <div class="mp-stat"><div class="mp-stat-label">Top5 IMB</div><div class="mp-stat-val bull" id="mp-t5imb-${id}">${t5imb}</div></div>
+              <div class="mp-stat"><div class="mp-stat-label">Full IMB</div><div class="mp-stat-val" id="mp-fimb-${id}">${fimb}</div></div>
+              <div class="mp-stat"><div class="mp-stat-label">Bid Qty</div><div class="mp-stat-val bull" id="mp-bq-${id}">${bq}</div></div>
+              <div class="mp-stat"><div class="mp-stat-label">Ask Qty</div><div class="mp-stat-val bear" id="mp-aq-${id}">${aq}</div></div>
+            </div>
+            <div class="mp-imb-row">
+              <span style="color:#22c55e;font-size:10px;font-family:'IBM Plex Mono',monospace;" id="mp-bidpct-${id}">${bidPct != null ? bidPct+'%' : '—'}</span>
+              <div class="mp-imb-track"><div class="mp-imb-fill" id="mp-imbbar-${id}" style="width:${imbBarW}%;background:${imbBarCol}"></div></div>
+              <span style="color:#ef4444;font-size:10px;font-family:'IBM Plex Mono',monospace;" id="mp-askpct-${id}">${bidPct != null ? (100-bidPct).toFixed(0)+'%' : '—'}</span>
+            </div>
+            <span class="mp-badge ${bc(bookSig)}" id="mp-booksig-${id}">${bookSig}</span>
+          </div>
+          <!-- OI + Volume -->
+          <div class="mp-panel">
+            <div class="mp-panel-title">④ OI + Volume (F&O)</div>
+            <div class="mp-stat-row">
+              <div class="mp-stat"><div class="mp-stat-label">OI</div><div class="mp-stat-val" id="mp-oi-${id}">${oi}</div></div>
+              <div class="mp-stat"><div class="mp-stat-label">OI Chg</div><div class="mp-stat-val" id="mp-oichg-${id}">${oiChg}</div></div>
+              <div class="mp-stat"><div class="mp-stat-label">Volume</div><div class="mp-stat-val" id="mp-oivol-${id}">${oiVol}</div></div>
+            </div>
+            <span class="mp-badge ${bc(oiSig)}" id="mp-oisig-${id}">${oiSig}</span>
+            ${oiDesc ? `<div style="font-size:9px;color:var(--t3);margin-top:4px;" id="mp-oidesc-${id}">${oiDesc}</div>` : `<div id="mp-oidesc-${id}"></div>`}
+          </div>
+        </div>
+
+        <!-- 3 mini charts -->
+        <div class="mp-charts-row">
+          <div class="mp-chart-box"><div class="mp-chart-label">CVD vs Price</div><div class="mp-chart-canvas"><canvas id="mp-ch-cvd-${id}"></canvas></div></div>
+          <div class="mp-chart-box"><div class="mp-chart-label">VWAP vs Price</div><div class="mp-chart-canvas"><canvas id="mp-ch-vwap-${id}"></canvas></div></div>
+          <div class="mp-chart-box"><div class="mp-chart-label">OI vs Volume</div><div class="mp-chart-canvas"><canvas id="mp-ch-oi-${id}"></canvas></div></div>
+        </div>`;
+    }
+
+    function _mpInitCharts(sym) {
+      const id = sym.replace(/[^A-Za-z0-9]/g, '_');
+      if (_mpCharts[sym]) return; // already initialised
+      const cvdEl  = document.getElementById('mp-ch-cvd-' + id);
+      const vwapEl = document.getElementById('mp-ch-vwap-' + id);
+      const oiEl   = document.getElementById('mp-ch-oi-'  + id);
+      if (!cvdEl || !vwapEl || !oiEl) return;
+      const chartOpts = {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { display: false },
+          y: { position: 'right', grid: { color: 'rgba(148,163,184,.07)' }, ticks: { color: '#5c6b8a', font: { size: 8 } } }
+        },
+        animation: { duration: 0 }
+      };
+      _mpCharts[sym] = {
+        cvd:  new Chart(cvdEl.getContext('2d'),  { type: 'line', options: {...chartOpts},
+          data: { labels: [], datasets: [{ label:'CVD', data: [], borderColor: '#079669', borderWidth: 1.5, pointRadius: 0, tension: 0.3, fill: false }] } }),
+        vwap: new Chart(vwapEl.getContext('2d'), { type: 'line', options: {...chartOpts},
+          data: { labels: [], datasets: [
+            { label:'VWAP',  data: [], borderColor: '#2563eb', borderWidth: 1.5, pointRadius: 0, tension: 0.3 },
+            { label:'Price', data: [], borderColor: '#94a3b8', borderWidth: 1, borderDash: [3,3], pointRadius: 0, tension: 0.3 }
+          ] } }),
+        oi:   new Chart(oiEl.getContext('2d'),   { type: 'line', options: {...chartOpts},
+          data: { labels: [], datasets: [{ label:'OI', data: [], borderColor: '#c27c0e', borderWidth: 1.5, pointRadius: 0, tension: 0.3 }] } })
+      };
+    }
+
+    /* ── In-place update (no full re-render, just DOM patches) ── */
+    function _mpUpdatePanels(sym, snap) {
+      const id = sym.replace(/[^A-Za-z0-9]/g, '_');
+      const fmtP = v => v != null ? Number(v).toLocaleString('en-IN',{maximumFractionDigits:2}) : '—';
+      const fmtK = v => { if(v==null)return '—'; const a=Math.abs(v),s=v<0?'-':''; return a>=1e7?s+(a/1e7).toFixed(2)+'Cr':a>=1e5?s+(a/1e5).toFixed(2)+'L':a>=1000?s+(a/1000).toFixed(1)+'K':s+a.toFixed(0); };
+      const fmtSgn = v => v==null?'—':((v>0?'+':'')+fmtK(v));
+      const $  = sel => document.getElementById(sel);
+      const set = (id2, val) => { const e = $(id2); if (e) e.textContent = val; };
+
+      const BMAP = { BULLISH:'mp-b-bull',BEARISH:'mp-b-bear',NEUTRAL:'mp-b-neu',WAITING:'mp-b-neu',
+        ABOVE_VWAP:'mp-b-bull',BELOW_VWAP:'mp-b-bear',AT_VWAP:'mp-b-neu',
+        STRONG_BUY_PRESSURE:'mp-b-bull',BUY_PRESSURE:'mp-b-bull',ASK_WALL_ABSORBED:'mp-b-bull',
+        STRONG_SELL_PRESSURE:'mp-b-bear',SELL_PRESSURE:'mp-b-bear',BID_WALL_ABSORBED:'mp-b-bear',
+        BALANCED:'mp-b-neu',FRESH_POSITIONS:'mp-b-bull',WEAK_TREND:'mp-b-warn',
+        UNWINDING:'mp-b-bear',INDECISION:'mp-b-neu',NO_DATA:'mp-b-neu',
+        STRONG_BULL:'mp-b-bull',MILD_BULL:'mp-b-bull',MILD_BEAR:'mp-b-bear',STRONG_BEAR:'mp-b-bear',
+        RISING:'mp-b-bull',FALLING:'mp-b-bear',FLAT:'mp-b-neu',CLOSED:'mp-b-neu',OFF_HOURS:'mp-b-neu' };
+      const bc = s => BMAP[s] || 'mp-b-neu';
+      const setBadge = (id2, sig) => { const e = $(id2); if (!e) return; e.textContent = sig; e.className = 'mp-badge ' + bc(sig); };
+
+      // LTP + change
+      const ltp = snap.ltp != null ? '₹' + Number(snap.ltp).toLocaleString('en-IN',{maximumFractionDigits:2}) : '—';
+      const chgPct = snap.change_pct != null ? snap.change_pct : null;
+      set(`mp-ltp-${id}`,  ltp);
+      const chgEl = $(`mp-chg-${id}`);
+      if (chgEl && chgPct != null) {
+        chgEl.textContent = (chgPct>=0?'+':'')+chgPct.toFixed(2)+'%';
+        chgEl.className = chgPct >= 0 ? 'bull' : 'bear';
+      }
+      // OHLC
+      set(`mp-pre-${id}`, `PREV: ${fmtP(snap.prev_close)} \u00a0 O: ${fmtP(snap.open)} \u00a0 H: ${fmtP(snap.high)} \u00a0 L: ${fmtP(snap.low)}`);
+      // CVD
+      set(`mp-cvd-${id}`,   fmtSgn(snap.cvd));
+      set(`mp-bvol-${id}`,  fmtK(snap.buy_vol));
+      set(`mp-svol-${id}`,  fmtK(snap.sell_vol));
+      set(`mp-ticks-${id}`, snap.ticks != null ? snap.ticks : 'N/A');
+      setBadge(`mp-cvdsig-${id}`, snap.cvd_signal || 'WAITING');
+      // VWAP
+      set(`mp-vwap-${id}`,  fmtP(snap.vwap));
+      set(`mp-vup-${id}`,   fmtP(snap.vwap_upper));
+      set(`mp-vdn-${id}`,   fmtP(snap.vwap_lower));
+      set(`mp-vtrd-${id}`,  snap.vol_trend || '—');
+      setBadge(`mp-vwapsig-${id}`, snap.vwap_signal || 'WAITING');
+      // Order Book
+      set(`mp-t5imb-${id}`, snap.top5_imb != null ? (snap.top5_imb>=0?'+':'')+snap.top5_imb.toFixed(1)+'%' : 'N/A');
+      set(`mp-fimb-${id}`,  snap.full_imb  != null ? (snap.full_imb>=0?'+':'')+snap.full_imb.toFixed(1)+'%'  : 'N/A');
+      set(`mp-bq-${id}`,    fmtK(snap.bid_qty));
+      set(`mp-aq-${id}`,    fmtK(snap.ask_qty));
+      const bp = snap.bid_pct != null ? Math.min(100,Math.max(0,snap.bid_pct)) : null;
+      if (bp != null) {
+        set(`mp-bidpct-${id}`, bp.toFixed(0)+'%');
+        set(`mp-askpct-${id}`, (100-bp).toFixed(0)+'%');
+        const bar = $(`mp-imbbar-${id}`);
+        if (bar) { bar.style.width = bp+'%'; bar.style.background = bp>55?'#22c55e':bp<45?'#ef4444':'var(--t3)'; }
+      }
+      // CVD-vs-Book conflict badge
+      const cvdSig2  = snap.cvd_signal  || '';
+      const bookSig2 = snap.book_signal || '';
+      const cvdBull2  = cvdSig2.includes('BULL')  || cvdSig2 === 'BUY_PRESSURE';
+      const cvdBear2  = cvdSig2.includes('BEAR')  || cvdSig2 === 'SELL_PRESSURE';
+      const bookBull2 = bookSig2.includes('BUY')  || bookSig2 === 'BID_WALL_ABSORBED';
+      const bookBear2 = bookSig2.includes('SELL') || bookSig2 === 'ASK_WALL_ABSORBED';
+      const conflict2 = (cvdBull2 && bookBear2) || (cvdBear2 && bookBull2);
+      setBadge(`mp-booksig-${id}`, bookSig2 || 'WAITING');
+      // conflict badge injected inline with panel title — update via re-check
+      const titleEl = $(`mp-booksig-${id}`) && $(`mp-booksig-${id}`).closest('.mp-panel');
+      if (titleEl) {
+        let cb = titleEl.querySelector('.mp-conflict-badge');
+        if (conflict2 && !cb) {
+          cb = document.createElement('span');
+          cb.className = 'mp-conflict-badge';
+          cb.title = 'CVD and Order Book disagree — possible spoof';
+          titleEl.querySelector('.mp-panel-title').appendChild(cb);
+        }
+        if (cb) cb.textContent = conflict2 ? '⚠️ CVD/Book Conflict' : '';
+        if (cb && !conflict2) cb.remove();
+      }
+      // OI
+      set(`mp-oi-${id}`,    fmtK(snap.oi));
+      set(`mp-oichg-${id}`, fmtSgn(snap.oi_change));
+      set(`mp-oivol-${id}`, fmtK(snap.oi_volume));
+      setBadge(`mp-oisig-${id}`, snap.oi_signal || 'WAITING');
+      set(`mp-oidesc-${id}`, snap.oi_description || '');
+      // Overall
+      setBadge(`mp-overall-${id}`, snap.overall_signal || 'WAITING');
+
+      // Update charts
+      if (_mpCharts[sym]) {
+        const ts = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        const MAX_PTS = 60;
+        const push = (chart, dsIdx, val) => {
+          if (val == null) return;
+          chart.data.labels.push(ts);
+          chart.data.datasets[dsIdx].data.push(val);
+          if (chart.data.labels.length > MAX_PTS) { chart.data.labels.shift(); chart.data.datasets.forEach(d => d.data.shift()); }
+        };
+        if (snap.cvd != null)  push(_mpCharts[sym].cvd, 0, snap.cvd);
+        if (snap.vwap != null) push(_mpCharts[sym].vwap, 0, snap.vwap);
+        if (snap.ltp != null)  push(_mpCharts[sym].vwap, 1, snap.ltp);
+        if (snap.oi != null)   push(_mpCharts[sym].oi,   0, snap.oi);
+        _mpCharts[sym].cvd.update('none');
+        _mpCharts[sym].vwap.update('none');
+        _mpCharts[sym].oi.update('none');
       }
     }
 
@@ -7883,9 +9134,18 @@
         if (data && data.stocks && Array.isArray(data.stocks)) {
           data.stocks.forEach(s => {
             if (map.has(s.tradingsymbol)) {
-              map.get(s.tradingsymbol).name = s.name || s.tradingsymbol;
+              const item = map.get(s.tradingsymbol);
+              item.name = s.name || s.tradingsymbol;
+              item.token = s.instrument_token || s.token;
+              item.exchange = s.exchange || 'NSE';
             } else {
-              map.set(s.tradingsymbol, { sym: s.tradingsymbol, name: s.name || s.tradingsymbol, tag: 'F&O' });
+              map.set(s.tradingsymbol, {
+                sym: s.tradingsymbol,
+                name: s.name || s.tradingsymbol,
+                tag: 'F&O',
+                token: s.instrument_token || s.token,
+                exchange: s.exchange || 'NSE'
+              });
             }
           });
           _oiSymbolList = Array.from(map.values());
@@ -8109,6 +9369,13 @@
       if (!container || !data) return;
 
       const sym = data.symbol || _activeOIHeatmapSym || '—';
+      // Gap 1+2 fix: clear Map on new trade date; never write junk '—' key
+      const _todayStr = new Date().toISOString().slice(0, 10);
+      if (_prevOiChgPctDate !== _todayStr) {
+        Object.keys(_prevOiChgPctMap).forEach(k => delete _prevOiChgPctMap[k]);
+        _prevOiChgPctDate = _todayStr;
+      }
+      const _validSym = !!(sym && sym !== '—');
       const ltp = data.ltp != null ? Number(data.ltp) : 0;
       const priceChg = data.price_change_pct != null ? Number(data.price_change_pct) : 0;
       const chgCls = priceChg > 0 ? 'bull' : (priceChg < 0 ? 'bear' : 'neu');
@@ -8150,6 +9417,12 @@
       const fOi = f.oi || currOI;
       const fOiPrev = f.oi_prev || prevOI;
       const fOiChgPct = f.oi_change_pct ?? oiChgPct;
+      // Gap 3 fix: pre-compute arrow once — used in both strip card and detail row
+      const _prevOiPct = _validSym ? (_prevOiChgPctMap[sym] ?? fOiChgPct) : fOiChgPct;
+      const _oiDelta   = fOiChgPct - _prevOiPct;
+      const _oiArr     = _oiDelta > 0.01 ? '▲' : _oiDelta < -0.01 ? '▼' : '';
+      const _oiArrCls  = _oiDelta > 0.01 ? 'bull' : 'bear';
+      if (_validSym) _prevOiChgPctMap[sym] = fOiChgPct;  // update once per render cycle
 
       // Layer 3 ATM±5 Engine
       const strikes = data.strikes || {};
@@ -8270,7 +9543,7 @@
               </div>
               <div class="oi-hm-strip-card">
                 <div class="oi-hm-strip-lbl">OI CHANGE %</div>
-                <div class="oi-hm-strip-val ${fOiChgPct >= 0 ? 'bull' : 'bear'}">${fOiChgPct >= 0 ? '+' : ''}${fOiChgPct.toFixed(2)}%</div>
+                <div class="oi-hm-strip-val ${fOiChgPct >= 0 ? 'bull' : 'bear'}">${fOiChgPct >= 0 ? '+' : ''}${fOiChgPct.toFixed(2)}%${_oiArr ? ` <span class="${_oiArrCls}" style="font-size:9px;">${_oiArr}</span>` : ''}</div>
                 <div class="oi-hm-strip-sub">${formatOICompact(fOi)} / ${formatOICompact(fOiPrev)}</div>
               </div>
               <div class="oi-hm-strip-card">
@@ -8328,7 +9601,7 @@
               </div>
               <div style="font-size:8px;display:flex;justify-content:space-between;margin-top:1px;">
                 <span style="color:var(--t3);">Futures OI Change %:</span>
-                <span class="${fOiChgPct >= 0 ? 'bull' : 'bear'}" style="font-weight:700;">${fOiChgPct >= 0 ? '+' : ''}${fOiChgPct.toFixed(2)}%</span>
+                <span class="${fOiChgPct >= 0 ? 'bull' : 'bear'}" style="font-weight:700;">${fOiChgPct >= 0 ? '+' : ''}${fOiChgPct.toFixed(2)}%${_oiArr ? ` <span class="${_oiArrCls}" style="font-size:9px;">${_oiArr}</span>` : ''}</span>
               </div>
             </div>
 
@@ -9205,6 +10478,7 @@
 
     function applyCrossoverData(data) {
       if (!data || !data.crossovers) return;
+      window._crossoverMap = data.crossovers;
       const { bulls, bears } = mapCrossoversToBB(data);
       BULLS = bulls;
       BEARS = bears;
@@ -9303,21 +10577,75 @@
         const res = await fetch(url);
         if (!res.ok) return;
         const data = await res.json();
+        if (data.status === 'loading') {
+          _premEodLoading = true;
+          _premEodProgress = Number(data.progress_pct || 0);
+          _premEodElapsed = Number(data.elapsed_secs || 0);
+          _premEodProcessed = Number(data.processed || 0);
+          _premEodTotal = Number(data.total || 0);
+          if (_activeAlertTab === 'prem') renderAlerts();
+          _startPremProgressPoller(dateStr);
+          return;
+        } else {
+          _premEodLoading = false;
+          _stopPremProgressPoller();
+        }
         if (data.prem_spikes && Array.isArray(data.prem_spikes)) {
           PREM_ALERTS = data.prem_spikes;
+        }
+        if (data.fut_spikes && Array.isArray(data.fut_spikes)) {
+          _fsAlerts = data.fut_spikes;
+          _fsIsEOD = true;
+          _fsEODDate = data.date || '';
         }
         if (data.live_breakouts && Array.isArray(data.live_breakouts)) {
           BREAKOUT_ALERTS = data.live_breakouts;
         }
-        if (_activeAlertTab === 'prem' || _activeAlertTab === 'brk_events') {
-          renderAlerts();
+        if (_activeAlertTab === 'prem' || _activeAlertTab === 'fut_spikes' || _activeAlertTab === 'brk_events') {
+          if (_activeAlertTab === 'fut_spikes') _fsRender();
+          else renderAlerts();
         }
+        const fsCnt = (typeof _fsAlerts !== 'undefined') ? _fsAlerts.length : 0;
         const el = document.getElementById('stat-alerts');
-        if (el) el.textContent = ALERTS.length + PREM_ALERTS.length + BREAKOUT_ALERTS.length;
+        if (el) el.textContent = ALERTS.length + PREM_ALERTS.length + fsCnt + BREAKOUT_ALERTS.length;
         const sub = document.getElementById('stat-alerts-sub');
-        if (sub) sub.textContent = `Prem: ${PREM_ALERTS.length} · Brk: ${BREAKOUT_ALERTS.length} · A: ${ALERTS.filter(a => a.q === 'A').length}`;
+        if (sub) sub.textContent = `Prem: ${PREM_ALERTS.length} · Fut: ${fsCnt} · Brk: ${BREAKOUT_ALERTS.length} · A: ${ALERTS.filter(a => a.q === 'A').length}`;
       } catch (e) {
         console.warn('[360] EOD Alert Summary fetch error', e);
+      }
+    }
+
+    function _startPremProgressPoller(dateStr) {
+      if (_premProgressTimer) return;
+      _premProgressTimer = setInterval(async () => {
+        if (!_isEodMode || !_premEodLoading) {
+          _stopPremProgressPoller();
+          return;
+        }
+        try {
+          const res = await fetch('/api/option-gainers-alerts/status');
+          if (!res.ok) return;
+          const st = await res.json();
+          if (st.eod_snapshot_loading) {
+            _premEodLoading = true;
+            _premEodProgress = Number(st.eod_progress_pct || 0);
+            _premEodElapsed = Number(st.eod_elapsed_secs || 0);
+            _premEodProcessed = Number(st.eod_processed || 0);
+            _premEodTotal = Number(st.eod_total || 0);
+            if (_activeAlertTab === 'prem') renderPremSpikesTable();
+          } else {
+            _stopPremProgressPoller();
+            _premEodLoading = false;
+            fetchEodAlertSummary(dateStr);
+          }
+        } catch (e) { /* silent */ }
+      }, 2000);
+    }
+
+    function _stopPremProgressPoller() {
+      if (_premProgressTimer) {
+        clearInterval(_premProgressTimer);
+        _premProgressTimer = null;
       }
     }
 

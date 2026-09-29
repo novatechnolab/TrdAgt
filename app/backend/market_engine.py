@@ -471,6 +471,10 @@ class SymbolProfiler:
         self.book   = OrderBookEngine()
         self.oi_vol = OIVolumeEngine()
 
+        # OHLC from Kite WS full-mode tick (ohlc.close = prev session close)
+        self._ohlc       : dict  = {}
+        self._change_pct : float | None = None
+
     def process_tick(self, tick: dict) -> None:
         price = tick.get("last_price", 0)
         qty   = tick.get("last_quantity") or tick.get("last_traded_quantity") or 0
@@ -481,6 +485,14 @@ class SymbolProfiler:
             self.vwap.process_tick(price, qty, ts)
 
         self.book.process_tick(tick)
+
+        # Extract OHLC from full-mode tick (ohlc.close = previous session close)
+        ohlc = tick.get("ohlc")
+        if ohlc and isinstance(ohlc, dict):
+            self._ohlc = ohlc
+            prev_close = ohlc.get("close") or 0
+            if prev_close and price:
+                self._change_pct = round((price - prev_close) / prev_close * 100, 2)
 
     def update_oi(self, quote: dict) -> None:
         oi  = quote.get("oi", 0) or 0
@@ -505,6 +517,12 @@ class SymbolProfiler:
             "exchange"  : self.exchange,
             "fo_token"  : self.fo_token,
             "last_price": cvd_snap.get("last_price"),
+            # OHLC — populated from Kite WS full-mode tick; null until first tick received
+            "prev_close" : self._ohlc.get("close"),
+            "open"       : self._ohlc.get("open"),
+            "high"       : self._ohlc.get("high"),
+            "low"        : self._ohlc.get("low"),
+            "change_pct" : self._change_pct,
             "cvd"       : cvd_snap,
             "vwap"      : vwap_snap,
             "order_book": book_snap,

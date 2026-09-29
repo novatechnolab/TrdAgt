@@ -2021,6 +2021,7 @@
           ...d,
           ltp: d.ltp || spurtRow.ltp,
           oi_change_pct: spurtRow.oi_change_pct,
+          futures_oi_change_pct: (d.futures_data || {}).oi_change_pct,
           arrowState: prevArrowState
         };
         // Only update DOM if still active tab
@@ -2121,6 +2122,11 @@
       const fOi = f.oi || currOI;
       const fOiPrev = f.oi_prev || f.oi || prevOI;
       const fOiChgPct = f.oi_change_pct ?? oiChgPct ?? 0;
+      const fOiArrow = fOiChgPct > 0
+        ? `<span class="${pclr(fOiChgPct)}" style="font-size:9px; font-weight:bold; margin-left:3px;">▲</span>`
+        : fOiChgPct < 0
+          ? `<span class="${pclr(fOiChgPct)}" style="font-size:9px; font-weight:bold; margin-left:3px;">▼</span>`
+          : '';
       const fBuildup = f.buildup || "–";
       const fElapsedStr = f.buildup_elapsed_str || "";
       const fSinceTs = f.buildup_since_ts || 0;
@@ -2160,7 +2166,7 @@
         </div>
         <div class="kv">
           <span class="kv-k">Futures OI Change %</span>
-          <span class="kv-v ${pclr(fOiChgPct)}">${sign(fOiChgPct)}${fmt(fOiChgPct)}%</span>
+          <span class="kv-v ${pclr(fOiChgPct)}">${sign(fOiChgPct)}${fmt(fOiChgPct)}%${fOiArrow}</span>
         </div>
       </div>`;
 

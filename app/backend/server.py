@@ -9,6 +9,9 @@ Usage:
 """
 
 import os
+import sys
+if __name__ == "__main__":
+    sys.modules["server"] = sys.modules[__name__]
 import json
 import logging
 import sqlite3
@@ -141,6 +144,7 @@ def get_agentic_orchestrator():
                 lazy_start_option_scanners()          # option gainers board data
                 lazy_start_option_gainers_alerts()    # premium spike alerts
                 lazy_start_ema_crossover_scanner()    # bulls/bears crossovers
+                lazy_start_futures_spike_scanner()    # futures velocity/spike alerts
                 _global_orchestrator = orch
                 # Fix5: Cache data_agent reference — eliminates per-tick lock acquisitions
                 global _agentic_data_agent
@@ -1360,13 +1364,17 @@ def start_kite_dependent_services(kite):
             print(f"  [Error] RVOL warm: {_ex}")
     threading.Thread(target=_run_rvol_warm, daemon=True, name="RVOLWarmThread").start()
 
-    # 7. Pre-Market Scanner
+     # 7. Pre-Market Scanner
     try:
         from pre_market_scanner import start_pre_market_scanner
         start_pre_market_scanner()
         print("  [OK] Pre-Market Scanner started.")
     except Exception as _e:
         print(f"  [Error] Pre-Market Scanner: {_e}")
+
+    # 7b. Futures Spike Alert Scanner (Kite-independent but started here so it
+    # fires at boot when Kite connects, not just when the orchestrator route is hit)
+    lazy_start_futures_spike_scanner()
 
     # 8. Automated F&O Scanner
     try:
@@ -1398,6 +1406,20 @@ def start_kite_dependent_services(kite):
             time.sleep(60)
 
     threading.Thread(target=_daily_baseline_scheduler_loop, daemon=True, name="DailyBaselineScheduler").start()
+
+    # ── Off-market EOD snapshot pre-warm check on startup ─────────────────────
+    def _startup_eod_snapshot_check():
+        try:
+            if not is_market_hours() and not is_premarket():
+                logging.info("[STARTUP] Outside market hours — checking EOD alert snapshots...")
+                from option_gainers_alerts import get_eod_snapshot as _prem_snap
+                from futures_spike_alerts import get_eod_snapshot as _fut_snap
+                _prem_snap()
+                _fut_snap()
+        except Exception as ex:
+            logging.warning(f"[STARTUP] EOD snapshot check failed: {ex}")
+
+    threading.Thread(target=_startup_eod_snapshot_check, daemon=True, name="StartupEODSnapshotCheck").start()
 
     print("[STARTUP] All Kite-dependent services launched.\n")
 
@@ -1494,6 +1516,49 @@ def lazy_start_option_gainers_alerts():
             except Exception as _e:
                 print(f"  [Error] Premium Gainers Alert Scanner: {_e}")
             _option_gainers_alerts_started = True
+
+# ── Futures Spike Alert Scanner ────────────────────────────────────────────────
+_futures_spike_started = False
+_futures_spike_lock    = threading.Lock()
+
+def lazy_start_futures_spike_scanner():
+    """One-shot guard to start the futures velocity/spike alert scanner.
+
+    The scanner reads from _fut_buildup_cache (populated by /api/futures-buildup)
+    and falls back to the DB snapshot (Fix C in futures_spike_alerts.py).
+    It does NOT make direct Kite API calls — removing the get_kite() guard
+    that was incorrectly blocking it when the Kite session wasn't ready at startup.
+    """
+    global _futures_spike_started
+    with _futures_spike_lock:
+        if _futures_spike_started:
+            return
+        _futures_spike_started = True
+
+    try:
+        from futures_spike_alerts import start_futures_spike_scanner
+        start_futures_spike_scanner()
+        # Seed _fut_buildup_cache from DB snapshot so the scanner has stock data
+        # immediately, without waiting for the UI to hit /api/futures-buildup.
+        try:
+            snapshot = _get_fut_buildup_db_snapshot()
+            if snapshot and snapshot.get("stocks"):
+                with _fut_buildup_lock:
+                    if _fut_buildup_cache.get("data") is None:
+                        _fut_buildup_cache["data"] = snapshot
+                        _fut_buildup_cache["ts"]   = time.time()
+                logging.info(
+                    f"[FutSpike] Pre-seeded _fut_buildup_cache with "
+                    f"{len(snapshot.get('stocks', []))} stocks from DB snapshot."
+                )
+        except Exception as _seed_err:
+            logging.warning(f"[FutSpike] Cache pre-seed failed (non-fatal): {_seed_err}")
+        print("  [OK] Futures Spike Alert Scanner started.")
+    except Exception as _e:
+        print(f"  [Error] Futures Spike Alert Scanner: {_e}")
+        with _futures_spike_lock:
+            _futures_spike_started = False  # allow retry on next call if import failed
+
 
 # ══════════════════════════════════════════════════════════════
 # ── Kite client helper ──
@@ -5423,17 +5488,23 @@ def option_gainers_alerts():
             })
 
         after = request.args.get('after', type=int)
-        if after is None and not is_market_hours() and not is_premarket():
+        if (after is None or after == 0) and not is_market_hours() and not is_premarket():
             from option_gainers_alerts import get_eod_snapshot, is_eod_snapshot_running
             snapshot = get_eod_snapshot()
             if snapshot is not None:
                 return jsonify(snapshot)
             if is_eod_snapshot_running():
+                from option_gainers_alerts import get_status as _get_prem_status
+                _st = _get_prem_status()
                 return jsonify({
                     "status": "loading",
                     "alerts": [],
                     "is_eod_snapshot": True,
-                    "message": "Reconstructing Premium Spike EOD snapshot"
+                    "message": "Reconstructing Premium Spike EOD snapshot",
+                    "progress_pct": _st.get("eod_progress_pct", 0.0),
+                    "elapsed_secs": _st.get("eod_elapsed_secs", 0.0),
+                    "processed": _st.get("eod_processed", 0),
+                    "total": _st.get("eod_total", 0),
                 })
         return jsonify({"alerts": get_alerts(after=after)})
     except Exception as e:
@@ -5464,6 +5535,62 @@ def option_gainers_alerts_clear():
         return jsonify({"error": str(e), "ok": False}), 500
 
 
+# ── Futures Spike Alerts ───────────────────────────────────────────────────────
+@app.route('/api/futures-spike-alerts')
+def futures_spike_alerts_api():
+    """Intraday futures velocity/OI-burst alert feed. Incremental via ?after=<seq>."""
+    lazy_start_futures_spike_scanner()
+    try:
+        from futures_spike_alerts import (
+            get_alerts as _fsa_get,
+            get_alerts_from_db_by_date as _fsa_db,
+            get_eod_snapshot as _fsa_eod,
+            is_eod_snapshot_running as _fsa_eod_running,
+        )
+        date_str = request.args.get('date')
+        if date_str:
+            return jsonify({"alerts": _fsa_db(date_str), "trade_date": date_str, "is_historical": True})
+
+        after = request.args.get('after', type=int)
+        # Off-market: serve EOD snapshot (same pattern as premium spikes route)
+        if (after is None or after == 0) and not is_market_hours() and not is_premarket():
+            snapshot = _fsa_eod()
+            if snapshot is not None:
+                return jsonify(snapshot)
+            if _fsa_eod_running():
+                return jsonify({
+                    "status":          "loading",
+                    "alerts":          [],
+                    "is_eod_snapshot": True,
+                    "message":         "Reconstructing Futures Spike EOD snapshot from database…"
+                })
+        return jsonify({"alerts": _fsa_get(after=after)})
+    except Exception as e:
+        logging.error(f"[FutSpike API] Exception: {e}")
+        return jsonify({"error": str(e), "alerts": []}), 500
+
+
+@app.route('/api/futures-spike-alerts/status')
+def futures_spike_alerts_status():
+    lazy_start_futures_spike_scanner()
+    try:
+        from futures_spike_alerts import get_status as _fsa_status
+        return jsonify(_fsa_status())
+    except Exception as e:
+        return jsonify({"error": str(e), "status": "error"}), 500
+
+
+@app.route('/api/futures-spike-alerts/clear', methods=['POST'])
+def futures_spike_alerts_clear():
+    lazy_start_futures_spike_scanner()
+    try:
+        from futures_spike_alerts import clear_alerts as _fsa_clear
+        _fsa_clear()
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"error": str(e), "ok": False}), 500
+
+
 @app.route('/api/eod-alert-summary')
 def api_eod_alert_summary():
     """
@@ -5479,7 +5606,16 @@ def api_eod_alert_summary():
         return jsonify({"error": "EOD summary only available after market close", "ok": False}), 403
 
     try:
-        from option_gainers_alerts import get_alerts_from_db_by_date, _expected_trading_date as _prem_expected_date
+        from option_gainers_alerts import (
+            get_alerts_from_db_by_date,
+            get_eod_snapshot as get_prem_eod_snapshot,
+            is_eod_snapshot_running as is_prem_eod_running,
+        )
+        from futures_spike_alerts import (
+            get_alerts_from_db_by_date as get_fut_alerts_from_db_by_date,
+            get_eod_snapshot as get_fut_eod_snapshot,
+            is_eod_snapshot_running as is_fut_eod_running,
+        )
         from ema_crossover_scanner import get_breakout_alerts_from_db_by_date, _get_expected_trading_date
         from session_utils import now_ist
 
@@ -5496,13 +5632,38 @@ def api_eod_alert_summary():
             date_str = _get_expected_trading_date(now).strftime("%Y-%m-%d")
 
         prem_spikes = get_alerts_from_db_by_date(date_str)
+        if not prem_spikes:
+            prem_snap = get_prem_eod_snapshot()
+            if prem_snap and prem_snap.get("alerts"):
+                prem_spikes = prem_snap["alerts"]
+
+        fut_spikes = get_fut_alerts_from_db_by_date(date_str)
+        if not fut_spikes:
+            fut_snap = get_fut_eod_snapshot()
+            if fut_snap and fut_snap.get("alerts"):
+                fut_spikes = fut_snap["alerts"]
+
         live_breakouts = get_breakout_alerts_from_db_by_date(date_str)
+
+        is_rebuilding = is_prem_eod_running() or is_fut_eod_running()
+
+        prem_status = {}
+        if is_prem_eod_running():
+            from option_gainers_alerts import get_status as _get_prem_status
+            prem_status = _get_prem_status()
 
         return jsonify({
             "date": date_str,
+            "status": "loading" if (is_rebuilding and not prem_spikes and not fut_spikes) else "ready",
+            "progress_pct": prem_status.get("eod_progress_pct", 0.0),
+            "elapsed_secs": prem_status.get("eod_elapsed_secs", 0.0),
+            "processed": prem_status.get("eod_processed", 0),
+            "total": prem_status.get("eod_total", 0),
             "prem_spikes": prem_spikes,
+            "fut_spikes": fut_spikes,
             "live_breakouts": live_breakouts,
             "prem_total": len(prem_spikes),
+            "fut_total": len(fut_spikes),
             "breakout_total": len(live_breakouts),
             "is_eod_snapshot": True,
         })
