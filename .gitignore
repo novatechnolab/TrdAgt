@@ -53,3 +53,7 @@ volatility_threshold_recommendations.csv
 
 # Temp uploads
 app/uploads/pasted_*.png
+
+# Debug data artifacts
+*.csv
+app/backend/vol_imbalance_cache.json

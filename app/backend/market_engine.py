@@ -509,7 +509,7 @@ class SymbolProfiler:
         vwap_snap = self.vwap.snapshot()
         book_snap = self.book.snapshot()
         oi_snap   = self.oi_vol.snapshot()
-        overall   = self._overall_signal(cvd_snap, vwap_snap, book_snap, oi_snap)
+        overall   = self._overall_signal(cvd_snap, book_snap, oi_snap, self._change_pct)
 
         return {
             "symbol"    : self.symbol,
@@ -530,40 +530,62 @@ class SymbolProfiler:
             "overall"   : overall,
         }
 
-    def _overall_signal(self, cvd_s, vwap_s, book_s, oi_s) -> str:
+    def _overall_signal(self, cvd_s, book_s, oi_s, change_pct) -> str:
         """
-        Composite majority-vote across all 4 panels.
-        FIX: all new book signals now scored correctly.
+        Composite signal: direction from daily % change (actual price trend),
+        strength from volume momentum + order flow (CVD, Book, OI).
+        VWAP is removed from signal criteria — displayed in UI only.
+
+        Direction:
+          change_pct > +0.2%  -> BULL
+          change_pct < -0.2%  -> BEAR
+          within +-0.2%       -> NEUTRAL base
+
+        Strength (0-3 points):
+          +1  CVD bias is BULLISH (volume momentum)
+          +1  Order Book is buy-side dominant
+          +1  OI shows committed buildup (LONG_BUILDUP or SHORT_BUILDUP)
+
+        Signal matrix:
+          strength 0              -> NEUTRAL
+          BULL dir + strength 1-2 -> MILD_BULL
+          BULL dir + strength 3   -> STRONG_BULL
+          BEAR dir + strength 1-2 -> MILD_BEAR
+          BEAR dir + strength 3   -> STRONG_BEAR
         """
-        bull = 0
-        bear = 0
+        # 1. Direction from daily % change (actual price trend)
+        pct = change_pct or 0.0
+        if pct > 0.2:
+            direction = "BULL"
+        elif pct < -0.2:
+            direction = "BEAR"
+        else:
+            direction = "NEUTRAL"
 
-        # CVD
-        if cvd_s["bias"] == "BULLISH":  bull += 1
-        elif cvd_s["bias"] == "BEARISH": bear += 1
+        # 2. Strength from volume + order flow (0-3)
+        strength = 0
 
-        # VWAP
-        if vwap_s["signal"] in ("BULLISH", "ABOVE_VWAP"):    bull += 1
-        elif vwap_s["signal"] in ("BEARISH", "BELOW_VWAP"):  bear += 1
+        # CVD - volume momentum
+        if cvd_s["bias"] == "BULLISH":
+            strength += 1
 
-        # Order Book — FIX: all signals mapped
+        # Order Book - live buy-side dominance
         book_sig = book_s["signal"]
         if book_sig in ("STRONG_BUY_PRESSURE", "BUY_PRESSURE", "ASK_WALL_ABSORBED"):
-            bull += 1
-        elif book_sig in ("STRONG_SELL_PRESSURE", "SELL_PRESSURE", "BID_WALL_ABSORBED"):
-            bear += 1
+            strength += 1
 
-        # OI + Volume — direction depends on CVD bias
+        # OI - only committed new positions count for strength
         oi_sig = oi_s["signal"]
-        if oi_sig in ("FRESH_POSITIONS", "UNWINDING"):
-            if cvd_s["bias"] == "BULLISH":  bull += 1
-            else:                            bear += 1
+        if oi_sig in ("LONG_BUILDUP", "SHORT_BUILDUP"):
+            strength += 1
 
-        if bull >= 3:   return "STRONG_BULL"
-        if bear >= 3:   return "STRONG_BEAR"
-        if bull > bear: return "MILD_BULL"
-        if bear > bull: return "MILD_BEAR"
-        return "NEUTRAL"
+        # 3. Combine direction x strength
+        if direction == "NEUTRAL" or strength == 0:
+            return "NEUTRAL"
+        if direction == "BULL":
+            return "STRONG_BULL" if strength >= 3 else "MILD_BULL"
+        else:  # BEAR
+            return "STRONG_BEAR" if strength >= 3 else "MILD_BEAR"
 
     def reset(self):
         # FIX: OrderBookEngine now also reset

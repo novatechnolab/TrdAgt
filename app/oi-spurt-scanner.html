@@ -6,8 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OI Spurt Scanner — TradeSignal</title>
   <link
-    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;800&display=swap"
     rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
       --bg: #08090f;
@@ -623,15 +624,12 @@
       opacity: .25;
     }
 
-    /* Detail sections */
     .det-header {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 12px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--border);
+      gap: 12px;
+      margin-bottom: 8px;
     }
 
     .det-sym-group {
@@ -815,10 +813,10 @@
       background: var(--red);
     }
 
-    /* 2-Row Layer Analytics Layout & ATM +- 5 Engine Subgrid */
+    /* 3-Column Layer Analytics Layout & ATM +- 5 Engine Subgrid */
     .layer-row1-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1.25fr;
       gap: 6px;
       margin-bottom: 6px;
     }
@@ -830,7 +828,7 @@
       margin-top: 4px;
     }
 
-    @media (max-width: 768px) {
+    @media (max-width: 900px) {
       .layer-row1-grid {
         grid-template-columns: 1fr !important;
       }
@@ -839,6 +837,232 @@
         grid-template-columns: 1fr !important;
       }
     }
+
+    /* Market Profiler embedded card styles — exact match to standalone profiler */
+    #mp-card {
+      background: #ffffff !important;
+      border: 1px solid #e2e8f0 !important;
+      border-radius: 10px !important;
+      padding: 14px 16px !important;
+      color: #000000 !important;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06) !important;
+      font-family: 'Inter', sans-serif !important;
+      margin-bottom: 0;
+    }
+    #mp-card .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 10px;
+    }
+    #mp-card .sym-title {
+      font-size: 22px;
+      font-weight: 700;
+      font-family: 'IBM Plex Mono', monospace;
+      letter-spacing: -0.5px;
+      color: #000000;
+    }
+    #mp-card .ltp {
+      font-size: 20px;
+      font-weight: 600;
+      font-family: 'IBM Plex Mono', monospace;
+      color: #079669;
+    }
+    #mp-card .badge {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-weight: 700;
+      white-space: nowrap;
+      letter-spacing: 0.5px;
+    }
+    #mp-card .b-bull {
+      background: rgba(7,150,105,0.12) !important;
+      color: #079669 !important;
+      border: 1px solid rgba(7,150,105,0.25) !important;
+    }
+    #mp-card .b-bear {
+      background: rgba(220,38,38,0.12) !important;
+      color: #dc2626 !important;
+      border: 1px solid rgba(220,38,38,0.25) !important;
+    }
+    #mp-card .b-neutral {
+      background: rgba(92,107,138,0.12) !important;
+      color: #111827 !important;
+      border: 1px solid rgba(92,107,138,0.25) !important;
+    }
+    #mp-card .b-warn {
+      background: rgba(194,124,14,0.12) !important;
+      color: #c27c0e !important;
+      border: 1px solid rgba(194,124,14,0.25) !important;
+    }
+    #mp-card .btn-reset {
+      background: #f0f4f8;
+      border: 1px solid #e2e8f0;
+      color: #111827;
+      font-size: 9px;
+      padding: 3px 9px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: 'IBM Plex Mono', monospace;
+      letter-spacing: 0.5px;
+      font-weight: 600;
+      transition: background 0.15s;
+    }
+    #mp-card .btn-reset:hover { background: #e2e8f0; }
+    #mp-card .btn-close {
+      background: #dc2626;
+      border: none;
+      color: #fff;
+      font-size: 13px;
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      cursor: pointer;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #mp-card .pre-stats {
+      display: none;
+      gap: 14px;
+      font-size: 10px;
+      color: #111827;
+      font-family: 'IBM Plex Mono', monospace;
+      padding: 5px 0 2px;
+      flex-wrap: wrap;
+    }
+    #mp-card .pre-stats b { color: #000000; font-weight: 600; }
+    #mp-card .panels {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      min-width: 0;
+      margin-top: 10px;
+    }
+    #mp-card .panel {
+      background: #f7f9fc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      position: relative;
+      min-width: 0;
+    }
+    #mp-card .panel-title {
+      font-size: 9px;
+      font-weight: 700;
+      color: #111827;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 6px;
+    }
+    #mp-card .stat-row { display: flex; gap: 18px; flex-wrap: wrap; }
+    #mp-card .stat { display: flex; flex-direction: column; gap: 3px; }
+    #mp-card .stat-label {
+      font-size: 8px;
+      font-weight: 600;
+      color: #111827;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+    }
+    #mp-card .stat-val {
+      font-size: 17px;
+      font-weight: 600;
+      font-family: 'IBM Plex Mono', monospace;
+      color: #000000;
+      line-height: 1.1;
+    }
+    #mp-card .stat-val.bull { color: #079669; }
+    #mp-card .stat-val.bear { color: #dc2626; }
+    #mp-card .book-grid {
+      display: grid;
+      grid-template-columns: 1fr 58px 1fr;
+      gap: 1px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 9px;
+      margin-top: 4px;
+    }
+    #mp-card .bh {
+      color: #111827;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 3px;
+      margin-bottom: 2px;
+    }
+    #mp-card .bq, #mp-card .aq { position: relative; overflow: hidden; z-index: 1; padding: 1px 0; color: #000; }
+    #mp-card .wall-tag {
+      background: #c27c0e;
+      color: #fff;
+      font-size: 7px;
+      padding: 1px 3px;
+      border-radius: 2px;
+      margin-left: 3px;
+      letter-spacing: 0.8px;
+    }
+    #mp-card .lvl-cluster-bid { background: rgba(7,150,105,0.12); }
+    #mp-card .lvl-cluster-ask { background: rgba(220,38,38,0.12); }
+    #mp-card .lvl-wall-bid    { background: rgba(7,150,105,0.28); font-weight: 700; }
+    #mp-card .lvl-wall-ask    { background: rgba(220,38,38,0.28); font-weight: 700; }
+    #mp-card .lvl-absorbed    { background: rgba(194,124,14,0.15); color: #c27c0e; font-style: italic; }
+    #mp-card .vol-bar-wrap {
+      position: relative;
+      width: 32px;
+      height: 5px;
+      background: #e2e8f0;
+      border-radius: 2px;
+      display: inline-block;
+      vertical-align: middle;
+      margin: 0 2px;
+    }
+    #mp-card .vol-bar      { position: absolute; top: 0; height: 100%; border-radius: 2px; }
+    #mp-card .vol-bar-bid  { right: 0; background: rgba(7,150,105,0.55); }
+    #mp-card .vol-bar-ask  { left: 0;  background: rgba(220,38,38,0.55); }
+    #mp-card .imb-bar-row  {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      margin: 4px 0;
+    }
+    #mp-card .imb-track    { flex: 1; height: 7px; background: #e2e8f0; border-radius: 4px; overflow: hidden; }
+    #mp-card .imb-fill     { height: 100%; transition: width 0.3s ease; border-radius: 4px; }
+    #mp-card .oi-desc      { font-size: 10px; color: #111827; margin-top: 4px; }
+    #mp-card .charts-row   {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      min-width: 0;
+      margin-top: 10px;
+    }
+    #mp-card .chart-box    {
+      background: #f7f9fc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 8px 10px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    #mp-card .chart-label  {
+      font-size: 9px;
+      font-weight: 700;
+      color: #111827;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+    #mp-card .chart-canvas { height: 90px; position: relative; width: 100%; min-width: 0; }
 
     .layer-title {
       font-size: 10px;
@@ -1697,22 +1921,22 @@
 
     // B2 FIX: Convert to IST using UTC offset math — browser clock may not be IST
     function isMarketOpen() {
-      const now   = new Date();
+      const now = new Date();
       const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
-      const ist   = new Date(utcMs + (5.5 * 3600000));  // UTC+5:30
-      const day   = ist.getDay(); // 0=Sun, 6=Sat
+      const ist = new Date(utcMs + (5.5 * 3600000));  // UTC+5:30
+      const day = ist.getDay(); // 0=Sun, 6=Sat
       if (day === 0 || day === 6) return false;
-      const mins  = ist.getHours() * 60 + ist.getMinutes();
+      const mins = ist.getHours() * 60 + ist.getMinutes();
       return mins >= 9 * 60 + 15 && mins <= 15 * 60 + 40;  // 09:15–15:40 IST
     }
     // MCX/NCO commodity session: 09:00–23:30 IST Mon–Fri (night trading enabled)
     function isCommodityMarketOpen() {
-      const now   = new Date();
+      const now = new Date();
       const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
-      const ist   = new Date(utcMs + (5.5 * 3600000));
-      const day   = ist.getDay();
+      const ist = new Date(utcMs + (5.5 * 3600000));
+      const day = ist.getDay();
       if (day === 0 || day === 6) return false;
-      const mins  = ist.getHours() * 60 + ist.getMinutes();
+      const mins = ist.getHours() * 60 + ist.getMinutes();
       return mins >= 9 * 60 && mins <= 23 * 60 + 30;  // 09:00–23:30 IST
     }
 
@@ -1776,9 +2000,9 @@
           fetch('/api/oi/commodity-list').then(r => r.json()).catch(() => ({ commodities: [] }))
         ]);
         const commodities = (cmd.commodities || []).map(c => ({
-          sym:  c.tradingsymbol,
+          sym: c.tradingsymbol,
           name: `${c.name} · Exp ${c.expiry}`,
-          tag:  'MCX'
+          tag: 'MCX'
         }));
         // Equity + index entries unchanged; commodities appended after
         symbolList = [
@@ -1949,6 +2173,7 @@
       const spurtRow = spurtData.find(s => s.symbol === sym) || {};
       if (prevDetails[sym]) {
         wrap.innerHTML = buildDetail(sym, prevDetails[sym], spurtRow, {}, {});
+        startMarketProfiler(sym);
       } else {
         wrap.innerHTML = `<div class="loader"><div class="spinner"></div> Loading ${sym}…</div>`;
       }
@@ -1963,6 +2188,7 @@
     }
 
     function closeTab(sym) {
+      stopMarketProfiler(sym);
       if (tabTimers[sym]) {
         clearInterval(tabTimers[sym]);
         delete tabTimers[sym];
@@ -2026,8 +2252,22 @@
         };
         // Only update DOM if still active tab
         if (activeTab === sym) {
+          const mpCard = document.getElementById('mp-card');
+          const preserveMp = (mpCard && mpCurrentSym === sym);
+          if (preserveMp) {
+            mpCard.remove();
+          }
           wrap.innerHTML = buildDetail(sym, d, spurtRow, changes, prev);
           wrap.querySelector('.det-close')?.addEventListener('click', () => closeTab(sym));
+          if (preserveMp) {
+            const container = document.getElementById('mp-container');
+            if (container) {
+              container.innerHTML = '';
+              container.appendChild(mpCard);
+            }
+          } else {
+            startMarketProfiler(sym);
+          }
         }
       } catch (e) {
         if (activeTab !== sym) return;
@@ -2077,11 +2317,6 @@
       const { tag: pcrTag, cls: pcrCls, color: pcrColor } = getPCRLabel(pcr, isIndex);
       const dirCls = priceChg > 0 ? 'tag-green' : priceChg < 0 ? 'tag-red' : 'tag-yellow';
 
-      // Market hours banner (Indian market: Mon-Fri 9:15-15:40 IST)
-      const isMktOpen = d.market_open !== undefined ? d.market_open : isMarketOpen();
-      const tsStr = d.data_as_of ? new Date(d.data_as_of).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '';
-      const mktBanner = isMktOpen ? '' :
-        `<div style="background:rgba(217,119,6,.1);border:1px solid rgba(217,119,6,.3);border-radius:6px;padding:5px 10px;font-size:9px;color:var(--yellow);margin-bottom:8px;">🌙 Market closed — showing EOD snapshot ${tsStr ? '(' + tsStr + ' IST) ' : ''}&nbsp;|&nbsp; Live updates resume 9:15 AM IST</div>`;
 
       // strikePCR client-side lookup REMOVED — backend now provides r.strike_pcr directly
       // (previously rebuilt from chain_data here but was dead code after backend fix)
@@ -2426,88 +2661,53 @@
         `<div class="err-msg" style="font-size:9px">⚠ ${d.errors.join(' | ')}</div>` : '';
 
       return `
-    <!-- (a) Symbol + LTP header -->
-    ${mktBanner}
     <div class="det-header">
-      <div class="det-sym-group">
-        <span class="det-sym">${sym}</span>
-        <div class="det-live"><div class="dot"></div> LIVE · ${now}</div>
-      </div>
-
-      <!-- (b) LTP | (a) OI Change | (c) Max Pain | (f) Overall PCR -->
-      <div class="stat-strip">
-        <div class="stat-box ${changes.ltp ? 'changed' : ''}">
-          ${alertBadge(changes.ltp)}<div class="stat-label">LTP</div>
-          <div class="stat-val ${pclr(priceChg)}">${fmt(ltp)}</div>
-          <div class="stat-sub">${sign(priceChg)}${fmt(priceChg)}% today</div>
-        </div>
-        <div class="stat-box ${changes.oi_change_pct ? 'changed' : ''}">
-          ${alertBadge(changes.oi_change_pct)}<div class="stat-label">OI Change %</div>
-          <div class="stat-val pos">${oiChgPct != null ? '+' + fmt(oiChgPct) + '%' : '–'}</div>
-          <div class="stat-sub">${fmtOI(prevOI)} → ${fmtOI(currOI)}</div>
-        </div>
-        <div class="stat-box ${changes.max_pain ? 'changed' : ''}">
-          ${alertBadge(changes.max_pain)}<div class="stat-label">Max Pain</div>
-          <div class="stat-val kv-pivot">${d.max_pain ? fmt(d.max_pain, 0) : '–'}</div>
-          <div class="stat-sub">${d.max_pain && ltp ? (d.max_pain > ltp ? '▲ Above LTP' : '▼ Below LTP') : '–'}</div>
-        </div>
-        <div class="stat-box ${changes.pcr ? 'changed' : ''}">
-          ${alertBadge(changes.pcr)}<div class="stat-label">Overall PCR</div>
-          <div class="stat-val" style="color:${pcrColor}">${pcr != null ? fmt(pcr, 3) : '–'}</div>
-          <div class="stat-sub">
-            ${pcrTag}
-            ${prev.pcr != null && pcr != null ? (pcr > prev.pcr ? ' <span style="color:var(--green);font-weight:700">↑</span>' : pcr < prev.pcr ? ' <span style="color:var(--red);font-weight:700">↓</span>' : '') : ''}
-          </div>
-        </div>
-
-        <!-- Pivot Levels in header strip next to PCR -->
-        <div class="stat-box" style="min-width: 170px; max-width: 200px; padding: 4px 8px; display: flex; flex-direction: column; justify-content: space-between;">
-          <div class="stat-label" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px;">
-            <span>Pivot Levels</span>
-            <span>${pivotSrcBadge}</span>
-          </div>
+      <div class="det-sym-group" style="flex: 1;">
+        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+          <span class="det-sym">${sym}</span>
+          <span class="tag ${priceChg >= 0 ? 'tag-green' : 'tag-red'} ${changes.ltp ? 'changed' : ''}" style="position: relative;">
+            ${alertBadge(changes.ltp)}LTP: ${fmt(ltp)} (${sign(priceChg)}${fmt(priceChg)}%)
+          </span>
+          <span class="tag tag-green ${changes.oi_change_pct ? 'changed' : ''}" style="position: relative;">
+            ${alertBadge(changes.oi_change_pct)}OI Chg: ${oiChgPct != null ? '+' + fmt(oiChgPct) + '%' : '–'} (${fmtOI(prevOI)} → ${fmtOI(currOI)})
+          </span>
           ${pv.P ? `
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; font-size: 9px; line-height: 1.05;">
-              <div><span style="color:var(--muted2)">R3:</span> <span class="kv-res" style="font-weight:600">${fmt(pv.R3, 0)}</span></div>
-              <div><span style="color:var(--muted2)">S1:</span> <span class="kv-sup" style="font-weight:600">${fmt(pv.S1, 0)}</span></div>
-              <div><span style="color:var(--muted2)">R2:</span> <span class="kv-res" style="font-weight:600">${fmt(pv.R2, 0)}</span></div>
-              <div><span style="color:var(--muted2)">S2:</span> <span class="kv-sup" style="font-weight:600">${fmt(pv.S2, 0)}</span></div>
-              <div><span style="color:var(--muted2)">R1:</span> <span class="kv-res" style="font-weight:600">${fmt(pv.R1, 0)}</span></div>
-              <div><span style="color:var(--muted2)">S3:</span> <span class="kv-sup" style="font-weight:600">${fmt(pv.S3, 0)}</span></div>
-              <div style="grid-column: span 2; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 1px; text-align: center;">
-                <span style="color:var(--muted2)">PVT:</span> <span class="kv-pivot" style="font-weight:700">${fmt(pv.P, 0)}</span>
-              </div>
-            </div>
+            <span class="tag tag-blue" style="display: inline-flex; align-items: center; gap: 6px; padding: 2px 7px; font-size: 8.5px;">
+              <span><b>PVT:</b> <span class="kv-pivot" style="font-weight:700;">${fmt(pv.P, 0)}</span></span>
+              <span style="opacity: 0.85;"><b>R:</b> <span class="kv-res">${fmt(pv.R1, 0)}</span>/${fmt(pv.R2, 0)}/${fmt(pv.R3, 0)}</span>
+              <span style="opacity: 0.85;"><b>S:</b> <span class="kv-sup">${fmt(pv.S1, 0)}</span>/${fmt(pv.S2, 0)}/${fmt(pv.S3, 0)}</span>
+              <span>${pivotSrcBadge}</span>
+            </span>
           ` : `
-            <div style="color:var(--muted2); font-style:italic; font-size:8px; text-align:center; padding: 6px 0;">Kite Not Connected</div>
+            <span class="tag" style="padding: 2px 7px; font-size: 8px; color: var(--muted2);">Pivot: Kite Not Connected</span>
           `}
+          <span class="tag ${dirCls}">${priceChg > 0 ? '▲ Bullish' : priceChg < 0 ? '▼ Bearish' : '↔ Neutral'}</span>
+          ${pcr != null ? `<span class="tag ${pcrCls}">PCR: ${fmt(pcr, 2)} · ${pcrTag}</span>` : ''}
+          ${d.expiry ? `<span class="tag tag-blue">Expiry: ${d.expiry}</span>` : ''}
+          <div class="det-live"><div class="dot"></div> LIVE · ${now}</div>
         </div>
       </div>
 
       <button class="det-close">✕ Close</button>
     </div>
-    <!-- Tags: direction, PCR signal, expiry -->
-    <div class="tags">
-      <span class="tag ${dirCls}">${priceChg > 0 ? '▲ Bullish' : priceChg < 0 ? '▼ Bearish' : '↔ Neutral'}</span>
-      ${pcr != null ? `<span class="tag ${pcrCls}">PCR: ${fmt(pcr, 2)} · ${pcrTag}</span>` : ''}
-      ${d.expiry ? `<span class="tag tag-blue">Expiry: ${d.expiry}</span>` : ''}
-    </div>
     ${errHtml}
 
-    <div style="display: grid; grid-template-columns: 1fr 1.2fr; gap: 10px; align-items: start; margin-top: 10px;">
-      <!-- Column 1: Stacked Analytics, Pivots, Strike PCR, and Retail Action -->
-      <div style="display: flex; flex-direction: column; gap: 7px;">
-        <!-- 1) F&O 3-Layer Analytics in 3 Columns -->
-        <div class="sec-head" style="margin-top: 0; margin-bottom: 4px;">📊 F&amp;O 3-Layer Analytics</div>
-        <div class="layer-row1-grid">
-          ${layer1Html}
-          ${layer2Html}
-        </div>
-        <div style="margin-bottom: 4px;">
-          ${layer3Html}
-        </div>
+    <!-- 1) F&O 3-Layer Analytics in Single Row (3 Columns) -->
+    <div class="sec-head" style="margin-top: 10px; margin-bottom: 4px;">📊 F&amp;O 3-Layer Analytics</div>
+    <div class="layer-row1-grid" style="margin-bottom: 6px;">
+      ${layer1Html}
+      ${layer2Html}
+      ${layer3Html}
+    </div>
 
-        <!-- 3) Strike PCR Buildup Trap in 2 Columns -->
+    <!-- Side-by-Side Main Workspace: Heatmap (Left) & Market Profiler (Right) -->
+    <div style="display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px; align-items: start; margin-top: 6px;">
+      <!-- Left Column: OI Chain Heatmap, Strike PCR, Live Retail Action, AI Analysis -->
+      <div style="display: flex; flex-direction: column; gap: 7px; min-width: 0;">
+        <!-- 1) OI Chain Heatmap -->
+        ${buildHeatmap(sym, d.chain_data, ltp, d.max_pain, d.straddle, d.atm, d.expiry, d.pcr, prev.chain_data, prev.arrowState, d.dual_side_analysis, changes)}
+
+        <!-- 2) Strike PCR Buildup Trap in 2 Columns -->
         <div class="sec-head" style="margin-top: 4px; margin-bottom: 4px; padding-bottom: 2px;">(e) Strike PCR, Buildup, Trap</div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 4px;">
           <div class="card" style="margin-bottom: 0;">
@@ -2520,7 +2720,7 @@
           </div>
         </div>
 
-        <!-- 4) Live Retail Action and H Action in 2 Columns -->
+        <!-- 3) Live Retail Action and H Action in 2 Columns -->
         <div class="sec-head" style="margin-top: 4px; margin-bottom: 4px;">⚡ Live Retail Action &amp; H-Action Signal</div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 4px;">
           <div class="card" style="margin-bottom: 0;">
@@ -2550,17 +2750,8 @@
             <div style="margin-top:6px; font-size:9px; color:var(--muted); text-align:right">Aligned to 7-Profile Institutional Matrix</div>
           </div>
         </div>
-      </div>
 
-      <!-- Column 2: Heatmap and State Transition Conviction -->
-      <div style="display: flex; flex-direction: column; gap: 7px;">
-        <!-- 1) OI Chain Heatmap -->
-        ${buildHeatmap(sym, d.chain_data, ltp, d.max_pain, d.straddle, d.atm, d.expiry, d.pcr, prev.chain_data, prev.arrowState, d.dual_side_analysis, changes)}
-
-        <!-- 2) State Transition Conviction -->
-        ${transitionConvictionHtml}
-
-        <!-- 3) AI Heatmap Analysis -->
+        <!-- 4) AI Heatmap Analysis -->
         <div class="ai-analysis-panel">
           <button class="ai-analyze-btn ${aiAnalysisCache[sym]?.open ? 'open' : ''}" id="ai-btn-${sym}" onclick="runAiAnalysis('${sym}')">
             <span class="ai-btn-left">
@@ -2573,6 +2764,17 @@
             ${aiAnalysisCache[sym]?.html || ''}
           </div>
         </div>
+      </div>
+
+      <!-- Right Column: Market Profiler & State Transition Conviction -->
+      <div style="display: flex; flex-direction: column; gap: 7px; min-width: 0;">
+        <!-- 1) Market Profiler Container (Persistent, decoupled from 15s scan) -->
+        <div id="mp-container">
+          ${buildMarketProfilerHtml(sym)}
+        </div>
+
+        <!-- 2) State Transition Conviction -->
+        ${transitionConvictionHtml}
       </div>
     </div>`;
     }
@@ -2713,8 +2915,8 @@
         const peAct = r.pe_action || '';
         const actPri = a => a.includes('BUY') ? 2 : (a.includes('WAIT') || a.includes('PREPARE')) ? 1 : 0;
         const actText = (ceAct && peAct && ceAct !== peAct)
-            ? (actPri(ceAct) >= actPri(peAct) ? `${ceAct} / ${peAct}` : `${peAct} / ${ceAct}`)
-            : (ceAct || peAct || '');
+          ? (actPri(ceAct) >= actPri(peAct) ? `${ceAct} / ${peAct}` : `${peAct} / ${ceAct}`)
+          : (ceAct || peAct || '');
         const topAct = actPri(ceAct) >= actPri(peAct) ? (ceAct || peAct) : (peAct || ceAct);
         const actColor = topAct.includes('BUY') ? 'var(--green)' : topAct.includes('WAIT') ? 'var(--yellow)' : 'var(--muted)';
 
@@ -2971,6 +3173,484 @@
       }
       el.textContent = `⏱ ${str}`;
     }, 1000);
+
+    // ═══════════════════════════════════════════════════════════════════════════════
+    // MARKET PROFILER (CVD + VWAP + 20-Level Depth Order Book + OI/Vol + Sparklines)
+    // ═══════════════════════════════════════════════════════════════════════════════
+    let mpTimer = null;
+    let mpCharts = {};
+    let mpCurrentSym = null;
+    let mpCurrentToken = null;
+
+    const MP_BADGE_MAP = {
+      BULLISH:'b-bull', BEARISH:'b-bear', NEUTRAL:'b-neutral', WAITING:'b-neutral',
+      ABOVE_VWAP:'b-bull', BELOW_VWAP:'b-bear', AT_VWAP:'b-neutral',
+      STRONG_BUY_PRESSURE:'b-bull', BUY_PRESSURE:'b-bull', ASK_WALL_ABSORBED:'b-bull',
+      STRONG_SELL_PRESSURE:'b-bear', SELL_PRESSURE:'b-bear', BID_WALL_ABSORBED:'b-bear',
+      BALANCED:'b-neutral', FRESH_POSITIONS:'b-bull', WEAK_TREND:'b-warn',
+      UNWINDING:'b-bear', INDECISION:'b-neutral', NO_DATA:'b-neutral',
+      STRONG_BULL:'b-bull', MILD_BULL:'b-bull', MILD_BEAR:'b-bear', STRONG_BEAR:'b-bear',
+      RISING:'b-bull', FALLING:'b-bear', FLAT:'b-neutral', CLOSED:'b-neutral', OFF_HOURS:'b-neutral'
+    };
+
+    const fmtMp = v => v != null ? Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '—';
+    const fmtMpK = v => {
+      if (v == null) return '—';
+      const a = Math.abs(v);
+      const s = v < 0 ? '-' : '';
+      return a >= 1e7 ? s + (a / 1e7).toFixed(2) + 'Cr' : a >= 1e5 ? s + (a / 1e5).toFixed(2) + 'L' : a >= 1000 ? s + (a / 1000).toFixed(1) + 'K' : s + a.toFixed(0);
+    };
+    const fmtMpSigned = v => (v == null ? '—' : (v > 0 ? '+' : '') + fmtMpK(v));
+
+    function buildMarketProfilerHtml(sym) {
+      return `
+      <div class="card" id="mp-card" style="margin-bottom: 0;">
+        <div class="card-head">
+          <!-- LEFT: symbol + signal badge + pre-market OHLC -->
+          <div style="display:flex;flex-direction:column;gap:4px;min-width:0">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <span class="sym-title">${sym}</span>
+              <span class="badge b-neutral" id="mp-overall">WAITING</span>
+            </div>
+            <div class="pre-stats" id="mp-pre-stats">
+              PREV: <b id="mp-prev">—</b> &nbsp; O: <b id="mp-open">—</b> &nbsp; H: <b id="mp-high" style="color:#079669">—</b> &nbsp; L: <b id="mp-low" style="color:#dc2626">—</b>
+            </div>
+          </div>
+          <!-- RIGHT: price + change + buttons -->
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:12px">
+            <div style="text-align:right">
+              <div style="display:flex;align-items:baseline;gap:6px">
+                <span class="ltp" id="mp-ltp">—</span>
+                <span id="mp-chg" style="font-size:12px;font-weight:600;font-family:'IBM Plex Mono',monospace"></span>
+              </div>
+            </div>
+            <button class="btn-reset" onclick="resetMpSymbol('${sym}')">RESET</button>
+            <button class="btn-close" onclick="closeTab('${sym}')">×</button>
+          </div>
+        </div>
+
+        <div class="panels">
+          <!-- ① CVD -->
+          <div class="panel" id="mp-p-cvd">
+            <div class="panel-title">① CVD — Cumulative Volume Delta</div>
+            <div class="stat-row">
+              <div class="stat"><div class="stat-label">CVD</div><div class="stat-val bull" id="mp-cvd">—</div></div>
+              <div class="stat"><div class="stat-label">Buy Vol</div><div class="stat-val bull" id="mp-bvol">—</div></div>
+              <div class="stat"><div class="stat-label">Sell Vol</div><div class="stat-val bear" id="mp-svol">—</div></div>
+              <div class="stat"><div class="stat-label">Ticks</div><div class="stat-val" id="mp-ticks">—</div></div>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <span class="badge b-neutral" id="mp-cvd-sig">WAITING</span>
+              <span class="badge b-neutral" id="mp-div-sig" style="display:none"></span>
+            </div>
+          </div>
+
+          <!-- ② VWAP -->
+          <div class="panel" id="mp-p-vwap">
+            <div class="panel-title">② VWAP + Volume</div>
+            <div class="stat-row">
+              <div class="stat"><div class="stat-label">VWAP</div><div class="stat-val" id="mp-vwap">—</div></div>
+              <div class="stat"><div class="stat-label">+1σ</div><div class="stat-val bull" id="mp-vup">—</div></div>
+              <div class="stat"><div class="stat-label">-1σ</div><div class="stat-val bear" id="mp-vdn">—</div></div>
+              <div class="stat"><div class="stat-label">Vol Trend</div><div class="stat-val" id="mp-vtrd">—</div></div>
+            </div>
+            <span class="badge b-neutral" id="mp-vwap-sig">WAITING</span>
+          </div>
+
+          <!-- ③ ORDER BOOK -->
+          <div class="panel" id="mp-p-book">
+            <div class="panel-title">③ Order Book — 20 Level Depth</div>
+            <div class="stat-row">
+              <div class="stat"><div class="stat-label">Top5 IMB</div><div class="stat-val bull" id="mp-t5imb">—</div></div>
+              <div class="stat"><div class="stat-label">Full IMB</div><div class="stat-val" id="mp-fullimb">—</div></div>
+              <div class="stat"><div class="stat-label">Bid Qty</div><div class="stat-val bull" id="mp-bq">—</div></div>
+              <div class="stat"><div class="stat-label">Ask Qty</div><div class="stat-val bear" id="mp-aq">—</div></div>
+            </div>
+            <div class="imb-bar-row">
+              <span style="color:#079669;font-family:'IBM Plex Mono',monospace;font-size:10px" id="mp-bid-pct">—</span>
+              <div class="imb-track"><div class="imb-fill" id="mp-imb-bar" style="width:50%;background:#e2e8f0"></div></div>
+              <span style="color:#dc2626;font-family:'IBM Plex Mono',monospace;font-size:10px" id="mp-ask-pct">—</span>
+            </div>
+            <span class="badge b-neutral" id="mp-book-sig">WAITING</span>
+            <div class="book-grid" id="mp-book"></div>
+          </div>
+
+          <!-- ④ OI -->
+          <div class="panel" id="mp-p-oi">
+            <div class="panel-title">④ OI + Volume (F&amp;O)</div>
+            <div class="stat-row">
+              <div class="stat"><div class="stat-label">OI</div><div class="stat-val" id="mp-oi">—</div></div>
+              <div class="stat"><div class="stat-label">OI Chg</div><div class="stat-val" id="mp-oichg">—</div></div>
+              <div class="stat"><div class="stat-label">Volume</div><div class="stat-val" id="mp-oivol">—</div></div>
+            </div>
+            <span class="badge b-neutral" id="mp-oi-sig">WAITING</span>
+            <div class="oi-desc" id="mp-oi-desc"></div>
+          </div>
+        </div>
+
+        <!-- 3 Charts -->
+        <div class="charts-row">
+          <div class="chart-box"><div class="chart-label">CVD vs Price</div><div class="chart-canvas"><canvas id="mp-ch-cvd"></canvas></div></div>
+          <div class="chart-box"><div class="chart-label">VWAP vs Price</div><div class="chart-canvas"><canvas id="mp-ch-vwap"></canvas></div></div>
+          <div class="chart-box"><div class="chart-label">OI vs Volume</div><div class="chart-canvas"><canvas id="mp-ch-oi"></canvas></div></div>
+        </div>
+      </div>`;
+    }
+
+    function renderMpBook(elId, bk) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      const bids = bk.bids || [], asks = bk.asks || [];
+      const maxL = Math.max(bids.length, asks.length, 1);
+      const maxQ = Math.max(...bids.map(b => b.quantity || 0), ...asks.map(a => a.quantity || 0), 1);
+      const wallB = new Set((bk.bid_walls || []).map(w => w.price));
+      const wallA = new Set((bk.ask_walls || []).map(w => w.price));
+      const clusB = new Set((bk.bid_clusters || []).map(c => c.price));
+      const clusA = new Set((bk.ask_clusters || []).map(c => c.price));
+      const absB = new Set(bk.absorbed_bid_walls || []);
+      const absA = new Set(bk.absorbed_ask_walls || []);
+      let h = `<div class="bh" style="text-align:right">BID QTY</div><div class="bh" style="text-align:center">PRICE</div><div class="bh">ASK QTY</div>`;
+      for (let i = 0; i < Math.min(maxL, 10); i++) {
+        const b = bids[i], a = asks[i];
+        const bp = b?.price, bq = b?.quantity || 0, ap = a?.price, aq = a?.quantity || 0;
+        const bw = wallB.has(bp), aw = wallA.has(ap), bc = clusB.has(bp), ac = clusA.has(ap);
+        const abB = absB.has(bp), abA = absA.has(ap);
+        const bClass = abB ? 'bq lvl-absorbed' : bw ? 'bq lvl-wall-bid' : bc ? 'bq lvl-cluster-bid' : 'bq';
+        const aClass = abA ? 'aq lvl-absorbed' : aw ? 'aq lvl-wall-ask' : ac ? 'aq lvl-cluster-ask' : 'aq';
+        const bBar = bq ? `<span class="vol-bar-wrap"><span class="vol-bar vol-bar-bid" style="width:${Math.round(bq / maxQ * 100)}%"></span></span>` : '';
+        const aBar = aq ? `<span class="vol-bar-wrap"><span class="vol-bar vol-bar-ask" style="width:${Math.round(aq / maxQ * 100)}%"></span></span>` : '';
+        h += `<div class="${bClass}" style="text-align:right">${b ? fmtMpK(bq) + (bw ? `<span class="wall-tag">WALL</span>` : '') : ''}${bBar}</div>`;
+        h += `<div style="text-align:center;color:#5c6b8a;font-weight:600">${bp ?? ''}</div>`;
+        h += `<div class="${aClass}">${aBar}${a ? fmtMpK(aq) + (aw ? `<span class="wall-tag">WALL</span>` : '') : ''}</div>`;
+      }
+      el.innerHTML = h;
+    }
+
+    function initMpCharts() {
+      if (typeof Chart === 'undefined') return;
+      const cvdCanvas = document.getElementById('mp-ch-cvd');
+      const vwapCanvas = document.getElementById('mp-ch-vwap');
+      const oiCanvas = document.getElementById('mp-ch-oi');
+      if (!cvdCanvas || !vwapCanvas || !oiCanvas) return;
+
+      // Clean existing Chart instances
+      if (mpCharts.cvd) { try { mpCharts.cvd.destroy(); } catch (e) {} mpCharts.cvd = null; }
+      if (mpCharts.vwap) { try { mpCharts.vwap.destroy(); } catch (e) {} mpCharts.vwap = null; }
+      if (mpCharts.oi) { try { mpCharts.oi.destroy(); } catch (e) {} mpCharts.oi = null; }
+
+      // Also clean any chart registered directly on the canvas elements
+      const ec = Chart.getChart(cvdCanvas); if (ec) try { ec.destroy(); } catch (e) {}
+      const ev = Chart.getChart(vwapCanvas); if (ev) try { ev.destroy(); } catch (e) {}
+      const eo = Chart.getChart(oiCanvas); if (eo) try { eo.destroy(); } catch (e) {}
+
+      const o = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { display: false },
+          y: {
+            position: 'right',
+            grid: { color: 'rgba(0,0,0,0.05)' },
+            ticks: { color: '#5c6b8a', font: { family: "'IBM Plex Mono', monospace", size: 9 } }
+          }
+        }
+      };
+
+      mpCharts.cvd = new Chart(cvdCanvas.getContext('2d'), {
+        type: 'line',
+        options: { ...o },
+        data: { labels: [], datasets: [{ label: 'CVD', data: [], borderColor: '#079669', borderWidth: 1.5, pointRadius: 0, tension: 0.3, fill: false }] }
+      });
+
+      mpCharts.vwap = new Chart(vwapCanvas.getContext('2d'), {
+        type: 'line',
+        options: { ...o },
+        data: {
+          labels: [],
+          datasets: [
+            { label: 'VWAP', data: [], borderColor: '#2563eb', borderWidth: 1.5, pointRadius: 0, tension: 0.3 },
+            { label: 'Price', data: [], borderColor: '#94a3b8', borderWidth: 1, borderDash: [3, 3], pointRadius: 0, tension: 0.3 }
+          ]
+        }
+      });
+
+      mpCharts.oi = new Chart(oiCanvas.getContext('2d'), {
+        type: 'line',
+        options: { ...o },
+        data: { labels: [], datasets: [{ label: 'OI', data: [], borderColor: '#c27c0e', borderWidth: 1.5, pointRadius: 0, tension: 0.3 }] }
+      });
+    }
+
+    function updateMarketProfilerUI(snap) {
+      if (!snap || snap.symbol !== mpCurrentSym) return;
+
+      // Auto-heal / re-bind charts if canvases in DOM were detached or replaced
+      const cvdCv = document.getElementById('mp-ch-cvd');
+      if (cvdCv && (!mpCharts.cvd || !mpCharts.cvd.canvas || !mpCharts.cvd.canvas.isConnected || mpCharts.cvd.canvas !== cvdCv)) {
+        initMpCharts();
+      }
+
+      const live = snap.market_open !== undefined
+        ? snap.market_open
+        : (COMMODITY_SET.has(snap.symbol) ? isCommodityMarketOpen() : isMarketOpen());
+
+      // Overall signal badge in card header
+      const ov = live ? (snap.overall || 'WAITING') : 'OFF_HOURS';
+      const ovEl = document.getElementById('mp-overall');
+      if (ovEl) {
+        ovEl.textContent = ov.replace(/_/g, ' ');
+        ovEl.className = 'badge ' + (MP_BADGE_MAP[ov] || 'b-neutral');
+      }
+
+      // LTP + Change
+      let ltp = snap.last_price, chgPct = null;
+      const preEl = document.getElementById('mp-pre-stats');
+      if (!live && snap.premarket) {
+        ltp = snap.premarket.last_price;
+        chgPct = snap.premarket.change_pct;
+        if (preEl) {
+          preEl.style.display = 'flex';
+          const prevEl = document.getElementById('mp-prev'); if (prevEl) prevEl.textContent = fmtMp(snap.premarket.prev_close);
+          const openEl = document.getElementById('mp-open'); if (openEl) openEl.textContent = fmtMp(snap.premarket.open);
+          const highEl = document.getElementById('mp-high'); if (highEl) highEl.textContent = fmtMp(snap.premarket.high);
+          const lowEl = document.getElementById('mp-low'); if (lowEl) lowEl.textContent = fmtMp(snap.premarket.low);
+        }
+      } else if (!live && !snap.premarket) {
+        if (preEl) {
+          preEl.style.display = 'flex';
+          preEl.innerHTML = '<span style="color:#dc2626">Kite Disconnected — No Pre-market Data</span>';
+        }
+      } else if (preEl) {
+        preEl.style.display = 'none';
+      }
+
+      const ltpEl = document.getElementById('mp-ltp');
+      if (ltpEl && ltp) {
+        ltpEl.textContent = '₹' + fmtMp(ltp);
+        ltpEl.style.color = chgPct != null ? (chgPct >= 0 ? '#079669' : '#dc2626') : '#079669';
+      }
+      if (chgPct != null) {
+        const chgEl = document.getElementById('mp-chg');
+        if (chgEl) {
+          chgEl.textContent = (chgPct >= 0 ? '+' : '') + chgPct + '%';
+          chgEl.style.color = chgPct >= 0 ? '#079669' : '#dc2626';
+        }
+      }
+
+      // ① CVD
+      if (snap.cvd && live) {
+        const c = snap.cvd;
+        const cvdEl = document.getElementById('mp-cvd');
+        if (cvdEl) {
+          cvdEl.textContent = fmtMpSigned(c.cvd);
+          cvdEl.className = 'stat-val ' + (c.cvd > 0 ? 'bull' : c.cvd < 0 ? 'bear' : '');
+        }
+        const bvolEl = document.getElementById('mp-bvol'); if (bvolEl) bvolEl.textContent = fmtMpK(c.buy_vol);
+        const svolEl = document.getElementById('mp-svol'); if (svolEl) svolEl.textContent = fmtMpK(c.sell_vol);
+        const ticksEl = document.getElementById('mp-ticks'); if (ticksEl) ticksEl.textContent = c.tick_count ?? '—';
+        const sigEl = document.getElementById('mp-cvd-sig');
+        if (sigEl) {
+          sigEl.textContent = c.bias || 'WAITING';
+          sigEl.className = 'badge ' + (MP_BADGE_MAP[c.bias] || 'b-neutral');
+        }
+        const divEl = document.getElementById('mp-div-sig');
+        if (divEl && c.divergence && c.divergence !== 'NONE') {
+          divEl.textContent = c.divergence.replace(/_/g, ' ');
+          divEl.className = 'badge b-warn';
+          divEl.style.display = '';
+        } else if (divEl) {
+          divEl.style.display = 'none';
+        }
+
+        if (mpCharts.cvd && c.history) {
+          mpCharts.cvd.data.labels = c.history.map(h => h.ts);
+          mpCharts.cvd.data.datasets[0].data = c.history.map(h => h.cvd);
+          mpCharts.cvd.update('none');
+        }
+      } else if (!live) {
+        ['mp-cvd', 'mp-bvol', 'mp-svol', 'mp-ticks'].forEach(k => {
+          const el = document.getElementById(k); if (el) el.textContent = 'N/A';
+        });
+        const sig = document.getElementById('mp-cvd-sig');
+        if (sig) { sig.textContent = 'OFF HOURS'; sig.className = 'badge b-neutral'; }
+      }
+
+      // ② VWAP
+      if (snap.vwap && live) {
+        const v = snap.vwap;
+        const vEl = document.getElementById('mp-vwap'); if (vEl) vEl.textContent = fmtMp(v.vwap);
+        const vupEl = document.getElementById('mp-vup'); if (vupEl) vupEl.textContent = fmtMp(v.upper_band);
+        const vdnEl = document.getElementById('mp-vdn'); if (vdnEl) vdnEl.textContent = fmtMp(v.lower_band);
+        const vtEl = document.getElementById('mp-vtrd');
+        if (vtEl) {
+          vtEl.textContent = v.vol_trend || '—';
+          vtEl.style.color = v.vol_trend === 'RISING' ? '#079669' : v.vol_trend === 'FALLING' ? '#dc2626' : '#000000';
+        }
+        const sigEl = document.getElementById('mp-vwap-sig');
+        if (sigEl) {
+          sigEl.textContent = v.signal || 'WAITING';
+          sigEl.className = 'badge ' + (MP_BADGE_MAP[v.signal] || 'b-neutral');
+        }
+        if (mpCharts.vwap && v.history) {
+          mpCharts.vwap.data.labels = v.history.map(h => h.ts);
+          mpCharts.vwap.data.datasets[0].data = v.history.map(h => h.vwap);
+          mpCharts.vwap.data.datasets[1].data = v.history.map(h => h.price);
+          mpCharts.vwap.update('none');
+        }
+      } else if (!live) {
+        ['mp-vwap', 'mp-vup', 'mp-vdn', 'mp-vtrd'].forEach(k => {
+          const el = document.getElementById(k); if (el) el.textContent = 'N/A';
+        });
+        const sig = document.getElementById('mp-vwap-sig');
+        if (sig) { sig.textContent = 'OFF HOURS'; sig.className = 'badge b-neutral'; }
+      }
+
+      // ③ Order Book
+      if (snap.order_book && live) {
+        const bk = snap.order_book;
+        const bqEl = document.getElementById('mp-bq'); if (bqEl) bqEl.textContent = fmtMpK(bk.total_bid_qty);
+        const aqEl = document.getElementById('mp-aq'); if (aqEl) aqEl.textContent = fmtMpK(bk.total_ask_qty);
+        const t5El = document.getElementById('mp-t5imb'); if (t5El) t5El.textContent = bk.top5_imbalance != null ? bk.top5_imbalance.toFixed(2) : '—';
+        const fEl = document.getElementById('mp-fullimb'); if (fEl) fEl.textContent = bk.imbalance != null ? bk.imbalance.toFixed(2) : '—';
+        const tot = (bk.total_bid_qty || 0) + (bk.total_ask_qty || 0);
+        if (tot > 0) {
+          const bp = Math.round((bk.total_bid_qty / tot) * 100);
+          const bpEl = document.getElementById('mp-bid-pct'); if (bpEl) bpEl.textContent = bp + '%';
+          const apEl = document.getElementById('mp-ask-pct'); if (apEl) apEl.textContent = (100 - bp) + '%';
+          const bar = document.getElementById('mp-imb-bar');
+          if (bar) {
+            bar.style.width = bp + '%';
+            bar.style.background = bp >= 50 ? '#079669' : '#dc2626';
+          }
+        }
+        const bkSig = document.getElementById('mp-book-sig');
+        if (bkSig) {
+          bkSig.textContent = bk.signal || 'WAITING';
+          bkSig.className = 'badge ' + (MP_BADGE_MAP[bk.signal] || 'b-neutral');
+        }
+        renderMpBook('mp-book', bk);
+      } else if (!live) {
+        ['mp-bq', 'mp-aq', 'mp-t5imb', 'mp-fullimb', 'mp-bid-pct', 'mp-ask-pct'].forEach(k => {
+          const el = document.getElementById(k); if (el) el.textContent = 'N/A';
+        });
+        const bkSig = document.getElementById('mp-book-sig');
+        if (bkSig) { bkSig.textContent = 'OFF HOURS'; bkSig.className = 'badge b-neutral'; }
+        const bkEl = document.getElementById('mp-book');
+        if (bkEl) bkEl.innerHTML = '<div style="text-align:center;padding:12px;color:#5c6b8a;font-size:9px;letter-spacing:1px">ORDER BOOK N/A DURING OFF HOURS</div>';
+        const bar = document.getElementById('mp-imb-bar');
+        if (bar) { bar.style.width = '50%'; bar.style.background = '#e2e8f0'; }
+      }
+
+      // ④ OI + Volume
+      if (live && snap.oi_volume) {
+        const o = snap.oi_volume;
+        const oiEl = document.getElementById('mp-oi'); if (oiEl) oiEl.textContent = fmtMpK(o.oi);
+        const ochgEl = document.getElementById('mp-oichg');
+        if (ochgEl) {
+          ochgEl.textContent = fmtMpSigned(o.oi_chg);
+          ochgEl.style.color = o.oi_chg > 0 ? '#079669' : o.oi_chg < 0 ? '#dc2626' : '#000000';
+        }
+        const volEl = document.getElementById('mp-oivol'); if (volEl) volEl.textContent = fmtMpK(o.volume);
+        const oSig = document.getElementById('mp-oi-sig');
+        if (oSig) {
+          oSig.textContent = o.signal || 'WAITING';
+          oSig.className = 'badge ' + (MP_BADGE_MAP[o.signal] || 'b-neutral');
+        }
+        const descEl = document.getElementById('mp-oi-desc'); if (descEl) descEl.textContent = o.description || '';
+        if (mpCharts.oi && o.history) {
+          mpCharts.oi.data.labels = o.history.map(h => h.ts);
+          mpCharts.oi.data.datasets[0].data = o.history.map(h => h.oi);
+          mpCharts.oi.update('none');
+        }
+      } else if (!live && snap.premarket) {
+        const oiEl = document.getElementById('mp-oi'); if (oiEl) oiEl.textContent = fmtMpK(snap.premarket.oi) || '—';
+        const ochgEl = document.getElementById('mp-oichg'); if (ochgEl) ochgEl.textContent = 'N/A';
+        const volEl = document.getElementById('mp-oivol'); if (volEl) volEl.textContent = fmtMpK(snap.premarket.volume) || '—';
+        const oSig = document.getElementById('mp-oi-sig');
+        if (oSig) { oSig.textContent = 'CLOSED'; oSig.className = 'badge b-neutral'; }
+        const descEl = document.getElementById('mp-oi-desc'); if (descEl) descEl.textContent = 'Pre-market snapshot';
+      }
+    }
+
+    async function pollMarketProfiler(sym) {
+      if (activeTab !== sym || mpCurrentSym !== sym) return;
+      try {
+        const res = await fetch('/market/api/all');
+        if (!res.ok) return;
+        const list = await res.json();
+        if (Array.isArray(list)) {
+          const snap = list.find(s => (s.symbol || '').toUpperCase() === sym.toUpperCase());
+          if (snap) {
+            updateMarketProfilerUI(snap);
+            return;
+          }
+        }
+        // Fallback to single snapshot if not present in all
+        const sRes = await fetch('/market/api/snapshot/' + encodeURIComponent(sym));
+        if (sRes.ok) {
+          const sSnap = await sRes.json();
+          if (sSnap && !sSnap.error) updateMarketProfilerUI(sSnap);
+        }
+      } catch (err) {}
+    }
+
+    async function startMarketProfiler(sym) {
+      if (mpCurrentSym === sym && mpTimer) {
+        initMpCharts();
+        return;
+      }
+      stopMarketProfiler();
+      mpCurrentSym = sym;
+
+      const exch = COMMODITY_SET.has(sym) ? (sym === 'CRUDEOIL' ? 'NCO' : 'MCX') : 'NSE';
+
+      // Subscribe on backend
+      fetch('/market/api/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symbol: sym, exchange: exch })
+      })
+      .then(r => r.json())
+      .then(d => {
+        if (d && d.token) mpCurrentToken = d.token;
+      })
+      .catch(() => {});
+
+      // Initialize charts
+      setTimeout(() => {
+        initMpCharts();
+        pollMarketProfiler(sym);
+      }, 50);
+
+      // Start 1.5-second polling loop
+      mpTimer = setInterval(() => pollMarketProfiler(sym), 1500);
+    }
+
+    function stopMarketProfiler(sym) {
+      if (mpTimer) {
+        clearInterval(mpTimer);
+        mpTimer = null;
+      }
+      if (mpCharts.cvd) { mpCharts.cvd.destroy(); mpCharts.cvd = null; }
+      if (mpCharts.vwap) { mpCharts.vwap.destroy(); mpCharts.vwap = null; }
+      if (mpCharts.oi) { mpCharts.oi.destroy(); mpCharts.oi = null; }
+      mpCharts = {};
+      if (mpCurrentToken) {
+        fetch('/market/api/unsubscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: mpCurrentToken })
+        }).catch(() => {});
+        mpCurrentToken = null;
+      }
+      mpCurrentSym = null;
+    }
+
+    async function resetMpSymbol(sym) {
+      await fetch('/market/api/reset/' + encodeURIComponent(sym), { method: 'POST' }).catch(() => {});
+      pollMarketProfiler(sym);
+    }
 
     // ─── Boot ────────────────────────────────────────────
     loadSymbolList();

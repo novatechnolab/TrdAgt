@@ -173,11 +173,31 @@ let dropActive = -1;
 
 async function loadInstruments(){
   try{
-    const r = await fetch('/api/equity-list');
-    const d = await r.json();
-    const stocks = (d.stocks||[]).map(s=>({sym:s.tradingsymbol, token:s.instrument_token, tag:'fno', name:s.name, alias:s.alias||'', exchange:s.exchange||'NSE'}));
-    allInstruments = [...INDICES, ...stocks];
-    document.getElementById('instrCount').textContent = `${stocks.length} stocks, ${INDICES.length} indices loaded`;
+    const [eqRes, comRes] = await Promise.allSettled([
+      fetch('/api/equity-list').then(r => r.ok ? r.json() : null),
+      fetch('/api/oi/commodity-list').then(r => r.ok ? r.json() : null)
+    ]);
+    const eqData = eqRes.status === 'fulfilled' ? eqRes.value : null;
+    const stocks = (eqData && eqData.stocks || []).map(s=>({
+      sym: s.tradingsymbol,
+      token: s.instrument_token || s.token,
+      tag: 'fno',
+      name: s.name || s.tradingsymbol,
+      alias: s.alias || '',
+      exchange: s.exchange || 'NSE'
+    }));
+    const comData = comRes.status === 'fulfilled' ? comRes.value : null;
+    const commodities = (comData && comData.commodities || []).map(c=>({
+      sym: c.tradingsymbol,
+      token: c.instrument_token || 0,
+      tag: c.exchange || 'MCX',
+      name: c.name || c.tradingsymbol,
+      alias: '',
+      exchange: c.exchange || 'MCX'
+    }));
+    allInstruments = [...INDICES, ...commodities, ...stocks];
+    const comCount = commodities.length ? `, ${commodities.length} commodities` : '';
+    document.getElementById('instrCount').textContent = `${stocks.length} stocks${comCount}, ${INDICES.length} indices loaded`;
   } catch(e){}
 }
 

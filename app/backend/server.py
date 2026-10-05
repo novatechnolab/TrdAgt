@@ -41,6 +41,7 @@ from fno_trap_routes import fno_trap_bp
 from notion_notes_routes import notion_notes_bp
 from fno_alpha_routes import fno_alpha_bp
 from oi_scanner_routes import oi_scanner_bp
+from volume_imbalance_routes import vol_imbalance_bp
 
 # Load .env from multiple candidate paths so it works regardless of
 # what directory the server is launched from (important for Termux).
@@ -81,6 +82,7 @@ app.register_blueprint(fno_trap_bp)
 app.register_blueprint(notion_notes_bp)
 app.register_blueprint(fno_alpha_bp)
 app.register_blueprint(oi_scanner_bp)
+app.register_blueprint(vol_imbalance_bp)
 
 from flask import session
 

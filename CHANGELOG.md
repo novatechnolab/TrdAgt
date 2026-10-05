@@ -1,5 +1,357 @@
 # TradeSignal — Change Log
 
+## 2026-10-05 — 🐛 Vol Imbalance Tab: % Change Showing Wrong Value (ENRIN +0.21% vs Actual -0.53%)
+
+**Session Goal:** Fix incorrect `% Change` in Vol Imbalance tab of 360 Command Center.
+
+**Root Cause:** `_compute_stock_summary()` in `volume_imbalance_routes.py` computed `chg_pct` by subtracting two consecutive SQLite-cached candle rows (`df.iloc[-2]["Close"]` from `df.iloc[-1]["Close"]`). The SQLite cache is a background-populated stale snapshot — if the board scan ran before EOD, or a Kite API rate-limit silently dropped today's fetch, `last_r` would be yesterday's candle giving a completely wrong baseline. For ENRIN this produced +0.21% instead of the actual -0.53%.
+
+**Fix Applied:** Replaced stale-cache `chg_pct` calculation with a live `kite.quote()` call using `ohlc.close` (authoritative prev-session EOD close) vs `last_price` (live LTP). Fallback to candle-row diff retained if quote call fails.
+
+**Agent Reuse Decision:** No new agent created. Fix is a targeted patch to an existing route helper function. No orchestrator change needed.
+
+**Files Changed:**
+- `app/backend/volume_imbalance_routes.py` (lines 118–135): Replaced 4-line stale-cache diff with live `kite.quote()` call + graceful fallback.
+
+
+
+**Session Goal:** Analyze and fix the blank/black canvas in the NSE Heatmap expanded row chart view in 360 Command Center.
+
+**Root Cause:** DOM ID mismatch — the NSE Heatmap rendered `id="inline-chart-container-${sym}"` (empty div, no canvas) while `initInlineChart()` looked for `id="ichart-container-${sym}"` and `id="ichart-canvas-${sym}"`. Both elements were null, causing an immediate early return and leaving the area black. Additionally, TF button `onclick` calls used wrong signature `switchInlineChartTf('5m')` instead of `switchInlineChartTf(sym, 5)`, and 1m/3m buttons were included despite `initInlineChart` only supporting 5m/15m.
+
+**Files Changed:**
+- `app/360-command-center.html` (lines 5595–5609)
+
+**Changes Implemented:**
+- Replaced `<div id="inline-chart-container-${sym}">` (empty, wrong prefix) with the correct `<div class="ichart-canvas-container" id="ichart-container-${sym}">` structure including `<canvas id="ichart-canvas-${sym}">`, `ichart-loading-${sym}`, and `ichart-hud-${sym}` elements — identical to working Futures Buildup tab
+- Fixed TF buttons: removed unsupported 1m/3m; corrected `switchInlineChartTf('${sym}', 5)` and `switchInlineChartTf('${sym}', 15)` calls
+- Added zoom (+/−/↺) buttons and ✕ close button matching Futures Buildup
+- Updated Popout link to `apex-dashboard.html?symbol=` matching Futures Buildup
+- Zero impact to Futures Buildup, OI Scanner, or any shared JS functions — change isolated to NSE Heatmap `isChartOpen` HTML block only
+
+**Agent Reuse Decision:** No new agents created; frontend HTML fix only. All shared JS functions (`initInlineChart`, `drawInlineCandleCanvas`, `switchInlineChartTf`, `zoomInlineChart`, `resetInlineChartZoom`, `toggleStockChart`) reused unchanged.
+
+---
+
+## 2026-10-04 — ⚖️ 360CC Volume Imbalance: Indices (NIFTY, SENSEX) & MCX Commodities Support for Latest Expiry
+
+
+**Session Goal:** Expand 360 Command Center Volume Imbalance scanner and detail modal to seamlessly support Indices (`NIFTY`, `BANKNIFTY`, `SENSEX` on BFO, `FINNIFTY`, `MIDCPNIFTY`) and MCX Commodities (`CRUDEOILM`, `CRUDEOIL`, `NATURALGAS`, `GOLD`, `SILVER`) for the latest active expiry contracts, enabling quick search discovery in the UI search box.
+
+**Files Changed:**
+- `candle_volume_imbalance.py`
+- `app/backend/volume_imbalance_routes.py`
+- `app/360-command-center.html`
+- `app/backend/vol_imbalance_cache.json`
+
+**Changes Implemented:**
+- **SENSEX (BFO) & MCX Commodity Instrument Resolution:** Added `SENSEX` to `INDEX_MAP` with dedicated BSE Futures (`BFO`) resolution (`SENSEX26OCTFUT`, token `221330181`). Enforced `MCX` exchange routing for `CRUDEOIL` and `CRUDEOILM`. Added support for exact contract tradingsymbol matching and graceful `ValueError` handling in place of `sys.exit(1)`.
+- **Front-Month / Latest Active Expiry Filtering:** Enforced nearest active expiry sorting (`min(expiry)` where `expiry >= date.today()`) across all asset classes (NFO indices, BFO SENSEX, and MCX commodities).
+- **Scanner Universe Expansion:** Replaced `_get_fno_symbols` with `_get_scanner_symbols`, prioritizing Indices (`NIFTY`, `BANKNIFTY`, `SENSEX`, `FINNIFTY`, `MIDCPNIFTY`) and MCX Commodities (`CRUDEOILM`, `CRUDEOIL`, `NATURALGAS`, `GOLD`, `SILVER`) alongside the 212 equity F&O symbols. Pre-computed and updated `vol_imbalance_cache.json` to 222 items.
+- **Frontend Dual-Identifier Search Filter:** Updated 360 Command Center Volume Imbalance table filtering to match against both base `symbol` (e.g. `CRUDEOILM`, `SENSEX`) and underlying contract `tradingsymbol` (e.g. `CRUDEOILM26OCTFUT`, `SENSEX26OCTFUT`), with clear secondary contract badges in the table.
+- **Agent Reuse Decision:** Extended existing `candle_volume_imbalance.py` calculation engine and `volume_imbalance_routes.py` blueprint; no redundant agents created.
+
+---
+
+## 2026-10-03 — ⚖️ 360CC Volume Imbalance: Separate % Change Column
+
+**Session Goal:** Separate `% Change` into its own distinct, sortable column instead of being clubbed together with `Price` in the Volume Imbalance tab table.
+
+**Files Changed:**
+- `app/360-command-center.html`
+
+**Changes Implemented:**
+- **Separate Price & % Change Columns:** Split the combined `Price / %Chg` header into two independent sortable columns (`Price ↕` and `% Change ↕`) with dedicated sorting keys (`close` and `chg_pct`).
+- **High-Contrast Badged % Change Cell:** Updated the table row renderer to display `Price` as a clean formatted value (`₹...`) and `% Change` as a centered, high-contrast color-coded badge (`+X.XX%` in green, `-X.XX%` in red) with subtle background tint and border.
+
+---
+
+## 2026-10-03 — ⚖️ 360CC Volume Imbalance: Full Column Sorting, High-Contrast Dark Fonts & Non-Scrollable Expanded Modal
+
+**Session Goal:** Make all columns in the 360 Command Center Volume Imbalance table sortable with ASC/DESC toggles and visual indicators, replace pale/washed-out fonts with high-contrast dark fonts in Light Mode, and extend the Expanded Detail Modal to eliminate both horizontal and vertical scrolling.
+
+**Files Changed:**
+- `app/backend/volume_imbalance_routes.py`
+- `app/360-command-center.html`
+
+**Changes Implemented:**
+- **Full Column Sorting:** Wired click handlers on every column header in the Volume Imbalance table (`#` [default order], `Symbol`, `Price`, `%Chg`, `VWAP`, `EMA9`, `Gap% (E9)`, `Gap% (VW)`, `Cum Vol`, `Buy vs Sell Power`, `Big Money Activity`, `RSI & MACD Momentum`, `Verdict`) with active direction indicators (`▲` / `▼` / `↕`), dynamic highlighting, and numeric/string null-safe sorting.
+- **Light-Theme High-Contrast Dark Typography:** Replaced hardcoded pale inline colors (`#fff`, `#e2e8f0`, `#cbd5e1`, `#64748b`) with responsive classes (`.vi-c-idx`, `.vi-c-sym`, `.vi-c-price`, `.vi-c-vwap`, `.vi-c-ema`, `.vi-c-vol`, `.vi-c-text`, `.vi-c-sub`). In light mode, prices, volumes, indicators, and labels render in bold dark slate/charcoal (`#0f172a`, `#1e293b`, `#334155`) and crisp blue (`#0284c7`), with clean `#e2e8f0` row borders and subtle hover feedback. Dark theme styling is preserved.
+- **Extended Non-Scrollable Expanded Modal View:**
+  - Expanded modal dialog width to fluid `min(1650px, 98vw)` and width `98%` (up from `1180px`).
+  - Removed restrictive `max-height: 360px` and `overflow-x: auto` from the candle table wrapper, allowing the complete 10-day history to extend naturally without horizontal or vertical clipping.
+  - Streamlined cell padding (`5px 6px`) and spacing across all 11 candle columns.
+  - Upgraded Institutional Accumulation summary card typography with high-contrast white headers and clear values.
+- **Daily Volume in Expanded View:** Switched volume display on daily candles from 20-day rolling cumulative volume (`cum_vol_fmt`) to single-day volume (`vol_fmt`), and updated column header dynamically to `DAILY VOL` for the daily timeframe.
+- **Latest-to-Oldest Ordering in Expanded View:** Reversed candle rendering in `_renderViCandleTable()` so the latest session appears at row 1 at the top (`2026-10-01`), descending down to older sessions (`2026-09-18`).
+- **Separate GAIN % Column in Expanded View:** Added a dedicated `GAIN %` column immediately adjacent to `PRICE` in the expanded candle table header and rows, rendering high-contrast, color-coded badges (`+4.19%` in green `#10b981`, `-3.74%` in red `#f43f5e`), while keeping the spot price cleanly formatted as `₹3,334`.
+
+---
+
+## 2026-10-03 — ⚖️ 360CC Volume Imbalance Tab, Last 10 Daily Sessions, SQLite Delta Sync & Intraday Single Session
+
+**Session Goal:** Implement an isolated Volume Imbalance scanner tab in 360 Command Center next to `🔬 OI Scanner`, interactive detail modal with 10-day daily default and 15m/5m toggle, incremental SQLite delta caching in `tradesignal_cache.db` (`ohlcv` table) for instant daily load, and single-session isolation for 5m and 15m intraday timeframes.
+
+**Files Changed:**
+- `candle_volume_imbalance.py`
+- `app/backend/volume_imbalance_routes.py`
+- `app/backend/server.py`
+- `app/360-command-center.html`
+
+**Changes Implemented:**
+- **SQLite Incremental Delta Caching:** Integrated `tradesignal_cache.db` table `ohlcv` (`interval = 'day'`) into `candle_volume_imbalance.py`. On each scan, queries `MAX(date)` and fetches only missing delta days from Kite, loading 60 warmed sessions from SQLite in <20ms with 0 redundant Kite API calls.
+- **10-Session Daily Focus:** Defaulted daily analysis in CLI, table rendering, detail modal, and REST routes to the last 10 completed/active trading sessions while maintaining 60-session warmup for exact indicators (`EMA9`, `EMA20`, `RSI14`, 20-day rolling VWAP).
+- **Intraday Single-Session Isolation:** Restricted 5m and 15m data fetches strictly to the last closed session or current active session (09:15 to 15:30), eliminating multi-day payload overhead.
+- **Isolated Backend Blueprint (`volume_imbalance_routes.py`):** Standalone blueprint `vol_imbalance_bp` mounted at `/api/volume-imbalance/board` and `/api/volume-imbalance/detail`. Registered cleanly in `server.py` without touching `oi_scanner_routes.py` or existing scanners.
+- **360 Command Center UI (`360-command-center.html`):** Added `⚖️ Vol Imbalance` filter button next to `🔬 OI Scanner`, full board table with sub-filters (`All`, `🟢 Bullish`, `🔴 Bearish`, `💥 Big Money`, `🔄 Reversals`), search filter, column sorting, and responsive detail modal with interval switchers (`📅 Daily (Last 10 Days)`, `⏱️ 15m`, `⚡ 5m`).
+- **Detail View Textual & Numeric Badges Redesign:** Replaced ambiguous emoji-only pills with explicit numeric values and plain-English descriptions across all candle columns:
+  - *Buy vs Sell Power:* Color-coded numeric percentage badge (e.g. `[+85%] Buyers Dominant (Δ +124K)` or `[-72%] Heavy Dumping (Δ -310K)`).
+  - *Big Money Activity:* Numeric RVOL with textual regime (e.g. `💥 2.4x Big Money Spike`, `⚡ 1.6x Elevated Flow`, `💤 0.5x Volume Dry-Up`, `1.0x Normal Volume`).
+  - *RSI Status:* Prominent numeric RSI value plus plain-English interpretation (e.g. `44.6 · Mild Bearish (Falling ▼)`).
+  - *MACD Status:* Histogram numeric spread plus momentum status (e.g. `Hist: -1.2 · Bearish Weakening (Selling Slowing)`).
+  - *Actionable Verdict:* High-contrast color-coded badges (`🚀 RIDE BULL TREND`, `🔻 RIDE BEAR / SHORT`, `🔄 BUY REVERSAL CONFIRMED`, `⚪ STAY OUT / CHOP`).
+  - *High Contrast CSS:* Enforced `color: #ffffff !important;` on `.vi-candle-tbl td` to eliminate low-contrast text on dark modal backgrounds.
+- **Zero Mock / Zero Impact Discipline:** 100% real Kite/SQLite data with clear offline alerts; zero modifications to pre-existing scanners or UI components.
+- **Agent Reuse Decision:** Reused existing mathematical and data pipeline functions from `candle_volume_imbalance.py` as single source of truth.
+
+---
+
+## 2026-10-02 — 📊 Candle Volume Imbalance Engine: Multi-Interval, VWAP Stance, EMA9, Price Gap % & Cumulative Volume
+
+**Session Goal:** Optimize `candle_volume_imbalance.py` to analyze multiple intervals (5m, 15m, Daily, and Multi-Timeframe Confluence Matrix) with explicit **VWAP Stance (🟢 Bullish if Price > VWAP, 🔴 Bearish if Price < VWAP) & $\Delta$ VWAP Change**, **EMA9**, **Price Gap % (vs EMA9 and vs VWAP)**, and **Cumulative Volume (`CumVol`)** for both historical analysis and real-time live traffic via KiteTicker WebSocket streaming.
+
+**Files Changed:** `candle_volume_imbalance.py`
+
+**Changes Implemented:**
+- **Cumulative Volume (`CumVol`):** Implemented progressive session-anchored Cumulative Volume for intraday timeframes (1m, 3m, 5m, 15m) and trailing 20-day Cumulative Volume for Daily timeframe with dedicated `CUM VOL` table column and CSV exports.
+- **VWAP Stance & $\Delta$ Change:** Dynamically computes `VWAP_Stance` (🟢 Bullish if Close > VWAP, 🔴 Bearish if Close < VWAP) and candle-by-candle change $\Delta$ VWAP.
+- **EMA9 & Price Gap %:** Computed 9-period Exponential Moving Average (`EMA9`) and percentage price stretch `((Price - EMA9)/EMA9)*100%` and `((Price - VWAP)/VWAP)*100%`.
+- **Multi-Interval Architecture:** Added normalized support for `5m`, `15m`, `day` / `daily` / `1d`, `3m`, `1m`, and `--interval multi` / `-i 5m,15m,day`.
+- **Adaptive Warmup Lookback:** Implemented timeframe-sensitive historical fetch lookbacks (6–10 days for 5m/15m intraday; 365 days / ~250 trading sessions for Daily).
+- **Timeframe-Aware CVD & VWAP Math:**
+  - *Intraday (5m, 15m):* Session-anchored CVD and VWAP resetting strictly at market open (09:15 / 09:00).
+  - *Daily Interval:* Continuous 20-Day Rolling Cumulative Volume Delta (CVD) and 20-Day Rolling Anchored VWAP (`TypVol.rolling(20).sum() / Volume.rolling(20).sum()`).
+- **Dual Traffic Live Engine:** Real-time WebSocket streaming (`LiveWebSocketEngine` via `KiteTicker` in `MODE_FULL`) with REST polling fallback.
+- **Multi-Timeframe Confluence Matrix:** Added unified dashboard table comparing Close Price, Actionable Verdicts, VWAP/EMA9/Gap %, RSI/MACD momentum, and Volume Flow across Daily, 15m, and 5m in a single run.
+- **Agent Reuse Decision:** Standalone algorithmic execution engine; no existing backend orchestrator agents modified.
+
+---
+
+## 2026-10-02 — 🗺️ 360CC: Complete F&O Sectoral Heatmap Mapping & Missing Stocks Fix
+
+**Session Goal:** Fix the 360 Command Center NSE Heatmap tab to map 100% of F&O stocks (resolving 78 omitted symbols and eliminating 0-stock empty sector cards) by implementing a comprehensive 20-sector index taxonomy with automated fallback.
+
+**Files Changed:** `app/360-command-center.html`
+
+**Changes Implemented:**
+- **Audit & Root Cause Resolution:** Resolved the hardcoded static `NSE_STOCK_SECTOR_MAP` limitation which previously omitted 78 F&O stocks (36.8% of the master board), causing major constituents (`LT`, `ASIANPAINT`, `TRENT`, `BEL`, `HAL`, `NTPC`, `POWERGRID`, `ADANIENT`, `ANANDRATHI`, `ANGELONE`, etc.) to be dropped from the sectoral view.
+- **Comprehensive Sectoral Mapping:** Mapped all 212 snapshot stocks + all 277 total historical and active F&O symbols to official NSE sectoral groups:
+  - Added traded index categories: `NIFTY ENERGY` (NTPC, Powergrid, Tata Power, Suzlon, etc.), `NIFTY CAPITAL GOODS` (LT, Siemens, ABB, BHEL, Cummins, etc.), `NIFTY SERVICES` (Indigo, Delhivery, Concor, Adani Ports, DMart, Trent, etc.).
+  - Consolidated commercial & private banks under `NIFTY BANK` and PSU banks under `NIFTY PSU BANK`.
+  - Consolidated Media & Telecom under `NIFTY MEDIA` and mid/small-cap IT under `NIFTY MS IT TELCOM`.
+- **Zero Omission Fallback:** In `renderHeatmap()`, added an automated fallback (`NSE_STOCK_SECTOR_MAP[sym] || 'NIFTY SERVICES'`) so that new or unmapped F&O symbols are never silently dropped.
+- **Dynamic Header Counter:** Updated the heatmap header title to dynamically calculate `(${NSE_SECTOR_LIST.length} Official NSE Sectors · ${totalFnoEquity} F&O Stocks)`, ensuring exact stock counts match the Unified Master Board.
+- **Zero Empty Sectors:** Verified 100% of the 20 sectors now have active constituents (>0), with 0 unmapped stocks across the board.
+- **Agent Reuse Decision:** Pure presentation-layer frontend mapping enhancement in `app/360-command-center.html`. No backend agents modified.
+
+---
+
+## 2026-10-01 — 📊 OI Spurt Scanner: Layout Re-alignment & Market Profiler Chart Decoupling
+
+**Session Goal:** Align Layer 3 next to Layer 2 in the same row, position OI Heatmap on the left and Market Profiler on the right side-by-side, and resolve the blank sparkline charts (`CVD vs Price`, `VWAP vs Price`, `OI vs Volume`) caused by 15s scanner DOM wipeouts and orphaned Chart.js canvas bindings.
+
+**Files Changed:** `app/oi-spurt-scanner.html`
+
+**Changes Implemented:**
+- **Layer Analytics Layout:** Updated `.layer-row1-grid` to 3 columns (`1fr 1fr 1.25fr`) and placed `${layer3Html}` inline next to `${layer2Html}`.
+- **Side-by-Side Main Workspace:** Split the detail view into a 2-column layout:
+  - **Left Column:** OI Chain Heatmap (`buildHeatmap`), Strike PCR tables, Live Retail Action & Synergy, AI Analysis Panel.
+  - **Right Column:** Market Profiler housed in a persistent `#mp-container`, followed by State Transition Conviction.
+- **Decoupled 15s Scanner Refresh:** In `fetchDetail()`, preserved the existing `#mp-card` DOM node across periodic refreshes when the active symbol matches, preventing canvas obliteration and Chart.js detachment.
+- **Chart Self-Healing & Resilience:**
+  - Added canvas-connection check (`canvas.isConnected`) in `updateMarketProfilerUI()` to auto-rebind Chart.js if canvases are ever detached.
+  - Added robust chart destruction and canvas registry cleanup in `initMpCharts()`.
+  - Updated `startMarketProfiler()` to verify chart initialization rather than aborting early.
+
+---
+
+## 2026-10-01 — 🔧 Market Profiler: Remove VWAP from Signal Criteria
+
+**Session Goal:** Remove VWAP as direction source in `_overall_signal()`. VWAP was causing MILD_BULL for stocks down 8% due to intraday VWAP noise. Replace with daily `change_pct`.
+
+**Files Changed:** `app/backend/market_engine.py`
+
+**Changes — `_overall_signal()` in `market_engine.py`:**
+- **Removed:** `vwap_s` parameter; VWAP position no longer drives direction
+- **Added:** `change_pct` parameter; daily % change drives direction
+  - `change_pct > +0.2%` → BULL
+  - `change_pct < -0.2%` → BEAR
+  - within ±0.2% → NEUTRAL base
+- **Unchanged:** Strength scoring (CVD + OrderBook + OI), signal matrix, VWAP UI card
+- **Call site updated:** `full_snapshot()` now passes `self._change_pct` instead of `vwap_snap`
+
+**Bajaj Auto trace (verified):** change_pct = -8% → BEAR; CVD BULLISH (+1), Book SELL_PRESSURE (+0), OI UNWINDING (+0) → strength=1 → **MILD_BEAR** ✓
+
+---
+
+## 2026-10-01 — 🎯 Market Profiler: Signal Logic Correction (_overall_signal)
+
+**Session Goal:** Fix incorrect STRONG_BULL signal shown for stocks in structural downtrend (e.g. Bajaj Auto down 7% showing STRONG_BULL).
+
+**Files Changed:** `app/backend/market_engine.py`
+
+**Root Cause:** `_overall_signal()` used a majority-vote across CVD+VWAP+Book+OI, where CVD (micro-tick indicator, ~79 ticks) was used to determine OI direction — causing CVD short-covering ticks to flip overall signal to BULL even when VWAP showed structural downtrend.
+
+**Fix — `_overall_signal()` in `market_engine.py`:**
+- **Direction:** Determined exclusively by VWAP position (`ABOVE_VWAP` → BULL, `BELOW_VWAP` → BEAR, flat → NEUTRAL base)
+- **Strength (0–3):** CVD bullish momentum (+1), Order Book buy-side dominance (+1), OI committed buildup — LONG_BUILDUP or SHORT_BUILDUP only (+1)
+- **Signal matrix:** strength=0 → NEUTRAL; BULL+1-2 → MILD_BULL; BULL+3 → STRONG_BULL; BEAR+1-2 → MILD_BEAR; BEAR+3 → STRONG_BEAR
+- Unwinding/covering OI no longer inflates strength score
+
+**Agent Reuse Decision:** Extended `SymbolProfiler._overall_signal()` inside existing `market_engine.py` — no new agent created. Signal computation is business logic belonging in the engine layer, not a new agent concern.
+
+**Bajaj Auto trace (verified):** BELOW_VWAP → BEAR direction; CVD BULLISH (+1), Order Book BUY_PRESSURE (+1), OI UNWINDING (+0) → strength=2 → **MILD_BEAR** ✓
+
+---
+
+## 2026-10-01 — 📈 OI Spurt Scanner: Market Profiler Live Data & Card Styling Alignment
+
+**Session Goal:** Restore live data streaming and align the embedded Market Profiler inside `app/oi-spurt-scanner.html` to match the exact visual layout, styling, and charts of standalone `market-profiler.html` with zero backend modifications.
+
+**Files Changed:** `app/oi-spurt-scanner.html`, `CHANGELOG.md`
+
+**Changes:**
+- **Zero Backend Changes & Endpoint Reuse:** Reused existing `/market/api/all` (which provides full snapshot enrichment including `market_open`, `session`, `overall` signal, and off-hours `premarket` data), `/market/api/subscribe`, and `/market/api/unsubscribe`.
+- **Live Data & Lifecycle Fix:**
+  - Updated `pollMarketProfiler` to poll `/market/api/all`, correctly resolving `market_open` and preventing false off-hours / disconnected state.
+  - Added commodity and equity market-hours fallback (`COMMODITY_SET.has(sym) ? isCommodityMarketOpen() : isMarketOpen()`).
+  - Updated `startMarketProfiler` to forward the correct exchange (`MCX`/`NCO` for commodities, `NSE` for equity) on subscribe, and capture `token`.
+  - Updated `stopMarketProfiler` to cleanly send `{ token }` to `/market/api/unsubscribe`.
+- **Exact Visual Styling Alignment:**
+  - Scoped card styling under `#mp-card` matching reference standalone card: white surface (`#ffffff`), rounded corners (`10px`), subtle shadow, and light panels (`#f7f9fc`).
+  - Added Google Fonts import for `IBM Plex Mono` and `Inter`.
+  - Header displays large bold symbol name (`22px`), overall signal badge (`STRONG BULL` etc.), large LTP (`20px`), change %, `RESET` button, and red `×` close button.
+  - Formatted 4 metric panels with exact 17px monospace values, status badges, and 10-level order book depth ladder with volume bars and imbalance progress bar.
+  - Re-configured 3 sparkline charts (`CVD vs Price`, `VWAP vs Price`, `OI vs Volume`) with right-side Y-axes and exact brand line colors (`#079669`, `#2563eb`, `#94a3b8`, `#c27c0e`).
+- **Agent Reuse Decision:** Pure presentation-layer fix reusing existing market engine routes and ticker pipelines.
+
+---
+
+
+**Session Goal:** Integrate the real-time Market Profiler component directly into `app/oi-spurt-scanner.html` below the OI Chain Heatmap in the detail panel, reusing existing backend routes without modifying any backend code.
+
+**Files Changed:** `app/oi-spurt-scanner.html`, `CHANGELOG.md`
+
+**Changes:**
+- **Zero Backend Changes:** Leveraged existing `/market/api/subscribe`, `/market/api/snapshot/<symbol>`, `/market/api/unsubscribe`, and `/market/api/reset/<symbol>` endpoints as-is.
+- **Embedded Market Profiler Card:** Added `buildMarketProfilerHtml(sym)` directly below `${buildHeatmap(...)}` in Column 2 inside `renderDetail(sym)`.
+- **4 Real-Time Analytics Panels:**
+  - ① **CVD (Cumulative Volume Delta):** Net CVD, Buy Volume, Sell Volume, Tick count, and real-time delta badges.
+  - ② **VWAP + Volume:** Session VWAP, $+1\sigma$, $-1\sigma$ standard deviation bands, and volume trend signals.
+  - ③ **Order Book (20-Level Depth):** Top-5 Imbalance, Full 20-level Imbalance bar with visual bid/ask percentage fill, and depth ladder.
+  - ④ **OI + Volume (F&O):** Live OI, OI Change, and traded volume metrics.
+- **Mini Sparkline Charts:** Integrated Chart.js for 3 real-time sparkline trend charts (`CVD vs Price`, `VWAP vs Price`, and `OI vs Volume`).
+- **Clean Lifecycle & Zero-Mock Compliance:** Integrated automatic subscription and 2-second polling on tab selection/open, and clean teardown (`stopMarketProfiler`) when switching tabs or closing the detail view. Explicit status badges are shown during off-hours or disconnected sessions (no synthetic data).
+- **Agent Reuse Decision:** Pure presentation-layer integration connecting existing market engine routes.
+
+---
+
+## 2026-10-01 — 🏷️ OI Spurt Scanner: Move LTP, OI Change %, and Pivot Levels to Compact Pills Under Symbol
+
+**Session Goal:** Move LTP, OI Change %, and Pivot Levels out of the bulky stat-strip boxes into compact inline pill tabs, position LTP and LIVE badge next to the symbol name on line 1, and align remaining metric pills cleanly from the left on line 2.
+
+**Files Changed:** `app/oi-spurt-scanner.html`
+
+**Changes:**
+- **Single-Row Compact Header:** Unified all header metrics (`LTP`, `OI Change %`, `Pivot Levels`, `Direction`, `PCR`, `Expiry`, and `LIVE` badge) into a single flowing inline flex container directly adjacent to the symbol name.
+- **Removed Separation Line & Extra Row:** Eliminated the horizontal divider line (`border-bottom`) and removed the separate `<div class="tags">` row, freeing substantial vertical space in the detail panel.
+- **Market Closed Banner Removed:** Eliminated the yellow/orange market closed EOD notification banner from the detail panel header.
+- Retained all remaining sections (Column 1 F&O 3-Layer Analytics, Strike PCR, Live Retail Action, and Column 2) as is with zero data truncation.
+- **Agent Reuse Decision:** Pure presentation-layer UI adjustment.
+
+---
+
+**Session Goal:** Remove Max Pain and Overall PCR stat-boxes from the detail view header strip to free space for upcoming Action/H-Action/Synergy layout.
+
+**Files Changed:** `app/oi-spurt-scanner.html`
+
+**Changes:**
+- Deleted `Max Pain` stat-box (was lines 2449-2453)
+- Deleted `Overall PCR` stat-box (was lines 2454-2461)
+- Updated header comment
+- **Agent Reuse Decision:** No agents touched — pure presentation-layer change
+
+---
+
+## 2026-09-30 — 🖥️ OI Spurt Scanner Layout Refactor (Compact Layer Bar + Strike PCR Removal)
+
+**Session Goal:** Refactor the OI Spurt Scanner detail view to collapse the full-height F&O 3-Layer Analytics section into a slim compact horizontal bar placed directly below the stat-strip header, and remove the Strike PCR / CE Writing / PE Writing section entirely to free vertical space in column 1 for future new layouts.
+
+**Files Changed:** `app/oi-spurt-scanner.html`
+
+**Changes:**
+- **Added CSS** `.layer-compact-bar` (3-column responsive grid), `.layer-compact-card` (with `lc1/lc2/lc3` accent stripe variants), `.lc-title`, `.lc-body`, `.lc-val`, `.lc-sub`, `.lc-kv` — all new compact bar utility classes with breakpoints at 900px (2-col) and 600px (1-col).
+- **Inserted compact 3-layer bar** between `det-header` and `tags` row: L1 (Futures LTP + Buildup badge + OI Curr/Prev + OI Chg%), L2 (PCR value + progress bar + Sentiment tag), L3 (IMM Resistance, IMM Support, CE/PE Wall, Max Pain) — all data sourced from same existing JS variables (no backend changes).
+- **Removed** the old full-height `📊 F&O 3-Layer Analytics` section with `layer-row1-grid` (L1+L2 cards) and standalone Layer 3 card from column 1.
+- **Removed** the `(e) Strike PCR, Buildup, Trap` section with CE Writing — Resistance Zones and PE Writing — Support Zones tables from column 1.
+- **Agent Reuse Decision:** No new agent created. All data (fLtp, fBuildup, pcr, immRes, immSup, strikes) already computed by existing `renderDetail()` function — pure presentation-layer change only.
+
+---
+
+## 2026-09-30 — 📊 Professional Volume Imbalance + RSI + MACD Signal Engine
+
+**Session Goal:** Implement an institutional-grade CLI & streaming tool (`candle_volume_imbalance.py`) to calculate candle-by-candle estimated Bull vs. Bear volume disparity, session CVD, and confluence signals (RSI divergence, MACD histogram momentum, ADX regime, and fractal swing pivots) across NIFTY (auto-futures), MCX Commodities (CRUDEOILM), and Equity F&O for 5m and 15m intervals in live and offline/historical sessions.
+
+**Implementation Details:**
+- **Engine Architecture (`candle_volume_imbalance.py`):**
+  - **CLV Volume Attribution:** Uses Close Location Value $\text{CLV} = \frac{2C - H - L}{H - L} \in [-1, 1]$ (with zero-division protection when $H=L$) to calculate estimated Buy Vol, Sell Vol, and Disparity $\Delta V = \text{Volume} \times \text{CLV}$.
+  - **Session CVD & VWAP:** Restarts cumulative calculations strictly at market open (09:15 for NSE, 09:00 for MCX), with multi-day historical warm-up window for EMA20, RSI14, MACD, and ADX14.
+  - **Fractal Swing Pivot Divergence Engine:** Detects peak/trough pivot divergences across Price vs. RSI, MACD Histogram, and CVD to avoid raw-tick noise.
+  - **Confluence Scoring & Signals:** Distinguishes setups from confirmed breakouts/reversals (`🚀 BULL CONT`, `🔻 BEAR CONT`, `🔄 BULL REV (CONF)`, `⚠️ BEAR REV (CONF)`, `🔄 BULL REV CAND`, `⚠️ BEAR REV CAND`, `⚪ CHOP / HOLD`).
+  - **Auto Instrument Resolution:** Automatically maps index spot symbols (e.g. NIFTY, BANKNIFTY) to active front-month futures contracts, MCX commodities (e.g. CRUDEOILM) to MCX futures, and equities to NSE spot/futures.
+  - **Retail Human Interpretation View:** Replaced raw decimal tables with explicit plain-English columns (`Volume_Control`, `Volume_Activity`, `RSI_Status`, `RSI_Meaning`, `MACD_Status`, `MACD_Meaning`, `Market_Regime`, and `Actionable_Verdict`) in both CLI table output and CSV exports.
+  - **7-Tier RSI & MACD Interpretation Matrix:** Implements user-defined 7-tier RSI status/interpretation table (`0–20` Extremely oversold to `80–100` Extremely overbought), full MACD status system (`Strong Bullish` to `Strong Bearish`, Territory, and Histogram acceleration), and combined momentum matrix.
+  - **Intelligent Market Hours Engine:** Automatically switches between `⚡ LIVE INTRADAY VERDICT` (during active market hours: 09:15–15:30 for NSE / 09:00–23:30 for MCX) and `🏁 FINAL EOD VERDICT` (after hours, weekends, or historical past dates).
+- **Files Added:**
+  - `candle_volume_imbalance.py` [ADD] — Complete standalone volume imbalance, divergence, RSI/MACD interpretation, and confluence signal engine.
+- **Verification:** Verified live on `CRUDEOILM26OCTFUT` (15m live and Sept 29 EOD), `NIFTY26OCTFUT` (5m), and `RELIANCE` (15m).
+
+---
+
+## 2026-09-30 — 🛢️ Market Profiler: Commodity Search, 09:00–23:30 Session, and MCX Futures OI Buildup Fix
+
+**Session Goal:** Enable commodities (CRUDEOILM, CRUDEOIL, etc.) in Market Profiler search boxes across both `360-command-center.html` and `market-profiler.html`, enforce commodity session hours (09:00–23:30 IST), and fix the missing Futures OI Change % and Buildup calculation for MCX Crude Oil Mini.
+
+**Root Causes:**
+1. `market-profiler.html` only fetched `/api/equity-list`, omitting commodity contracts from the standalone search dropdown.
+2. `market_routes.py` (`/market/api/all`) set `market_open` based on NSE equity hours (09:15–15:40), causing MCX commodities to be marked as historical/closed in the evening despite the session being open until 23:30 IST.
+3. Kite daily candles (`"day"`) for MCX futures lack the `'oi'` attribute, causing `_fetch_and_cache_baseline_sync` to fall back to `current_oi` (today's live OI) and store `curr_oi` as `prev_oi`, yielding $0.00\%$ $\Delta\text{OI}$ and `Flat` (`-`) buildup.
+
+**Implementation Details:**
+- **Frontend (`app/market-profiler.html`):**
+  - Updated `loadInstruments()` to parallel-fetch `/api/equity-list` and `/api/oi/commodity-list`, populating commodities (`CRUDEOILM`, `NATURALGAS`, `GOLD`, etc.) with tokens and showing `${stocks.length} stocks, ${commodities.length} commodities, ${INDICES.length} indices loaded`.
+- **Backend (`app/backend/market_routes.py`):**
+  - Updated `api_all()` and `api_status()` to evaluate `is_commodity_session_open()` (09:00–23:30 IST) for MCX/NCO symbols so live streaming and polling continue during commodity market hours.
+  - Enhanced `_resolve_spot_token()` to resolve front-month commodity futures tokens for MCX/NCO contracts.
+- **Backend (`app/backend/oi_spurt_routes.py`):**
+  - Updated `_fetch_and_cache_baseline_sync()`: when daily historical candles have no `oi`, fetches `15minute` historical data with `oi=True` to retrieve the true closing candle OI of the previous trading day (`39,634`), with fallback to prior dates in SQLite.
+  - Purged the poisoned `2026-09-30` cache row in `tradesignal_cache.db` so `CRUDEOILM26OCTFUT` immediately utilizes yesterday's true baseline.
+  - Verified live: $\Delta\text{OI} = -7.21\%$, Buildup = `Short Covering` / `Long Unwinding`, active live card rendering in browser subagent.
+
+**Files Changed:**
+- `app/market-profiler.html` [MODIFY] — `loadInstruments()` fetches and maps commodities.
+- `app/backend/market_routes.py` [MODIFY] — Commodity session open (09:00–23:30 IST) and token resolution.
+- `app/backend/oi_spurt_routes.py` [MODIFY] — Intraday 15m `oi=True` historical baseline fallback for MCX.
+- **Frontend (`app/360-command-center.html`):**
+  - Included `chart.js` CDN library in `<head>` (fixing `ReferenceError: Chart is not defined`).
+  - Added CSS styles for `.mp-book-grid`, `.mp-bh`, `.mp-bq`, `.mp-aq`, and `.mp-vol-bar` with 68px chart height.
+  - Implemented `_mpRenderBook()` to render the 5-row / 20-level Order Book Depth table with dynamic green/red volume bars and wall indicators in Panel ③.
+  - Updated `_mpNormalizeSnap()` to preserve continuous historical data points (`cvd.history`, `vwap.history`, `oi_volume.history`, `order_book`, and `cvd.divergence`).
+  - Updated `_mpRenderCard()` and `_mpInitCharts()` / `_mpUpdatePanels()` to display the `RESET` button, CVD divergence badge, and live continuous curves for **CVD vs Price**, **VWAP vs Price**, and **OI vs Volume**.
+- **CHANGELOG.md** [MODIFY] — Documented session changes.
+
+---
+
 ## 2026-09-29 — 🎯 OI Spurt Scanner: Directional Futures OI % Arrow Fix
 
 **Session Goal:** Ensure ▲/▼ arrows for Futures OI Change % in Layer 1 (Directional Commitment) are persistently visible on initial load, tab switch, EOD snapshots, and live updates.

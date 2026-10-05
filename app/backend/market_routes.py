@@ -135,6 +135,27 @@ def _resolve_spot_token(symbol: str, exchange: str = "NSE") -> int | None:
     if clean in indices:
         return indices[clean]
 
+    if exchange in ("MCX", "NCO") or clean in ("CRUDEOILM", "CRUDEOIL", "NATURALGAS", "GOLD", "SILVER"):
+        try:
+            from oi_spurt_routes import get_instruments, COMMODITY_EXCHANGE
+            exch = exchange if exchange in ("MCX", "NCO") else COMMODITY_EXCHANGE.get(clean, "MCX")
+            cmd_insts = get_instruments(_kite_ref, exch) if _kite_ref else []
+            today_d = __import__('datetime').date.today()
+            futs = [
+                i for i in cmd_insts
+                if i.get("name") == clean
+                and i.get("instrument_type") == "FUT"
+                and i.get("expiry") and i["expiry"] >= today_d
+            ]
+            if futs:
+                near_fut = min(futs, key=lambda x: x["expiry"])
+                tok = near_fut.get("instrument_token")
+                if tok:
+                    print(f'[MARKET] Resolved commodity token for {symbol} ({exch}): {tok}')
+                    return int(tok)
+        except Exception as e:
+            print(f'[MARKET] Commodity token resolve failed: {e}')
+
     global _spot_cache
     with _spot_cache_lock:
         if exchange not in _spot_cache:
@@ -379,7 +400,17 @@ def api_status():
     _ensure_kite()  # Lazy-init from session cookie if needed
     session = get_session_mode()
     kite_ok = _kite_ref is not None
-    return jsonify({"session": session, "market_open": session == 'live', "kite_ok": kite_ok})
+    try:
+        from oi_spurt_routes import is_commodity_session_open
+        commodity_open = is_commodity_session_open()
+    except Exception:
+        commodity_open = False
+    return jsonify({
+        "session": session,
+        "market_open": session == 'live' or commodity_open,
+        "commodity_open": commodity_open,
+        "kite_ok": kite_ok
+    })
 
 
 @market_bp.route("/api/all")
@@ -389,6 +420,12 @@ def api_all():
     session     = get_session_mode()
     market_open = (session == 'live')
     snapshots  = market_registry.all_snapshots()
+
+    try:
+        from oi_spurt_routes import is_commodity_session_open, MCX_SYMBOLS, NCO_SYMBOLS
+    except Exception:
+        is_commodity_session_open = None
+        MCX_SYMBOLS, NCO_SYMBOLS = set(), set()
 
     # ── Off-hours: enrich each snapshot with previous-close data from kite.quote()
     premarket_quotes = {}
@@ -417,10 +454,19 @@ def api_all():
         except Exception as e:
             print(f'[MARKET] premarket quote error: {e}')
 
-    # Inject session + premarket fields into every snapshot
+    # Inject session + premarket fields into every snapshot (commodity-aware)
     for snap in snapshots:
-        snap['session']     = session
-        snap['market_open'] = market_open
+        sym_name = (snap.get('symbol') or '').upper()
+        exch_name = snap.get('exchange', 'NSE')
+        is_cmd = exch_name in ('MCX', 'NCO') or sym_name in MCX_SYMBOLS or sym_name in NCO_SYMBOLS
+        if is_cmd and is_commodity_session_open:
+            cmd_open = is_commodity_session_open()
+            snap['session']     = 'live' if cmd_open else 'historical'
+            snap['market_open'] = cmd_open
+        else:
+            snap['session']     = session
+            snap['market_open'] = market_open
+
         tok = snap.get('token')
         if tok in premarket_quotes:
             snap['premarket'] = premarket_quotes[tok]

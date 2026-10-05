@@ -1318,13 +1318,26 @@
     @media (max-width: 520px) { .mp-charts-row { grid-template-columns: 1fr; } }
     .mp-chart-box { background: var(--card); border: 1px solid var(--b); border-radius: 5px; padding: 4px 6px; }
     .mp-chart-label { font-size: 9px; color: var(--t3); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 3px; }
-    .mp-chart-canvas { height: 56px; position: relative; }
+    .mp-chart-canvas { height: 68px; position: relative; }
     .mp-conflict-badge {
       font-size: 9px; padding: 2px 6px; border-radius: 3px;
       background: rgba(245,158,11,.15); color: #f59e0b;
       border: 1px solid rgba(245,158,11,.3); margin-left: 4px;
       font-weight: 700;
     }
+    .mp-book-grid { display: grid; grid-template-columns: 1fr 60px 1fr; font-size: 9px; font-family: 'IBM Plex Mono', monospace; margin-top: 6px; border-top: 1px solid var(--b); padding-top: 4px; }
+    .mp-bh { font-size: 7.5px; color: var(--t3); font-weight: 700; text-transform: uppercase; padding-bottom: 2px; }
+    .mp-bq, .mp-aq { display: flex; align-items: center; gap: 4px; padding: 1px 0; }
+    .mp-bq { justify-content: flex-end; color: #22c55e; }
+    .mp-aq { justify-content: flex-start; color: #ef4444; }
+    .mp-vol-bar-wrap { width: 32px; height: 3px; background: rgba(255,255,255,0.06); border-radius: 1.5px; overflow: hidden; display: inline-block; }
+    .mp-vol-bar { height: 100%; border-radius: 1.5px; }
+    .mp-vol-bar-bid { background: #22c55e; }
+    .mp-vol-bar-ask { background: #ef4444; }
+    .mp-wall-tag { font-size: 6.5px; font-weight: 800; background: #fbbf24; color: #000; padding: 0 2px; border-radius: 2px; margin-left: 2px; }
+    .mp-lvl-wall-bid { font-weight: 700; color: #fbbf24 !important; }
+    .mp-lvl-wall-ask { font-weight: 700; color: #f59e0b !important; }
+    .mp-lvl-absorbed { text-decoration: line-through; opacity: 0.6; }
 
     /* MASTER TABLE */
     .tbl {
@@ -4660,6 +4673,7 @@
     }
   </style>
   <script src="https://cdn.socket.io/4.7.2/socket.io.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 
 <body>
@@ -4762,6 +4776,7 @@
             <button class="fbtn" onclick="fil('maxpain',this)">🎯 Max Pain Dev</button>
             <button class="fbtn" onclick="fil('watchlist',this)">📋 Watch List</button>
             <button class="fbtn" onclick="fil('confluence',this)">🔬 OI Scanner</button>
+            <button class="fbtn" id="fbtn-volimbalance" onclick="fil('volimbalance',this)">⚖️ Vol Imbalance</button>
           </div>
           <div id="futbld-stats-container" style="display:none;"></div>
           <div id="maxpain-stats-container" style="display:none;"></div>
@@ -4797,6 +4812,49 @@
               </table>
               <div id="cf-empty" style="display:none;padding:24px;text-align:center;color:#64748b;font-size:12px;">⚠️ No qualifying stocks. Market data required.</div>
               <div id="cf-error-msg" style="display:none;padding:16px;text-align:center;color:#f87171;font-size:11px;"></div>
+            </div>
+          </div>
+          <!-- ══ 2.5 VOLUME IMBALANCE PANEL ══ -->
+          <div id="volimbalance-panel" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden;">
+            <!-- Sub-filter row -->
+            <div style="display:flex;gap:6px;flex-wrap:wrap;padding:6px 10px;border-bottom:1px solid var(--b);flex-shrink:0;align-items:center;background:rgba(15,23,42,0.6);">
+              <button class="fbtn on" id="vi-filter-all"      onclick="viSetFilter('all',this)">All (<span id="vi-count-all">0</span>)</button>
+              <button class="fbtn"    id="vi-filter-bull"     onclick="viSetFilter('bull',this)">🟢 Bullish (<span id="vi-count-bull">0</span>)</button>
+              <button class="fbtn"    id="vi-filter-bear"     onclick="viSetFilter('bear',this)">🔴 Bearish (<span id="vi-count-bear">0</span>)</button>
+              <button class="fbtn"    id="vi-filter-spike"    onclick="viSetFilter('spike',this)">💥 Big Money (RVOL≥1.5x)</button>
+              <button class="fbtn"    id="vi-filter-reversal" onclick="viSetFilter('reversal',this)">🔄 Reversals</button>
+              <input type="text" id="vi-search" placeholder="🔍 Search stock..." oninput="viApplySearch(this.value)" style="background:rgba(255,255,255,0.06);border:1px solid var(--b);border-radius:4px;padding:3px 8px;font-size:11px;color:#fff;outline:none;width:120px;margin-left:4px;">
+              <span id="vi-updated" style="margin-left:auto;font-size:10px;color:#94a3b8;align-self:center;">--</span>
+              <button class="fbtn" onclick="loadVolImbalanceScan(true)" style="padding:2px 8px;font-size:10px;" title="Refresh Volume Imbalance Scan">⟳ Refresh</button>
+              <span id="vi-spinner" style="display:none;font-size:11px;color:#f59e0b;">⟳ Scanning...</span>
+            </div>
+            <!-- Results table -->
+            <div id="vi-table-wrap" style="overflow-y:auto;flex:1;min-height:0;">
+              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                <thead style="position:sticky;top:0;background:#0f172a;z-index:2;">
+                  <tr id="vi-thead-row" style="color:#cbd5e1;text-align:left;border-bottom:1px solid var(--b);font-size:11px;">
+                    <th class="vi-sortable" data-key="_idx" style="padding:6px 6px;cursor:pointer;" title="Sort by Default Order"># ↕</th>
+                    <th class="vi-sortable" data-key="symbol" style="padding:6px 8px;cursor:pointer;" title="Sort by Symbol">Symbol ↕</th>
+                    <th class="vi-sortable" data-key="close" style="padding:6px 8px;cursor:pointer;" title="Sort by Price">Price ↕</th>
+                    <th class="vi-sortable" data-key="chg_pct" style="padding:6px 8px;cursor:pointer;text-align:center;" title="Sort by % Change">% Change ↕</th>
+                    <th class="vi-sortable" data-key="vwap" style="padding:6px 6px;cursor:pointer;" title="Sort by VWAP">VWAP (Stance & Δ) ↕</th>
+                    <th class="vi-sortable" data-key="ema9" style="padding:6px 6px;cursor:pointer;" title="Sort by EMA9">EMA9 ↕</th>
+                    <th style="padding:6px 6px;white-space:nowrap;">
+                      <span class="vi-sortable" data-key="gap_ema9_pct" style="cursor:pointer;" title="Sort by Gap to EMA9">Gap% (E9) ↕</span> / 
+                      <span class="vi-sortable" data-key="gap_vwap_pct" style="cursor:pointer;" title="Sort by Gap to VWAP">(VW) ↕</span>
+                    </th>
+                    <th class="vi-sortable" data-key="cum_vol" style="padding:6px 6px;cursor:pointer;" title="Sort by Cumulative Volume">Cum Vol ↕</th>
+                    <th class="vi-sortable" data-key="delta_ratio" style="padding:6px 6px;cursor:pointer;" title="Sort by Buy vs Sell Power">Buy vs Sell Power ↕</th>
+                    <th class="vi-sortable" data-key="rvol" style="padding:6px 6px;cursor:pointer;" title="Sort by Big Money Activity">Big Money Activity ↕</th>
+                    <th class="vi-sortable" data-key="rsi" style="padding:6px 6px;cursor:pointer;" title="Sort by RSI & MACD Momentum">RSI & MACD Momentum ↕</th>
+                    <th class="vi-sortable" data-key="actionable_verdict" style="padding:6px 6px;cursor:pointer;" title="Sort by Verdict">Verdict ↕</th>
+                    <th style="padding:6px 6px;text-align:center;">Detail</th>
+                  </tr>
+                </thead>
+                <tbody id="vi-tbody"></tbody>
+              </table>
+              <div id="vi-empty" style="display:none;padding:24px;text-align:center;color:#64748b;font-size:12px;">⏳ Volume Imbalance scan running in background... data will populate shortly.</div>
+              <div id="vi-error-msg" style="display:none;padding:16px;text-align:center;color:#f87171;font-size:11px;"></div>
             </div>
           </div>
           <div id="conf-legend-bar" style="padding:4px 8px;font-size:8px;color:#cbd5e1;border-bottom:1px solid var(--b);
@@ -5121,118 +5179,164 @@
       }).join('');
     }
 
-    /* 23 OFFICIAL NSE SECTORAL INDICES */
+    /* 20 OFFICIAL NSE SECTORAL INDICES */
     const NSE_SECTOR_LIST = [
       { name: 'NIFTY AUTO', key: 'AUTO' },
       { name: 'NIFTY BANK', key: 'BANK' },
+      { name: 'NIFTY PSU BANK', key: 'PSUBANK' },
       { name: 'NIFTY FIN SERVICE', key: 'FINSERV' },
-      { name: 'NIFTY FINSRV25/50', key: 'FIN2550' },
-      { name: 'NIFTY FMCG', key: 'FMCG' },
+      { name: 'NIFTY MS FIN SERV', key: 'MSFINSERV' },
       { name: 'NIFTY IT', key: 'IT' },
-      { name: 'NIFTY MEDIA', key: 'MEDIA' },
+      { name: 'NIFTY MS IT TELCOM', key: 'MSITTEL' },
+      { name: 'NIFTY FMCG', key: 'FMCG' },
       { name: 'NIFTY METAL', key: 'METAL' },
       { name: 'NIFTY PHARMA', key: 'PHARMA' },
-      { name: 'NIFTY PSU BANK', key: 'PSUBANK' },
-      { name: 'NIFTY REALTY', key: 'REALTY' },
-      { name: 'NIFTY PVT BANK', key: 'PVTBANK' },
       { name: 'NIFTY HEALTHCARE', key: 'HEALTHCARE' },
-      { name: 'NIFTY CONSR DURBL', key: 'CONSRDURBL' },
+      { name: 'NIFTY REALTY', key: 'REALTY' },
       { name: 'NIFTY OIL AND GAS', key: 'OILGAS' },
-      { name: 'NIFTY MIDSML HLTH', key: 'MIDSMHEALTH' },
+      { name: 'NIFTY ENERGY', key: 'ENERGY' },
+      { name: 'NIFTY CAPITAL GOODS', key: 'CAPGOODS' },
+      { name: 'NIFTY CONSR DURBL', key: 'CONSRDURBL' },
       { name: 'NIFTY CHEMICALS', key: 'CHEMICALS' },
-      { name: 'NIFTY500 HEALTHCARE', key: 'N500HEALTH' },
-      { name: 'NIFTY FINSEREXBNK', key: 'FINEXBANK' },
-      { name: 'NIFTY MS FIN SERV', key: 'MSFINSERV' },
-      { name: 'NIFTY MS IT TELCOM', key: 'MSITTEL' },
       { name: 'NIFTY CEMENT', key: 'CEMENT' },
-      { name: 'NIFTY REITS REALTY', key: 'REITSREALTY' }
+      { name: 'NIFTY MEDIA', key: 'MEDIA' },
+      { name: 'NIFTY SERVICES', key: 'SERVICES' }
     ];
 
     const NSE_STOCK_SECTOR_MAP = {
-      // AUTO
+      // AUTO & ANCILLARY
       'BAJAJ-AUTO': 'NIFTY AUTO', 'MARUTI': 'NIFTY AUTO', 'M&M': 'NIFTY AUTO', 'TATAMOTORS': 'NIFTY AUTO',
       'EICHERMOT': 'NIFTY AUTO', 'HEROMOTOCO': 'NIFTY AUTO', 'TVSMOTOR': 'NIFTY AUTO', 'BHARATFORG': 'NIFTY AUTO',
       'ASHOKLEY': 'NIFTY AUTO', 'BALKRISIND': 'NIFTY AUTO', 'MRF': 'NIFTY AUTO', 'APOLLOTYRE': 'NIFTY AUTO',
       'EXIDEIND': 'NIFTY AUTO', 'MOTHERSON': 'NIFTY AUTO', 'BOSCHLTD': 'NIFTY AUTO', 'TIINDIA': 'NIFTY AUTO',
-      'ESCORTS': 'NIFTY AUTO',
+      'ESCORTS': 'NIFTY AUTO', 'HYUNDAI': 'NIFTY AUTO', 'FORCEMOT': 'NIFTY AUTO', 'ATHERENERG': 'NIFTY AUTO',
+      'UNOMINDA': 'NIFTY AUTO', 'SONACOMS': 'NIFTY AUTO', 'TMPV': 'NIFTY AUTO', 'SUNDRMBRAK': 'NIFTY AUTO',
+      'TATAMTRDVR': 'NIFTY AUTO',
 
-      // BANK & PVT BANK
+      // BANK (COMMERCIAL & PRIVATE)
       'HDFCBANK': 'NIFTY BANK', 'ICICIBANK': 'NIFTY BANK', 'KOTAKBANK': 'NIFTY BANK', 'AXISBANK': 'NIFTY BANK',
       'INDUSINDBK': 'NIFTY BANK', 'FEDERALBNK': 'NIFTY BANK', 'IDFCFIRSTB': 'NIFTY BANK', 'BANDHANBNK': 'NIFTY BANK',
-      'AUBANK': 'NIFTY BANK',
+      'AUBANK': 'NIFTY BANK', 'RBLBANK': 'NIFTY BANK', 'YESBANK': 'NIFTY BANK', 'UJJIVANSFB': 'NIFTY BANK',
 
       // PSU BANK
       'SBIN': 'NIFTY PSU BANK', 'BANKBARODA': 'NIFTY PSU BANK', 'PNB': 'NIFTY PSU BANK', 'CANBK': 'NIFTY PSU BANK',
-      'UNIONBANK': 'NIFTY PSU BANK', 'INDIANB': 'NIFTY PSU BANK',
+      'UNIONBANK': 'NIFTY PSU BANK', 'INDIANB': 'NIFTY PSU BANK', 'BANKINDIA': 'NIFTY PSU BANK', 'MAHABANK': 'NIFTY PSU BANK',
+      'IOB': 'NIFTY PSU BANK',
 
-      // FIN SERVICE / MS FIN SERV / FINSRV25/50
+      // FIN SERVICE (NBFC, INSURANCE, HOUSING, POWER FIN)
       'BAJFINANCE': 'NIFTY FIN SERVICE', 'BAJAJFINSV': 'NIFTY FIN SERVICE', 'CHOLAFIN': 'NIFTY FIN SERVICE',
       'SHRIRAMFIN': 'NIFTY FIN SERVICE', 'MUTHOOTFIN': 'NIFTY FIN SERVICE', 'M&MFIN': 'NIFTY FIN SERVICE',
       'MANAPPURAM': 'NIFTY FIN SERVICE', 'POONAWALLA': 'NIFTY FIN SERVICE', 'LICHSGFIN': 'NIFTY FIN SERVICE',
-      'PNBHOUSING': 'NIFTY FIN SERVICE', 'HDFCLIFE': 'NIFTY FIN SERVICE', 'SBILIFE': 'NIFTY FIN SERVICE',
-      'ICICIPRULI': 'NIFTY FIN SERVICE', 'LICI': 'NIFTY FIN SERVICE', 'HDFCAMC': 'NIFTY FIN SERVICE',
-      'NAM-INDIA': 'NIFTY FIN SERVICE', 'UTIAMC': 'NIFTY FIN SERVICE', 'CAMS': 'NIFTY FIN SERVICE',
-      'KFINTECH': 'NIFTY FIN SERVICE', 'BSE': 'NIFTY FIN SERVICE', 'MCX': 'NIFTY FIN SERVICE',
-      'CDSL': 'NIFTY FIN SERVICE', 'IEX': 'NIFTY FIN SERVICE', 'JIOFIN': 'NIFTY FIN SERVICE',
-      'PFC': 'NIFTY FIN SERVICE', 'RECLTD': 'NIFTY FIN SERVICE', 'ABCAPITAL': 'NIFTY FIN SERVICE',
-      'L&TFH': 'NIFTY FIN SERVICE', 'PAYTM': 'NIFTY FIN SERVICE', 'POLICYBZR': 'NIFTY FIN SERVICE',
+      'LICIHSGFIN': 'NIFTY FIN SERVICE', 'PNBHOUSING': 'NIFTY FIN SERVICE', 'HDFCLIFE': 'NIFTY FIN SERVICE',
+      'SBILIFE': 'NIFTY FIN SERVICE', 'ICICIPRULI': 'NIFTY FIN SERVICE', 'ICICIGI': 'NIFTY FIN SERVICE',
+      'LICI': 'NIFTY FIN SERVICE', 'PFC': 'NIFTY FIN SERVICE', 'RECLTD': 'NIFTY FIN SERVICE',
+      'ABCAPITAL': 'NIFTY FIN SERVICE', 'L&TFH': 'NIFTY FIN SERVICE', 'LTF': 'NIFTY FIN SERVICE',
+      'BAJAJHLDNG': 'NIFTY FIN SERVICE', 'SBICARD': 'NIFTY FIN SERVICE', 'SUNDARMFIN': 'NIFTY FIN SERVICE',
+      'IREDA': 'NIFTY FIN SERVICE', 'IRFC': 'NIFTY FIN SERVICE', 'MFSL': 'NIFTY FIN SERVICE',
+
+      // MS FIN SERV (CAPITAL MARKETS, BROKING, WEALTH, FINTECH)
+      'HDFCAMC': 'NIFTY MS FIN SERV', 'NAM-INDIA': 'NIFTY MS FIN SERV', 'UTIAMC': 'NIFTY MS FIN SERV',
+      'CAMS': 'NIFTY MS FIN SERV', 'KFINTECH': 'NIFTY MS FIN SERV', 'BSE': 'NIFTY MS FIN SERV',
+      'MCX': 'NIFTY MS FIN SERV', 'CDSL': 'NIFTY MS FIN SERV', 'IEX': 'NIFTY MS FIN SERV',
+      'JIOFIN': 'NIFTY MS FIN SERV', 'PAYTM': 'NIFTY MS FIN SERV', 'POLICYBZR': 'NIFTY MS FIN SERV',
+      '360ONE': 'NIFTY MS FIN SERV', 'ANANDRATHI': 'NIFTY MS FIN SERV', 'ANGELONE': 'NIFTY MS FIN SERV',
+      'MOTILALOFS': 'NIFTY MS FIN SERV',
+
+      // IT
+      'TCS': 'NIFTY IT', 'INFY': 'NIFTY IT', 'HCLTECH': 'NIFTY IT', 'WIPRO': 'NIFTY IT', 'TECHM': 'NIFTY IT',
+      'LTIM': 'NIFTY IT', 'LTM': 'NIFTY IT', 'OFSS': 'NIFTY IT',
+
+      // MS IT (MID & SMALL CAP IT)
+      'PERSISTENT': 'NIFTY MS IT TELCOM', 'COFORGE': 'NIFTY MS IT TELCOM', 'MPHASIS': 'NIFTY MS IT TELCOM',
+      'LTTS': 'NIFTY MS IT TELCOM', 'TATAELXSI': 'NIFTY MS IT TELCOM', 'KPITTECH': 'NIFTY MS IT TELCOM',
+      'CYIENT': 'NIFTY MS IT TELCOM', 'NAUKRI': 'NIFTY MS IT TELCOM',
 
       // FMCG
       'ITC': 'NIFTY FMCG', 'HINDUNILVR': 'NIFTY FMCG', 'NESTLEIND': 'NIFTY FMCG', 'BRITANNIA': 'NIFTY FMCG',
       'TATACONSUM': 'NIFTY FMCG', 'DABUR': 'NIFTY FMCG', 'GODREJCP': 'NIFTY FMCG', 'MARICO': 'NIFTY FMCG',
       'COLPAL': 'NIFTY FMCG', 'UBL': 'NIFTY FMCG', 'UNITDSPR': 'NIFTY FMCG', 'RADICO': 'NIFTY FMCG',
-      'JUBLFOOD': 'NIFTY FMCG', 'DEVYANI': 'NIFTY FMCG', 'PAGEIND': 'NIFTY FMCG',
-
-      // IT & MS IT TELCOM
-      'TCS': 'NIFTY IT', 'INFY': 'NIFTY IT', 'HCLTECH': 'NIFTY IT', 'WIPRO': 'NIFTY IT', 'TECHM': 'NIFTY IT',
-      'LTIM': 'NIFTY IT', 'PERSISTENT': 'NIFTY IT', 'COFORGE': 'NIFTY IT', 'MPHASIS': 'NIFTY IT',
-      'LTTS': 'NIFTY IT', 'TATAELXSI': 'NIFTY IT', 'OFSS': 'NIFTY IT', 'KPITTECH': 'NIFTY IT', 'CYIENT': 'NIFTY IT',
-      'NAUKRI': 'NIFTY IT',
+      'JUBLFOOD': 'NIFTY FMCG', 'DEVYANI': 'NIFTY FMCG', 'PAGEIND': 'NIFTY FMCG', 'VBL': 'NIFTY FMCG',
+      'PATANJALI': 'NIFTY FMCG', 'GODFRYPHLP': 'NIFTY FMCG',
 
       // METAL
       'TATASTEEL': 'NIFTY METAL', 'JSWSTEEL': 'NIFTY METAL', 'HINDALCO': 'NIFTY METAL', 'VEDL': 'NIFTY METAL',
       'JINDALSTEL': 'NIFTY METAL', 'SAIL': 'NIFTY METAL', 'NMDC': 'NIFTY METAL', 'NATIONALUM': 'NIFTY METAL',
-      'HINDCOPPER': 'NIFTY METAL', 'HINDZINC': 'NIFTY METAL', 'APLAPOLLO': 'NIFTY METAL',
+      'HINDCOPPER': 'NIFTY METAL', 'HINDZINC': 'NIFTY METAL', 'APLAPOLLO': 'NIFTY METAL', 'COALINDIA': 'NIFTY METAL',
+      'SHYAMMETL': 'NIFTY METAL',
 
-      // PHARMA & HEALTHCARE & MIDSML HLTH
+      // PHARMA
       'SUNPHARMA': 'NIFTY PHARMA', 'DRREDDY': 'NIFTY PHARMA', 'CIPLA': 'NIFTY PHARMA', 'DIVISLAB': 'NIFTY PHARMA',
       'AUROPHARMA': 'NIFTY PHARMA', 'LUPIN': 'NIFTY PHARMA', 'ZYDUSLIFE': 'NIFTY PHARMA', 'ALKEM': 'NIFTY PHARMA',
       'TORNTPHARM': 'NIFTY PHARMA', 'IPCALAB': 'NIFTY PHARMA', 'BIOCON': 'NIFTY PHARMA', 'GLENMARK': 'NIFTY PHARMA',
-      'LAURUSLABS': 'NIFTY PHARMA', 'GRANULES': 'NIFTY PHARMA', 'APOLLOHOSP': 'NIFTY HEALTHCARE',
-      'MAXHEALTH': 'NIFTY HEALTHCARE', 'FORTIS': 'NIFTY HEALTHCARE', 'METROPOLIS': 'NIFTY HEALTHCARE',
-      'LALPATHLAB': 'NIFTY HEALTHCARE', 'SYNGENE': 'NIFTY HEALTHCARE', 'GLAND': 'NIFTY HEALTHCARE',
+      'LAURUSLABS': 'NIFTY PHARMA', 'GRANULES': 'NIFTY PHARMA', 'MANKIND': 'NIFTY PHARMA',
 
-      // REALTY & REITS REALTY
+      // HEALTHCARE
+      'APOLLOHOSP': 'NIFTY HEALTHCARE', 'MAXHEALTH': 'NIFTY HEALTHCARE', 'FORTIS': 'NIFTY HEALTHCARE',
+      'METROPOLIS': 'NIFTY HEALTHCARE', 'LALPATHLAB': 'NIFTY HEALTHCARE', 'SYNGENE': 'NIFTY HEALTHCARE',
+      'GLAND': 'NIFTY HEALTHCARE', 'SAGILITY': 'NIFTY HEALTHCARE',
+
+      // REALTY
       'DLF': 'NIFTY REALTY', 'GODREJPROP': 'NIFTY REALTY', 'OBEROIRLTY': 'NIFTY REALTY', 'PHOENIXLTD': 'NIFTY REALTY',
       'PRESTIGE': 'NIFTY REALTY', 'BRIGADE': 'NIFTY REALTY', 'SOBHA': 'NIFTY REALTY', 'LODHA': 'NIFTY REALTY',
-      'SUNTECK': 'NIFTY REALTY',
+      'SUNTECK': 'NIFTY REALTY', 'NBCC': 'NIFTY REALTY',
 
       // OIL AND GAS
       'RELIANCE': 'NIFTY OIL AND GAS', 'ONGC': 'NIFTY OIL AND GAS', 'IOC': 'NIFTY OIL AND GAS',
       'BPCL': 'NIFTY OIL AND GAS', 'HINDPETRO': 'NIFTY OIL AND GAS', 'GAIL': 'NIFTY OIL AND GAS',
       'OIL': 'NIFTY OIL AND GAS', 'PETRONET': 'NIFTY OIL AND GAS', 'GUJGASLTD': 'NIFTY OIL AND GAS',
       'IGL': 'NIFTY OIL AND GAS', 'MGL': 'NIFTY OIL AND GAS', 'GSPL': 'NIFTY OIL AND GAS',
+      'ATGL': 'NIFTY OIL AND GAS',
 
-      // CONSR DURBL
+      // ENERGY & POWER
+      'NTPC': 'NIFTY ENERGY', 'POWERGRID': 'NIFTY ENERGY', 'TATAPOWER': 'NIFTY ENERGY', 'ADANIPOWER': 'NIFTY ENERGY',
+      'ADANIGREEN': 'NIFTY ENERGY', 'ADANIENSOL': 'NIFTY ENERGY', 'ADANITRANS': 'NIFTY ENERGY', 'JSWENERGY': 'NIFTY ENERGY',
+      'NHPC': 'NIFTY ENERGY', 'SUZLON': 'NIFTY ENERGY', 'INOXWIND': 'NIFTY ENERGY', 'PREMIERENE': 'NIFTY ENERGY',
+      'WAAREEENER': 'NIFTY ENERGY', 'CESC': 'NIFTY ENERGY', 'SJVN': 'NIFTY ENERGY', 'TORNTPOWER': 'NIFTY ENERGY',
+      'ENRIN': 'NIFTY ENERGY',
+
+      // CAPITAL GOODS & DEFENSE
+      'LT': 'NIFTY CAPITAL GOODS', 'SIEMENS': 'NIFTY CAPITAL GOODS', 'ABB': 'NIFTY CAPITAL GOODS',
+      'BHEL': 'NIFTY CAPITAL GOODS', 'BEL': 'NIFTY CAPITAL GOODS', 'HAL': 'NIFTY CAPITAL GOODS',
+      'BDL': 'NIFTY CAPITAL GOODS', 'COCHINSHIP': 'NIFTY CAPITAL GOODS', 'MAZDOCK': 'NIFTY CAPITAL GOODS',
+      'CUMMINSIND': 'NIFTY CAPITAL GOODS', 'CGPOWER': 'NIFTY CAPITAL GOODS', 'POWERINDIA': 'NIFTY CAPITAL GOODS',
+      'THERMAX': 'NIFTY CAPITAL GOODS', 'GVT&D': 'NIFTY CAPITAL GOODS',
+
+      // CONSUMER DURABLES
       'TITAN': 'NIFTY CONSR DURBL', 'HAVELLS': 'NIFTY CONSR DURBL', 'VOLTAS': 'NIFTY CONSR DURBL',
       'DIXON': 'NIFTY CONSR DURBL', 'CROMPTON': 'NIFTY CONSR DURBL', 'BLUESTARCO': 'NIFTY CONSR DURBL',
       'WHIRLPOOL': 'NIFTY CONSR DURBL', 'KAYNES': 'NIFTY CONSR DURBL', 'AMBER': 'NIFTY CONSR DURBL',
       'BATAINDIA': 'NIFTY CONSR DURBL', 'RELAXO': 'NIFTY CONSR DURBL', 'KALYANKJIL': 'NIFTY CONSR DURBL',
+      'ASIANPAINT': 'NIFTY CONSR DURBL', 'BERGEPAINT': 'NIFTY CONSR DURBL', 'POLYCAB': 'NIFTY CONSR DURBL',
+      'KEI': 'NIFTY CONSR DURBL', 'ASTRAL': 'NIFTY CONSR DURBL', 'SUPREMEIND': 'NIFTY CONSR DURBL',
+      'SUPREME': 'NIFTY CONSR DURBL', 'PGEL': 'NIFTY CONSR DURBL', 'TTKPRESTIG': 'NIFTY CONSR DURBL',
+      'VGUARD': 'NIFTY CONSR DURBL',
 
       // CHEMICALS
       'PIDILITIND': 'NIFTY CHEMICALS', 'SRF': 'NIFTY CHEMICALS', 'PIIND': 'NIFTY CHEMICALS',
       'AARTIIND': 'NIFTY CHEMICALS', 'DEEPAKNTR': 'NIFTY CHEMICALS', 'TATACHEM': 'NIFTY CHEMICALS',
       'NAVINFLUOR': 'NIFTY CHEMICALS', 'ATUL': 'NIFTY CHEMICALS', 'COROMANDEL': 'NIFTY CHEMICALS',
-      'UPL': 'NIFTY CHEMICALS',
+      'UPL': 'NIFTY CHEMICALS', 'SOLARINDS': 'NIFTY CHEMICALS', 'SUMICHEM': 'NIFTY CHEMICALS',
+      'GNFC': 'NIFTY CHEMICALS', 'CHAMBLFERT': 'NIFTY CHEMICALS', 'LINDEINDIA': 'NIFTY CHEMICALS',
 
       // CEMENT
       'ULTRACEMCO': 'NIFTY CEMENT', 'GRASIM': 'NIFTY CEMENT', 'AMBUJACEM': 'NIFTY CEMENT',
       'ACC': 'NIFTY CEMENT', 'DALBHARAT': 'NIFTY CEMENT', 'RAMCOCEM': 'NIFTY CEMENT',
-      'SHREECEM': 'NIFTY CEMENT', 'JKCEMENT': 'NIFTY CEMENT',
+      'SHREECEM': 'NIFTY CEMENT', 'JKCEMENT': 'NIFTY CEMENT', 'INDIACEM': 'NIFTY CEMENT',
+      'CENTURYTEX': 'NIFTY CEMENT',
 
-      // MEDIA
+      // MEDIA & TELECOM
       'PVRINOX': 'NIFTY MEDIA', 'ZEEL': 'NIFTY MEDIA', 'SUNTV': 'NIFTY MEDIA',
-      'BHARTIARTL': 'NIFTY MEDIA', 'IDEA': 'NIFTY MEDIA',
+      'BHARTIARTL': 'NIFTY MEDIA', 'IDEA': 'NIFTY MEDIA', 'INDUSTOWER': 'NIFTY MEDIA', 'TATACOMM': 'NIFTY MEDIA',
+
+      // SERVICES, LOGISTICS & PLATFORMS
+      'INDIGO': 'NIFTY SERVICES', 'DELHIVERY': 'NIFTY SERVICES', 'CONCOR': 'NIFTY SERVICES',
+      'ADANIPORTS': 'NIFTY SERVICES', 'GMRAIRPORT': 'NIFTY SERVICES', 'GMRINFRA': 'NIFTY SERVICES',
+      'INDHOTEL': 'NIFTY SERVICES', 'LEMONTREE': 'NIFTY SERVICES', 'IRCTC': 'NIFTY SERVICES',
+      'SPICEJET': 'NIFTY SERVICES', 'DMART': 'NIFTY SERVICES', 'TRENT': 'NIFTY SERVICES',
+      'NYKAA': 'NIFTY SERVICES', 'SWIGGY': 'NIFTY SERVICES', 'ETERNAL': 'NIFTY SERVICES',
+      'ZOMATO': 'NIFTY SERVICES', 'ABFRL': 'NIFTY SERVICES', 'ADANIENT': 'NIFTY SERVICES',
+      'VMM': 'NIFTY SERVICES', 'NCC': 'NIFTY SERVICES', 'RVNL': 'NIFTY SERVICES',
+      'JKPAPER': 'NIFTY SERVICES', 'STAR': 'NIFTY SERVICES'
     };
 
     function getSectorBgClass(chg, count) {
@@ -5286,7 +5390,8 @@
 
         STOCKS.forEach(s => {
           const sym = s.sym.toUpperCase();
-          const secName = NSE_STOCK_SECTOR_MAP[sym];
+          if (sym === 'NIFTY' || sym === 'BANKNIFTY' || sym === 'FINNIFTY' || sym === 'MIDCPNIFTY') return;
+          const secName = NSE_STOCK_SECTOR_MAP[sym] || 'NIFTY SERVICES';
           if (secName && sectorStats[secName]) {
             sectorStats[secName].stocks.push(s);
             if (Number.isFinite(s.spot)) sectorStats[secName].spotReturns.push(s.spot);
@@ -5312,11 +5417,12 @@
         let html = '';
 
         // TOPBAR & LEGEND
+        const totalFnoEquity = STOCKS.filter(s => !['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY'].includes(s.sym.toUpperCase())).length;
         html += `
       <div class="heatmap-topbar">
         <div class="heatmap-title">
           <span>🗺️ NSE Sectoral Indices Heatmap</span>
-          <span style="font-size:9px;color:var(--t2);font-weight:600;">(23 Official NSE Sectors · ${STOCKS.length} F&O Stocks)</span>
+          <span style="font-size:9px;color:var(--t2);font-weight:600;">(${NSE_SECTOR_LIST.length} Official NSE Sectors · ${totalFnoEquity} F&O Stocks)</span>
         </div>
         <div class="heatmap-legend">
           <span style="font-size:8px;color:var(--t2);margin-right:4px;">Returns Scale:</span>
@@ -5489,15 +5595,23 @@
                       </div>
                       <div class="ichart-actions">
                         <div class="tf-btn-group">
-                          <button class="ichart-tf-btn ${(_inlineChartTf === '1' || _inlineChartTf === '1m') ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('1m')">1m</button>
-                          <button class="ichart-tf-btn ${(_inlineChartTf === '3' || _inlineChartTf === '3m') ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('3m')">3m</button>
-                          <button class="ichart-tf-btn ${(_inlineChartTf === '5' || _inlineChartTf === '5m') ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('5m')">5m</button>
-                          <button class="ichart-tf-btn ${(_inlineChartTf === '15' || _inlineChartTf === '15m') ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('15m')">15m</button>
+                          <button class="ichart-tf-btn ${_inlineChartTf === 5 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 5)">5m</button>
+                          <button class="ichart-tf-btn ${_inlineChartTf === 15 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 15)">15m</button>
                         </div>
-                        <a href="/index.html?symbol=${s.sym}" target="_blank" class="chart-popout-btn" onclick="event.stopPropagation();">⤢ Popout</a>
+                        <div class="tf-btn-group" style="display:inline-flex;align-items:center;">
+                          <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.sym}', -1)" title="Zoom In">🔍+</button>
+                          <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.sym}', 1)" title="Zoom Out">🔍−</button>
+                          <button class="ichart-tf-btn" onclick="event.stopPropagation();resetInlineChartZoom('${s.sym}')" title="Reset Zoom">↺</button>
+                        </div>
+                        <a href="apex-dashboard.html?symbol=${encodeURIComponent(s.sym)}" target="_blank" class="chart-popout-btn">↗ Full APEX Dashboard</a>
+                        <button class="ibtn" style="font-size:12px;padding:2px 6px;" onclick="event.stopPropagation();toggleStockChart('${s.sym}')">✕</button>
                       </div>
                     </div>
-                    <div id="inline-chart-container-${s.sym}" style="width:100%;height:320px;background:#030812;border:1px solid rgba(59,130,246,.25);border-radius:0 0 6px 6px;position:relative;"></div>
+                    <div class="ichart-canvas-container" id="ichart-container-${s.sym}">
+                      <div class="ichart-loading" id="ichart-loading-${s.sym}">Loading ${s.sym} intraday chart data...</div>
+                      <canvas id="ichart-canvas-${s.sym}" class="ichart-canvas"></canvas>
+                      <div class="ichart-crosshair-hud" id="ichart-hud-${s.sym}"></div>
+                    </div>
                   </div>
                 </td>
               </tr>
@@ -5669,11 +5783,28 @@
 
     function renderBoard() {
       const _cfPanel = document.getElementById('oi-confluence-panel');
+      const _viPanel = document.getElementById('volimbalance-panel');
+
+      if (activeFilter === 'volimbalance') {
+        // Hide all other panels/elements
+        ['futbld-stats-container','maxpain-stats-container','conf-legend-bar',
+         'watchlist-container','heatmap-container','oi-confluence-panel'].forEach(id => {
+          const el = document.getElementById(id); if (el) el.style.display = 'none';
+        });
+        const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
+        const _tbl = document.getElementById('board-tbl');  if (_tbl) _tbl.style.display = 'none';
+        if (_viPanel) _viPanel.style.display = 'flex';
+        loadVolImbalanceScan();
+        return;
+      }
+
+      // Hide vol imbalance panel when switching away
+      if (_viPanel) _viPanel.style.display = 'none';
 
       if (activeFilter === 'confluence') {
         // Hide all other panels/elements
         ['futbld-stats-container','maxpain-stats-container','conf-legend-bar',
-         'watchlist-container','heatmap-container'].forEach(id => {
+         'watchlist-container','heatmap-container','volimbalance-panel'].forEach(id => {
           const el = document.getElementById(id); if (el) el.style.display = 'none';
         });
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
@@ -8485,7 +8616,7 @@
       if (_mpPollTimer) { clearInterval(_mpPollTimer); _mpPollTimer = null; }
     }
 
-    /* Load equity list for search (reuse if already populated by OI Heatmap) */
+    /* Load equity and commodity lists for search */
     async function _mpEnsureSymList() {
       if (_mpSuggLoaded) return;
       try {
@@ -8501,29 +8632,52 @@
           {sym:'BANKEX',             token:274441,  name:'BSE Bankex',          tag:'IDX', exchange:'BSE'},
         ];
 
-        // Prefer the already-loaded _oiSymbolList (OI heatmap) if tokens present
-        if (typeof _oiSymbolList !== 'undefined' && _oiSymbolList.length && _oiSymbolList.some(s => s.token)) {
-          const stocks = _oiSymbolList.map(s => ({
+        // Parallel fetch equity-list and commodity-list
+        const [eqRes, comRes] = await Promise.allSettled([
+          fetch('/api/equity-list').then(r => r.ok ? r.json() : null),
+          fetch('/api/oi/commodity-list').then(r => r.ok ? r.json() : null)
+        ]);
+
+        let stocks = [];
+        const eqData = eqRes.status === 'fulfilled' ? eqRes.value : null;
+        if (eqData && eqData.stocks && Array.isArray(eqData.stocks)) {
+          stocks = eqData.stocks.map(s => ({
+            sym: s.tradingsymbol,
+            token: s.instrument_token || s.token || 0,
+            name: s.name || s.tradingsymbol,
+            tag: 'F&O',
+            exchange: s.exchange || 'NSE'
+          }));
+        } else if (typeof _oiSymbolList !== 'undefined' && _oiSymbolList.length) {
+          stocks = _oiSymbolList.filter(s => s.tag !== 'MCX' && s.tag !== 'NCO' && s.tag !== 'INDEX').map(s => ({
             sym: s.sym,
             token: s.token || 0,
             name: s.name || s.sym,
             tag: s.tag || 'F&O',
             exchange: s.exchange || 'NSE'
           }));
-          _mpSuggList = [...INDICES_MP, ...stocks];
-          _mpSuggLoaded = true;
-          return;
         }
-        const r = await fetch('/api/equity-list');
-        const d = await r.json();
-        const stocks = (d.stocks || []).map(s => ({
-          sym: s.tradingsymbol,
-          token: s.instrument_token || s.token || 0,
-          name: s.name || s.tradingsymbol,
-          tag: 'F&O',
-          exchange: s.exchange || 'NSE'
-        }));
-        _mpSuggList = [...INDICES_MP, ...stocks];
+
+        let commodities = [];
+        const comData = comRes.status === 'fulfilled' ? comRes.value : null;
+        if (comData && comData.commodities && Array.isArray(comData.commodities)) {
+          commodities = comData.commodities.map(c => ({
+            sym: c.tradingsymbol,
+            token: c.instrument_token || 0,
+            name: c.name || c.tradingsymbol,
+            tag: c.exchange || 'MCX',
+            exchange: c.exchange || 'MCX'
+          }));
+        }
+
+        const symMap = new Map();
+        [...INDICES_MP, ...commodities, ...stocks].forEach(item => {
+          if (item.sym && !symMap.has(item.sym)) {
+            symMap.set(item.sym, item);
+          }
+        });
+
+        _mpSuggList = Array.from(symMap.values());
         _mpSuggLoaded = true;
       } catch(e) { console.warn('[MP] symbol list load failed', e); }
     }
@@ -8646,12 +8800,15 @@
         sell_vol      : cvd.sell_vol  ?? null,
         ticks         : cvd.tick_count ?? null,
         cvd_signal    : cvd.bias      ?? 'WAITING',   // backend key is "bias"
+        divergence    : cvd.divergence || 'NONE',
+        cvd_history   : cvd.history   || [],
         // VWAP
         vwap          : vwap.vwap        ?? null,
         vwap_upper    : vwap.upper_band  ?? null,     // backend key is "upper_band"
         vwap_lower    : vwap.lower_band  ?? null,     // backend key is "lower_band"
         vol_trend     : vwap.vol_trend   ?? null,
         vwap_signal   : vwap.signal      ?? 'WAITING',
+        vwap_history  : vwap.history     || [],
         // Order Book
         top5_imb      : top5Imb,
         full_imb      : fullImb,
@@ -8659,17 +8816,63 @@
         ask_qty       : totalAsk,
         bid_pct       : bidPct,
         book_signal   : book.signal      ?? 'WAITING',
+        raw_order_book: book,
         // OI + Volume
         oi            : oiv.oi           ?? null,
         oi_change     : oiv.oi_chg       ?? null,     // backend key is "oi_chg"
         oi_volume     : oiv.volume       ?? null,
         oi_signal     : oiv.signal       ?? 'WAITING',
         oi_description: oiv.description  ?? '',
+        oi_history    : oiv.history      || [],
         // Overall
         overall_signal: s.overall        ?? 'WAITING', // backend key is "overall"
         // pass through premarket for off-hours OHLC
         premarket     : pm,
       };
+    }
+
+    function _mpRenderBook(elId, bk) {
+      const el = document.getElementById(elId);
+      if (!el || !bk) return;
+      const bids = bk.bids || [], asks = bk.asks || [];
+      if (!bids.length && !asks.length) { el.innerHTML = ''; return; }
+      const maxL = Math.max(bids.length, asks.length, 1);
+      const maxQ = Math.max(...bids.map(b => b.quantity || 0), ...asks.map(a => a.quantity || 0), 1);
+      const wallB = new Set((bk.bid_walls || []).map(w => w.price));
+      const wallA = new Set((bk.ask_walls || []).map(w => w.price));
+      const absB  = new Set(bk.absorbed_bid_walls || []);
+      const absA  = new Set(bk.absorbed_ask_walls || []);
+      const fmtK = v => { if (v == null) return '—'; const a = Math.abs(v); return a >= 1000 ? (a / 1000).toFixed(1) + 'K' : a.toFixed(0); };
+      let h = `<div class="mp-bh" style="text-align:right">BID QTY</div><div class="mp-bh" style="text-align:center">PRICE</div><div class="mp-bh">ASK QTY</div>`;
+      for (let i = 0; i < Math.min(maxL, 5); i++) {
+        const b = bids[i], a = asks[i];
+        const bp = b?.price, bq = b?.quantity || 0, ap = a?.price, aq = a?.quantity || 0;
+        const bw = wallB.has(bp), aw = wallA.has(ap);
+        const abB = absB.has(bp), abA = absA.has(ap);
+        const bClass = abB ? 'mp-bq mp-lvl-absorbed' : (bw ? 'mp-bq mp-lvl-wall-bid' : 'mp-bq');
+        const aClass = abA ? 'mp-aq mp-lvl-absorbed' : (aw ? 'mp-aq mp-lvl-wall-ask' : 'mp-aq');
+        const bBar = bq ? `<span class="mp-vol-bar-wrap"><span class="mp-vol-bar mp-vol-bar-bid" style="width:${Math.round(bq / maxQ * 100)}%"></span></span>` : '';
+        const aBar = aq ? `<span class="mp-vol-bar-wrap"><span class="mp-vol-bar mp-vol-bar-ask" style="width:${Math.round(aq / maxQ * 100)}%"></span></span>` : '';
+        h += `<div class="${bClass}">${b ? fmtK(bq) + (bw ? '<span class="mp-wall-tag">WALL</span>' : '') : ''}${bBar}</div>`;
+        h += `<div style="text-align:center;color:var(--t2);font-weight:600;">${bp ?? ''}</div>`;
+        h += `<div class="${aClass}">${aBar}${a ? fmtK(aq) + (aw ? '<span class="mp-wall-tag">WALL</span>' : '') : ''}</div>`;
+      }
+      el.innerHTML = h;
+    }
+
+    async function _mpResetSym(sym) {
+      if (!sym) return;
+      try {
+        await fetch(`/market/api/reset/${encodeURIComponent(sym)}`, { method: 'POST' });
+        if (_mpCharts[sym]) {
+          try { _mpCharts[sym].cvd.destroy(); } catch(e){}
+          try { _mpCharts[sym].vwap.destroy(); } catch(e){}
+          try { _mpCharts[sym].oi.destroy(); } catch(e){}
+          delete _mpCharts[sym];
+        }
+        delete _mpCache[sym];
+        _mpFetchAndUpdate();
+      } catch(e) { console.warn('[MP] reset error', e); }
     }
 
     async function _mpFetchAndUpdate() {
@@ -8869,12 +9072,14 @@
               PREV: <b>${fmtP(prev)}</b> &nbsp; O: <b>${fmtP(open)}</b> &nbsp; H: <b style="color:#22c55e">${fmtP(high)}</b> &nbsp; L: <b style="color:#ef4444">${fmtP(low)}</b>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
             <div style="text-align:right;">
               <div class="mp-ltp" id="mp-ltp-${id}">${ltp}</div>
               <div style="font-size:11px;font-weight:600;font-family:'IBM Plex Mono',monospace;" class="${chgCls}" id="mp-chg-${id}">${chgStr}</div>
             </div>
+            <button class="ibtn" style="padding:2px 7px;font-size:10px;font-weight:700;" onclick="_mpResetSym('${sym}')" title="Reset CVD, VWAP, Order Book">RESET</button>
             <button class="ibtn" style="padding:2px 6px;font-size:10px;" onclick="_mpFetchAndUpdate()" title="Refresh">↺</button>
+            <button class="ibtn" style="padding:2px 6px;font-size:10px;color:#ef4444;" onclick="mpCloseTab(event,'${sym}')" title="Close">✕</button>
           </div>
         </div>
 
@@ -8889,7 +9094,10 @@
               <div class="mp-stat"><div class="mp-stat-label">Sell Vol</div><div class="mp-stat-val bear" id="mp-svol-${id}">${svol}</div></div>
               <div class="mp-stat"><div class="mp-stat-label">Ticks</div><div class="mp-stat-val" id="mp-ticks-${id}">${ticks}</div></div>
             </div>
-            <span class="mp-badge ${bc(cvdSig)}" id="mp-cvdsig-${id}">${cvdSig}</span>
+            <div style="display:flex;gap:4px;align-items:center;">
+              <span class="mp-badge ${bc(cvdSig)}" id="mp-cvdsig-${id}">${cvdSig}</span>
+              <span class="mp-badge mp-b-warn" id="mp-cvddiv-${id}" style="display:${snap.divergence && snap.divergence !== 'NONE' ? 'inline-block' : 'none'};">${(snap.divergence || '').replace(/_/g, ' ')}</span>
+            </div>
           </div>
           <!-- VWAP -->
           <div class="mp-panel">
@@ -8917,6 +9125,7 @@
               <span style="color:#ef4444;font-size:10px;font-family:'IBM Plex Mono',monospace;" id="mp-askpct-${id}">${bidPct != null ? (100-bidPct).toFixed(0)+'%' : '—'}</span>
             </div>
             <span class="mp-badge ${bc(bookSig)}" id="mp-booksig-${id}">${bookSig}</span>
+            <div class="mp-book-grid" id="mp-book-${id}"></div>
           </div>
           <!-- OI + Volume -->
           <div class="mp-panel">
@@ -8940,12 +9149,20 @@
     }
 
     function _mpInitCharts(sym) {
+      if (typeof Chart === 'undefined') return;
       const id = sym.replace(/[^A-Za-z0-9]/g, '_');
-      if (_mpCharts[sym]) return; // already initialised
       const cvdEl  = document.getElementById('mp-ch-cvd-' + id);
       const vwapEl = document.getElementById('mp-ch-vwap-' + id);
       const oiEl   = document.getElementById('mp-ch-oi-'  + id);
       if (!cvdEl || !vwapEl || !oiEl) return;
+
+      if (_mpCharts[sym]) {
+        try { _mpCharts[sym].cvd.destroy(); } catch(e){}
+        try { _mpCharts[sym].vwap.destroy(); } catch(e){}
+        try { _mpCharts[sym].oi.destroy(); } catch(e){}
+        delete _mpCharts[sym];
+      }
+
       const chartOpts = {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false } },
@@ -9005,6 +9222,15 @@
       set(`mp-svol-${id}`,  fmtK(snap.sell_vol));
       set(`mp-ticks-${id}`, snap.ticks != null ? snap.ticks : 'N/A');
       setBadge(`mp-cvdsig-${id}`, snap.cvd_signal || 'WAITING');
+      const divEl = $(`mp-cvddiv-${id}`);
+      if (divEl) {
+        if (snap.divergence && snap.divergence !== 'NONE') {
+          divEl.textContent = snap.divergence.replace(/_/g, ' ');
+          divEl.style.display = 'inline-block';
+        } else {
+          divEl.style.display = 'none';
+        }
+      }
       // VWAP
       set(`mp-vwap-${id}`,  fmtP(snap.vwap));
       set(`mp-vup-${id}`,   fmtP(snap.vwap_upper));
@@ -9032,6 +9258,10 @@
       const bookBear2 = bookSig2.includes('SELL') || bookSig2 === 'ASK_WALL_ABSORBED';
       const conflict2 = (cvdBull2 && bookBear2) || (cvdBear2 && bookBull2);
       setBadge(`mp-booksig-${id}`, bookSig2 || 'WAITING');
+      // Order Book Depth Table
+      if (snap.raw_order_book) {
+        _mpRenderBook(`mp-book-${id}`, snap.raw_order_book);
+      }
       // conflict badge injected inline with panel title — update via re-check
       const titleEl = $(`mp-booksig-${id}`) && $(`mp-booksig-${id}`).closest('.mp-panel');
       if (titleEl) {
@@ -9054,23 +9284,24 @@
       // Overall
       setBadge(`mp-overall-${id}`, snap.overall_signal || 'WAITING');
 
-      // Update charts
+      // Update charts from history
       if (_mpCharts[sym]) {
-        const ts = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-        const MAX_PTS = 60;
-        const push = (chart, dsIdx, val) => {
-          if (val == null) return;
-          chart.data.labels.push(ts);
-          chart.data.datasets[dsIdx].data.push(val);
-          if (chart.data.labels.length > MAX_PTS) { chart.data.labels.shift(); chart.data.datasets.forEach(d => d.data.shift()); }
-        };
-        if (snap.cvd != null)  push(_mpCharts[sym].cvd, 0, snap.cvd);
-        if (snap.vwap != null) push(_mpCharts[sym].vwap, 0, snap.vwap);
-        if (snap.ltp != null)  push(_mpCharts[sym].vwap, 1, snap.ltp);
-        if (snap.oi != null)   push(_mpCharts[sym].oi,   0, snap.oi);
-        _mpCharts[sym].cvd.update('none');
-        _mpCharts[sym].vwap.update('none');
-        _mpCharts[sym].oi.update('none');
+        if (snap.cvd_history && snap.cvd_history.length) {
+          _mpCharts[sym].cvd.data.labels = snap.cvd_history.map(h => h.ts);
+          _mpCharts[sym].cvd.data.datasets[0].data = snap.cvd_history.map(h => h.cvd);
+          _mpCharts[sym].cvd.update('none');
+        }
+        if (snap.vwap_history && snap.vwap_history.length) {
+          _mpCharts[sym].vwap.data.labels = snap.vwap_history.map(h => h.ts);
+          _mpCharts[sym].vwap.data.datasets[0].data = snap.vwap_history.map(h => h.vwap);
+          _mpCharts[sym].vwap.data.datasets[1].data = snap.vwap_history.map(h => h.price);
+          _mpCharts[sym].vwap.update('none');
+        }
+        if (snap.oi_history && snap.oi_history.length) {
+          _mpCharts[sym].oi.data.labels = snap.oi_history.map(h => h.ts);
+          _mpCharts[sym].oi.data.datasets[0].data = snap.oi_history.map(h => h.oi);
+          _mpCharts[sym].oi.update('none');
+        }
       }
     }
 
@@ -9146,6 +9377,20 @@
                 token: s.instrument_token || s.token,
                 exchange: s.exchange || 'NSE'
               });
+            }
+          });
+          _oiSymbolList = Array.from(map.values());
+        }
+      }).catch(() => { });
+
+      fetch('/api/oi/commodity-list').then(r => r.ok ? r.json() : null).then(data => {
+        if (data && data.commodities && Array.isArray(data.commodities)) {
+          data.commodities.forEach(c => {
+            if (map.has(c.tradingsymbol)) {
+              const item = map.get(c.tradingsymbol);
+              item.name = c.name || item.name;
+              item.token = c.instrument_token || item.token;
+              item.exchange = c.exchange || item.exchange;
             }
           });
           _oiSymbolList = Array.from(map.values());
@@ -11449,7 +11694,721 @@
         });
       }
     });
+
+    /* ══════════════════════════════════════════════════════════════════════════
+       VOLUME IMBALANCE ENGINE CONTROLLER (ISOLATED)
+       ══════════════════════════════════════════════════════════════════════════ */
+    let _viData = [];
+    let _viFilter = 'all';
+    let _viSearchQuery = '';
+    let _viSortCol = 'gap_ema9_pct';
+    let _viSortDir = -1;
+    let _viLastFetch = 0;
+    let _viRefreshTimer = null;
+    const VI_TTL_MS = 180000;
+
+    let _activeViSymbol = null;
+    let _activeViInterval = 'day';
+
+    function viSetFilter(filter, btn) {
+      _viFilter = filter;
+      document.querySelectorAll('#volimbalance-panel .fbtn').forEach(b => {
+        if (b.id && b.id.startsWith('vi-filter-')) b.classList.remove('on');
+      });
+      if (btn) btn.classList.add('on');
+      _renderViTable(_viData);
+    }
+
+    function viApplySearch(q) {
+      _viSearchQuery = (q || '').trim().toUpperCase();
+      _renderViTable(_viData);
+    }
+
+    function viInitSorting() {
+      document.querySelectorAll('.vi-sortable').forEach(th => {
+        if (th._viBound) return;
+        th._viBound = true;
+        th.addEventListener('click', function (e) {
+          e.stopPropagation();
+          const key = th.dataset.key;
+          if (!key) return;
+          if (_viSortCol === key) {
+            _viSortDir *= -1;
+          } else {
+            _viSortCol = key;
+            _viSortDir = (key === 'symbol' || key === '_idx') ? 1 : -1;
+          }
+          _viUpdateSortIndicators();
+          _renderViTable(_viData);
+        });
+      });
+      _viUpdateSortIndicators();
+    }
+
+    function _viUpdateSortIndicators() {
+      document.querySelectorAll('.vi-sortable').forEach(th => {
+        const key = th.dataset.key;
+        let base = th.getAttribute('data-label');
+        if (!base) {
+          base = th.textContent.replace(/[▲▼↕]/g, '').trim();
+          th.setAttribute('data-label', base);
+        }
+        if (key === _viSortCol) {
+          th.textContent = base + ' ' + (_viSortDir === -1 ? '▼' : '▲');
+          th.style.color = '#38bdf8';
+          th.style.fontWeight = '800';
+        } else {
+          th.textContent = base + ' ↕';
+          th.style.color = '';
+          th.style.fontWeight = '';
+        }
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', viInitSorting);
+
+    function loadVolImbalanceScan(force) {
+      const now = Date.now();
+      if (!force && _viData.length && (now - _viLastFetch) < VI_TTL_MS) {
+        _renderViTable(_viData);
+        return;
+      }
+      const spinner = document.getElementById('vi-spinner');
+      const updEl   = document.getElementById('vi-updated');
+      const errEl   = document.getElementById('vi-error-msg');
+      const emptyEl = document.getElementById('vi-empty');
+      if (spinner) spinner.style.display = 'inline';
+      if (errEl)   errEl.style.display   = 'none';
+      if (emptyEl) emptyEl.style.display = 'none';
+
+      fetch('/api/volume-imbalance/board')
+        .then(r => r.json())
+        .then(data => {
+          if (data.error) {
+            if (errEl) { errEl.textContent = '⚠️ ' + data.error; errEl.style.display = 'block'; }
+            return;
+          }
+          if (data.is_scanning && (!data.stocks || data.stocks.length === 0)) {
+            if (emptyEl) { emptyEl.textContent = '⏳ Initial Volume Imbalance scan running in background... checking shortly'; emptyEl.style.display = 'block'; }
+            if (_viRefreshTimer) clearTimeout(_viRefreshTimer);
+            _viRefreshTimer = setTimeout(() => {
+              if (activeFilter === 'volimbalance') loadVolImbalanceScan(true);
+            }, 3000);
+            return;
+          }
+          _viData      = data.stocks || [];
+          _viLastFetch = Date.now();
+          if (updEl) updEl.textContent = 'Updated: ' + (data.updated_at || '--');
+          _renderViTable(_viData);
+
+          if (_viRefreshTimer) clearTimeout(_viRefreshTimer);
+          _viRefreshTimer = setTimeout(() => {
+            if (activeFilter === 'volimbalance') loadVolImbalanceScan(true);
+          }, VI_TTL_MS);
+        })
+        .catch(err => {
+          if (errEl) { errEl.textContent = '⚠️ Fetch failed: ' + err.message; errEl.style.display = 'block'; }
+        })
+        .finally(() => {
+          if (spinner) spinner.style.display = 'none';
+        });
+    }
+
+    function _renderViTable(stocks) {
+      const tbody   = document.getElementById('vi-tbody');
+      const emptyEl = document.getElementById('vi-empty');
+      if (!tbody) return;
+
+      if (!stocks || stocks.length === 0) {
+        tbody.innerHTML = '';
+        if (emptyEl) emptyEl.style.display = 'block';
+        return;
+      }
+      if (emptyEl) emptyEl.style.display = 'none';
+
+      // Update counters
+      let nBull = 0, nBear = 0;
+      stocks.forEach(s => {
+        const v = s.actionable_verdict || '';
+        if (v.includes('BULL') || v.includes('BUY')) nBull++;
+        else if (v.includes('BEAR') || v.includes('SELL')) nBear++;
+      });
+      const cAll = document.getElementById('vi-count-all');   if (cAll) cAll.textContent = stocks.length;
+      const cBull = document.getElementById('vi-count-bull'); if (cBull) cBull.textContent = nBull;
+      const cBear = document.getElementById('vi-count-bear'); if (cBear) cBear.textContent = nBear;
+
+      // Filter list
+      let filtered = stocks.filter(s => {
+        if (_viSearchQuery) {
+          const symMatch = (s.symbol || '').toUpperCase().includes(_viSearchQuery);
+          const tsymMatch = (s.tradingsymbol || '').toUpperCase().includes(_viSearchQuery);
+          if (!symMatch && !tsymMatch) return false;
+        }
+        const v = s.actionable_verdict || '';
+        if (_viFilter === 'bull') return v.includes('BULL') || v.includes('BUY');
+        if (_viFilter === 'bear') return v.includes('BEAR') || v.includes('SELL');
+        if (_viFilter === 'spike') return (s.rvol || 0) >= 1.5;
+        if (_viFilter === 'reversal') return v.includes('REVERSAL') || v.includes('REV');
+        return true;
+      });
+
+      // Sort
+      if (_viSortCol) {
+        filtered.sort((a, b) => {
+          let va, vb;
+          if (_viSortCol === '_idx') {
+            va = stocks.indexOf(a);
+            vb = stocks.indexOf(b);
+          } else {
+            va = a[_viSortCol];
+            vb = b[_viSortCol];
+          }
+          if (typeof va === 'string') return _viSortDir * va.localeCompare(vb);
+          const na = (va !== undefined && va !== null && !isNaN(va)) ? Number(va) : -999999999;
+          const nb = (vb !== undefined && vb !== null && !isNaN(vb)) ? Number(vb) : -999999999;
+          return _viSortDir * (na - nb);
+        });
+      }
+
+      // Render rows
+      let html = '';
+      filtered.forEach((s, idx) => {
+        const chgClr = s.chg_pct >= 0 ? '#10b981' : '#f43f5e';
+        const vwapClr = s.vwap_stance.includes('Bullish') ? '#10b981' : '#f43f5e';
+        const vwapChgSign = s.vwap_chg >= 0 ? '+' : '';
+        const gapE9Clr = s.gap_ema9_pct >= 0 ? '#10b981' : '#f43f5e';
+        const gapVwClr = s.gap_vwap_pct >= 0 ? '#10b981' : '#f43f5e';
+
+        let vClr = '#64748b';
+        if (s.actionable_verdict.includes('RIDE BULL')) vClr = '#10b981';
+        else if (s.actionable_verdict.includes('RIDE BEAR')) vClr = '#f43f5e';
+        else if (s.actionable_verdict.includes('REVERSAL')) vClr = '#d97706';
+        else if (s.actionable_verdict.includes('BULL LEAN')) vClr = '#059669';
+        else if (s.actionable_verdict.includes('BEAR LEAN')) vClr = '#dc2626';
+
+        const subSymHtml = (s.tradingsymbol && s.tradingsymbol !== s.symbol)
+          ? `<br><span style="font-size:9.5px;font-weight:600;opacity:0.75;letter-spacing:0.3px;">${s.tradingsymbol}</span>`
+          : '';
+
+        html += `
+          <tr class="vi-row" onclick="openVolImbalanceDetail('${s.symbol}')">
+            <td style="padding:6px 6px;" class="vi-c-idx">${idx + 1}</td>
+            <td style="padding:6px 8px;" class="vi-c-sym">${s.symbol}${subSymHtml}</td>
+            <td style="padding:6px 8px;" class="vi-c-price">₹${s.close.toLocaleString('en-IN')}</td>
+            <td style="padding:6px 8px;text-align:center;white-space:nowrap;">
+              <span style="background:${chgClr}22;color:${chgClr};font-weight:800;padding:2px 7px;border-radius:4px;font-size:10.5px;border:1px solid ${chgClr}44;display:inline-block;">
+                ${s.chg_pct >= 0 ? '+' : ''}${s.chg_pct}%
+              </span>
+            </td>
+            <td style="padding:6px 8px;"><span class="vi-c-vwap">₹${s.vwap.toLocaleString('en-IN')}</span> <span style="font-size:10px;color:${vwapClr};font-weight:600;">${s.vwap_stance} (${vwapChgSign}${s.vwap_chg})</span></td>
+            <td style="padding:6px 8px;" class="vi-c-ema">₹${s.ema9.toLocaleString('en-IN')}</td>
+            <td style="padding:6px 8px;"><span style="color:${gapE9Clr};font-weight:700;">${s.gap_ema9_pct >= 0 ? '+' : ''}${s.gap_ema9_pct}%</span> <span class="vi-c-sub">(E9)</span> / <span style="color:${gapVwClr};font-weight:700;">${s.gap_vwap_pct >= 0 ? '+' : ''}${s.gap_vwap_pct}%</span> <span class="vi-c-sub">(VW)</span></td>
+            <td style="padding:6px 8px;" class="vi-c-vol">${s.cum_vol_fmt || '—'}</td>
+            <td style="padding:6px 8px;" class="vi-c-text">${s.vol_control || '—'}</td>
+            <td style="padding:6px 8px;" class="vi-c-text">${s.vol_activity || '—'}</td>
+            <td style="padding:6px 8px;font-size:10.5px;" class="vi-c-text">${s.rsi_status} (${s.rsi}) · ${s.macd_status}</td>
+            <td style="padding:6px 8px;font-weight:800;color:${vClr};">${s.actionable_verdict}</td>
+            <td style="padding:6px 8px;text-align:center;">
+              <button class="fbtn" style="padding:2px 8px;font-size:10px;background:rgba(56,189,248,0.15);color:#0284c7;border-color:rgba(56,189,248,0.4);" onclick="event.stopPropagation();openVolImbalanceDetail('${s.symbol}')">🔍 View</button>
+            </td>
+          </tr>
+        `;
+      });
+      tbody.innerHTML = html;
+      viInitSorting();
+    }
+
+    // Modal Controller
+    function openVolImbalanceDetail(symbol) {
+      _activeViSymbol = symbol;
+      _activeViInterval = 'day'; // Default to daily candle analysis for last 10 days per user spec
+
+      const modal = document.getElementById('volimbalance-modal');
+      if (!modal) return;
+      modal.style.display = 'flex';
+
+      const thVol = document.getElementById('vi-modal-th-vol');
+      if (thVol) thVol.textContent = 'DAILY VOL';
+
+      // Update tabs UI
+      ['day', '15m', '5m'].forEach(iv => {
+        const btn = document.getElementById('vi-tab-' + iv);
+        if (btn) btn.classList.toggle('on', iv === 'day');
+      });
+
+      fetchVolImbalanceDetail(symbol, 'day', 10);
+    }
+
+    function setVolImbalanceInterval(iv) {
+      _activeViInterval = iv;
+      const thVol = document.getElementById('vi-modal-th-vol');
+      if (thVol) thVol.textContent = (iv === 'day' ? 'DAILY VOL' : 'CUM VOL');
+      ['day', '15m', '5m'].forEach(k => {
+        const btn = document.getElementById('vi-tab-' + k);
+        if (btn) btn.classList.toggle('on', k === iv);
+      });
+      const rows = iv === 'day' ? 10 : 25;
+      fetchVolImbalanceDetail(_activeViSymbol, iv, rows);
+    }
+
+    function closeVolImbalanceDetail() {
+      const modal = document.getElementById('volimbalance-modal');
+      if (modal) modal.style.display = 'none';
+      _activeViSymbol = null;
+    }
+
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') closeVolImbalanceDetail();
+    });
+
+    function fetchVolImbalanceDetail(sym, iv, rows) {
+      const spinner = document.getElementById('vi-modal-spinner');
+      const content = document.getElementById('vi-modal-content');
+      const symEl   = document.getElementById('vi-modal-sym');
+      const priceEl = document.getElementById('vi-modal-price');
+      const badgeEl = document.getElementById('vi-modal-badge');
+      if (spinner) spinner.style.display = 'block';
+      if (content) content.style.display = 'none';
+      if (symEl) symEl.textContent = sym;
+
+      fetch(`/api/volume-imbalance/detail?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(iv)}&rows=${rows}`)
+        .then(r => r.json())
+        .then(data => {
+          if (data.error) {
+            if (spinner) spinner.textContent = '⚠️ ' + data.error;
+            return;
+          }
+          if (symEl) symEl.textContent = data.symbol;
+          if (priceEl) {
+            const pChg = data.summary.chg_pct;
+            const pClr = (pChg !== undefined && pChg >= 0) ? '#10b981' : '#f43f5e';
+            const pChgText = pChg !== undefined ? ` <span style="font-size:12px;font-weight:700;color:${pClr};">(${pChg >= 0 ? '+' : ''}${pChg}%)</span>` : '';
+            priceEl.innerHTML = '₹' + data.summary.close.toLocaleString('en-IN') + pChgText;
+          }
+          if (badgeEl) {
+            badgeEl.textContent = data.summary.actionable_verdict;
+            badgeEl.className = 'vi-badge ' + (data.summary.actionable_verdict.includes('BULL') ? 'bull' : (data.summary.actionable_verdict.includes('BEAR') ? 'bear' : 'neutral'));
+          }
+
+          _renderViCandleTable(data.candles);
+          _renderViSummaryCard(data.summary);
+          if (content) content.style.display = 'block';
+        })
+        .catch(err => {
+          if (spinner) spinner.textContent = '⚠️ Error fetching detail: ' + err.message;
+        })
+        .finally(() => {
+          if (spinner) spinner.style.display = 'none';
+        });
+    }
+
+    function formatViVol(v) {
+      const av = Math.abs(v);
+      if (av >= 10000000) return (v / 10000000).toFixed(2) + 'Cr';
+      if (av >= 100000) return (v / 100000).toFixed(1) + 'L';
+      if (av >= 1000) return (v / 1000).toFixed(1) + 'K';
+      return String(Math.round(v));
+    }
+
+    function _renderViCandleTable(candles) {
+      const tbody = document.getElementById('vi-candle-tbody');
+      if (!tbody) return;
+      let html = '';
+      const list = candles ? [...candles].reverse() : [];
+      list.forEach(c => {
+        const vwapClr = c.vwap_stance.includes('Bullish') ? '#10b981' : '#f43f5e';
+        const gapE9Clr = c.gap_ema9_pct >= 0 ? '#10b981' : '#f43f5e';
+        const gapVwClr = c.gap_vwap_pct >= 0 ? '#10b981' : '#f43f5e';
+
+        // 1. Buy vs Sell Power (Text + Numbers)
+        const dispPct = Math.round((c.delta_ratio || 0) * 100);
+        const deltaFmt = (c.delta >= 0 ? '+' : '') + formatViVol(c.delta || 0);
+        let pwrBg = 'rgba(148,163,184,0.15)', pwrClr = '#cbd5e1', pwrText = 'Balanced Fight';
+        if (dispPct >= 60) {
+          pwrBg = 'rgba(16,185,129,0.22)'; pwrClr = '#10b981'; pwrText = 'Aggressive Buyers';
+        } else if (dispPct >= 20) {
+          pwrBg = 'rgba(16,185,129,0.15)'; pwrClr = '#34d399'; pwrText = 'Buyers Dominant';
+        } else if (dispPct <= -60) {
+          pwrBg = 'rgba(244,63,94,0.22)'; pwrClr = '#f43f5e'; pwrText = 'Heavy Dumping';
+        } else if (dispPct <= -20) {
+          pwrBg = 'rgba(244,63,94,0.15)'; pwrClr = '#fb7185'; pwrText = 'Sellers Dominant';
+        }
+
+        // 2. Big Money Activity (Text + RVOL)
+        const rvol = c.rvol || 1.0;
+        let actBg = 'rgba(148,163,184,0.1)', actClr = '#cbd5e1', actIcon = '', actLabel = 'Normal Volume';
+        if (rvol >= 2.0) {
+          actBg = 'rgba(245,158,11,0.22)'; actClr = '#fbbf24'; actIcon = '💥 '; actLabel = 'Big Money Spike';
+        } else if (rvol >= 1.5) {
+          actBg = 'rgba(56,189,248,0.2)'; actClr = '#38bdf8'; actIcon = '⚡ '; actLabel = 'Elevated Flow';
+        } else if (rvol < 0.7) {
+          actBg = 'rgba(148,163,184,0.15)'; actClr = '#94a3b8'; actIcon = '💤 '; actLabel = 'Volume Dry-Up';
+        }
+
+        // 3. RSI Status (Numeric Value + Description)
+        const rsiVal = c.rsi || 50.0;
+        let rsiBg = 'rgba(148,163,184,0.15)', rsiClr = '#cbd5e1', rsiDesc = 'Neutral Range';
+        if (rsiVal >= 75) {
+          rsiBg = 'rgba(244,63,94,0.25)'; rsiClr = '#f43f5e'; rsiDesc = 'Overbought (High Risk)';
+        } else if (rsiVal >= 60) {
+          rsiBg = 'rgba(16,185,129,0.2)'; rsiClr = '#10b981'; rsiDesc = 'Strong Bull Momentum';
+        } else if (rsiVal >= 50) {
+          rsiBg = 'rgba(16,185,129,0.12)'; rsiClr = '#34d399'; rsiDesc = 'Mild Bullish Drift';
+        } else if (rsiVal >= 40) {
+          rsiBg = 'rgba(244,63,94,0.12)'; rsiClr = '#fb7185'; rsiDesc = 'Mild Bearish Drift';
+        } else if (rsiVal >= 25) {
+          rsiBg = 'rgba(244,63,94,0.2)'; rsiClr = '#f43f5e'; rsiDesc = 'Strong Bear Momentum';
+        } else {
+          rsiBg = 'rgba(16,185,129,0.25)'; rsiClr = '#10b981'; rsiDesc = 'Oversold (Bounce Watch)';
+        }
+
+        // 4. MACD Status (Histogram Value + Description)
+        const hist = c.macd_hist || 0;
+        const cleanMacdStat = (c.macd_status || '').replace(/^[🔴🟢🟡⚪]\s*/, '');
+        let macdBg = 'rgba(148,163,184,0.15)', macdClr = '#cbd5e1';
+        if (cleanMacdStat.includes('Strong Bullish')) {
+          macdBg = 'rgba(16,185,129,0.2)'; macdClr = '#10b981';
+        } else if (cleanMacdStat.includes('Bullish')) {
+          macdBg = 'rgba(16,185,129,0.15)'; macdClr = '#34d399';
+        } else if (cleanMacdStat.includes('Strong Bearish')) {
+          macdBg = 'rgba(244,63,94,0.2)'; macdClr = '#f43f5e';
+        } else if (cleanMacdStat.includes('Bearish')) {
+          macdBg = 'rgba(244,63,94,0.15)'; macdClr = '#fb7185';
+        } else if (cleanMacdStat.includes('Weakening')) {
+          macdBg = 'rgba(245,158,11,0.2)'; macdClr = '#fbbf24';
+        }
+
+        // 5. Actionable Verdict Badge
+        let verdBg = 'rgba(148,163,184,0.15)', verdClr = '#cbd5e1';
+        if (c.actionable_verdict.includes('RIDE BULL')) { verdBg = 'rgba(16,185,129,0.25)'; verdClr = '#10b981'; }
+        else if (c.actionable_verdict.includes('RIDE BEAR')) { verdBg = 'rgba(244,63,94,0.25)'; verdClr = '#f43f5e'; }
+        else if (c.actionable_verdict.includes('REVERSAL')) { verdBg = 'rgba(245,158,11,0.25)'; verdClr = '#fbbf24'; }
+        else if (c.actionable_verdict.includes('BULL LEAN')) { verdBg = 'rgba(52,211,153,0.2)'; verdClr = '#34d399'; }
+        else if (c.actionable_verdict.includes('BEAR LEAN')) { verdBg = 'rgba(251,113,133,0.2)'; verdClr = '#fb7185'; }
+
+        const volDisp = (_activeViInterval === 'day') ? (c.vol_fmt || c.cum_vol_fmt) : (c.cum_vol_fmt || c.vol_fmt);
+        const chgVal = c.chg_pct !== undefined ? c.chg_pct : null;
+        const chgClr = (chgVal !== null && chgVal >= 0) ? '#10b981' : '#f43f5e';
+        const chgBadge = chgVal !== null ? `<span style="background:${chgClr}22;color:${chgClr};font-weight:800;padding:1px 6px;border-radius:4px;font-size:10px;border:1px solid ${chgClr}44;display:inline-block;">${chgVal >= 0 ? '+' : ''}${chgVal}%</span>` : '<span style="color:#64748b;">--</span>';
+
+        html += `
+          <tr>
+            <td style="font-weight:700;color:#38bdf8;padding:5px 6px;">${c.time}</td>
+            <td style="color:#ffffff;font-weight:700;padding:5px 6px;white-space:nowrap;">₹${c.close.toLocaleString('en-IN')}</td>
+            <td style="padding:5px 6px;text-align:center;white-space:nowrap;">${chgBadge}</td>
+            <td style="color:#e2e8f0;padding:5px 6px;">₹${c.vwap.toLocaleString('en-IN')} <span style="font-size:9.5px;color:${vwapClr};font-weight:600;">${c.vwap_stance} (${c.vwap_chg >= 0 ? '+' : ''}${c.vwap_chg})</span></td>
+            <td style="color:#cbd5e1;font-weight:600;padding:5px 6px;">₹${c.ema9.toLocaleString('en-IN')}</td>
+            <td style="padding:5px 6px;"><span style="color:${gapE9Clr};font-weight:700;">${c.gap_ema9_pct >= 0 ? '+' : ''}${c.gap_ema9_pct}%</span> / <span style="color:${gapVwClr};font-weight:700;">${c.gap_vwap_pct >= 0 ? '+' : ''}${c.gap_vwap_pct}%</span></td>
+            <td style="color:#ffffff;font-weight:600;padding:5px 6px;">${volDisp}</td>
+            <td style="padding:5px 6px;">
+              <div style="display:flex;align-items:center;gap:4px;">
+                <span style="background:${pwrBg};color:${pwrClr};font-weight:800;padding:1px 5px;border-radius:4px;font-size:9.5px;min-width:38px;text-align:center;border:1px solid ${pwrClr}44;">
+                  ${dispPct >= 0 ? '+' : ''}${dispPct}%
+                </span>
+                <span style="color:#ffffff;font-size:10.5px;font-weight:600;">
+                  ${pwrText} <span style="color:#94a3b8;font-size:9.5px;font-weight:500;">(Δ ${deltaFmt})</span>
+                </span>
+              </div>
+            </td>
+            <td style="padding:5px 6px;">
+              <div style="display:flex;align-items:center;gap:4px;">
+                <span style="background:${actBg};color:${actClr};font-weight:800;padding:1px 5px;border-radius:4px;font-size:9.5px;min-width:36px;text-align:center;border:1px solid ${actClr}44;">
+                  ${actIcon}${rvol.toFixed(1)}x
+                </span>
+                <span style="color:#ffffff;font-size:10.5px;font-weight:500;">${actLabel}</span>
+              </div>
+            </td>
+            <td style="padding:5px 6px;">
+              <div style="display:flex;align-items:center;gap:4px;">
+                <span style="background:${rsiBg};color:${rsiClr};font-weight:800;padding:1px 5px;border-radius:4px;font-size:9.5px;min-width:30px;text-align:center;border:1px solid ${rsiClr}44;">
+                  ${rsiVal.toFixed(1)}
+                </span>
+                <span style="color:#ffffff;font-size:10.5px;font-weight:500;">${rsiDesc}</span>
+              </div>
+            </td>
+            <td style="padding:5px 6px;">
+              <div style="display:flex;align-items:center;gap:4px;">
+                <span style="background:${macdBg};color:${macdClr};font-weight:800;padding:1px 5px;border-radius:4px;font-size:9.5px;white-space:nowrap;border:1px solid ${macdClr}44;">
+                  ${hist >= 0 ? '+' : ''}${hist.toFixed(2)}
+                </span>
+                <span style="color:#ffffff;font-size:10.5px;font-weight:500;">${cleanMacdStat}</span>
+              </div>
+            </td>
+            <td style="padding:5px 6px;">
+              <span style="background:${verdBg};color:${verdClr};font-weight:800;padding:2px 6px;border-radius:4px;font-size:9.5px;white-space:nowrap;display:inline-block;border:1px solid ${verdClr}55;letter-spacing:0.2px;">
+                ${c.actionable_verdict}
+              </span>
+            </td>
+          </tr>
+        `;
+      });
+      tbody.innerHTML = html;
+    }
+
+    function _renderViSummaryCard(s) {
+      const card = document.getElementById('vi-summary-card');
+      if (!card) return;
+
+      const bullBlocks = Math.round(s.bull_pct / 5);
+      const bearBlocks = 20 - bullBlocks;
+      const barHtml = `<span style="color:#10b981;">${'█'.repeat(bullBlocks)}</span><span style="color:#f43f5e;">${'░'.repeat(bearBlocks)}</span>`;
+
+      const ema9Check = s.close >= s.ema9 ? `<span style="color:#10b981;">Price > EMA9 (₹${s.ema9.toLocaleString('en-IN')})</span>` : `<span style="color:#f43f5e;">Price < EMA9 (₹${s.ema9.toLocaleString('en-IN')})</span>`;
+      const ema20Check = s.close >= s.ema20 ? `<span style="color:#10b981;">Price > EMA20 (₹${s.ema20.toLocaleString('en-IN')})</span>` : `<span style="color:#f43f5e;">Price < EMA20 (₹${s.ema20.toLocaleString('en-IN')})</span>`;
+      const vwapCheck = s.close >= s.vwap ? `<span style="color:#10b981;">Price > VWAP (₹${s.vwap.toLocaleString('en-IN')})</span>` : `<span style="color:#f43f5e;">Price < VWAP (₹${s.vwap.toLocaleString('en-IN')})</span>`;
+
+      card.innerHTML = `
+        <div style="font-weight:700;font-size:12px;color:#38bdf8;margin-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);padding-bottom:4px;display:flex;justify-content:space-between;">
+          <span>INSTITUTIONAL ACCUMULATION vs DISTRIBUTION (${s.interval.toUpperCase()})</span>
+          <span style="color:#cbd5e1;font-size:11px;">Regime: <strong style="color:#ffffff;">${s.regime}</strong> (ADX: ${s.adx})</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;font-size:11px;color:#e2e8f0;">
+          <div>
+            <div style="margin-bottom:4px;"><strong style="color:#ffffff;">Volume Disparity:</strong> [${barHtml}] ${s.bull_pct}% Bull vs ${s.bear_pct}% Bear (Ratio: ${s.ratio}x)</div>
+            <div style="margin-bottom:4px;"><strong style="color:#ffffff;">Net Delta Flow:</strong> <span style="color:${s.net_disp >= 0 ? '#10b981' : '#f43f5e'};font-weight:700;">${s.net_disp >= 0 ? '+' : ''}${s.net_disp.toLocaleString('en-IN')}</span> | <strong style="color:#ffffff;">CVD:</strong> ${s.cvd.toLocaleString('en-IN')}</div>
+            <div><strong style="color:#ffffff;">Price vs Trend:</strong> ${ema9Check} | ${ema20Check} | ${vwapCheck}</div>
+          </div>
+          <div>
+            <div style="margin-bottom:4px;"><strong style="color:#ffffff;">Price Gap:</strong> vs EMA9: <span style="font-weight:700;color:${s.gap_ema9_pct >= 0 ? '#10b981' : '#f43f5e'};">${s.gap_ema9_pct >= 0 ? '+' : ''}${s.gap_ema9_pct}%</span> | vs VWAP: <span style="font-weight:700;color:${s.gap_vwap_pct >= 0 ? '#10b981' : '#f43f5e'};">${s.gap_vwap_pct >= 0 ? '+' : ''}${s.gap_vwap_pct}%</span></div>
+            <div style="margin-bottom:4px;"><strong style="color:#ffffff;">RSI(14):</strong> ${s.rsi} (${s.rsi_status} · ${s.rsi_dir}) — ${s.rsi_interp}</div>
+            <div><strong style="color:#ffffff;">MACD(12,26,9):</strong> Hist: ${s.macd_hist >= 0 ? '+' : ''}${s.macd_hist} (${s.macd_status}) — ${s.macd_terr}</div>
+          </div>
+        </div>
+        <div style="margin-top:10px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;">
+          <span style="font-size:11px;color:#cbd5e1;">${s.is_market_open ? '⚡ LIVE INTRADAY SESSION' : '🏁 SESSION CLOSED / EOD STANCE'}</span>
+          <span style="font-size:13px;font-weight:700;color:${s.actionable_verdict.includes('BULL') ? '#10b981' : (s.actionable_verdict.includes('BEAR') ? '#f43f5e' : '#f59e0b')};">Actionable Verdict: ${s.actionable_verdict}</span>
+        </div>
+      `;
+    }
   </script>
+
+  <!-- ══ VOLUME IMBALANCE MODAL MARKUP ══ -->
+  <div id="volimbalance-modal" class="vi-modal-backdrop" style="display:none;" onclick="if(event.target===this)closeVolImbalanceDetail()">
+    <div class="vi-modal-dialog">
+      <div class="vi-modal-header">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <span id="vi-modal-sym" style="font-size:18px;font-weight:800;color:#38bdf8;">--</span>
+          <span id="vi-modal-price" style="font-size:15px;color:#fff;font-weight:700;">--</span>
+          <span id="vi-modal-badge" class="vi-badge">--</span>
+        </div>
+        <!-- Timeframe selector -->
+        <div class="vi-modal-interval-tabs">
+          <button class="vi-tab-btn on" id="vi-tab-day" onclick="setVolImbalanceInterval('day')">📅 Daily (Last 10 Days)</button>
+          <button class="vi-tab-btn"    id="vi-tab-15m" onclick="setVolImbalanceInterval('15m')">⏱️ 15m</button>
+          <button class="vi-tab-btn"    id="vi-tab-5m"  onclick="setVolImbalanceInterval('5m')">⚡ 5m</button>
+        </div>
+        <button class="vi-modal-close" onclick="closeVolImbalanceDetail()" title="Close (Esc)">✕</button>
+      </div>
+      <div class="vi-modal-body">
+        <div id="vi-modal-spinner" style="display:none;padding:30px;text-align:center;color:#38bdf8;font-size:13px;">⟳ Fetching candle volume imbalance analysis...</div>
+        <div id="vi-modal-content">
+          <div style="margin-bottom:12px;border:1px solid rgba(255,255,255,0.08);border-radius:6px;overflow:visible;">
+            <table class="vi-candle-tbl">
+              <thead>
+                <tr>
+                  <th>TIME / DATE</th>
+                  <th>PRICE</th>
+                  <th style="text-align:center;">GAIN %</th>
+                  <th>VWAP (STANCE & Δ)</th>
+                  <th>EMA9</th>
+                  <th>PRICE GAP %</th>
+                  <th id="vi-modal-th-vol">DAILY VOL</th>
+                  <th>BUY vs SELL POWER</th>
+                  <th>BIG MONEY ACTIVITY</th>
+                  <th>RSI STATUS</th>
+                  <th>MACD STATUS</th>
+                  <th>ACTIONABLE VERDICT</th>
+                </tr>
+              </thead>
+              <tbody id="vi-candle-tbody"></tbody>
+            </table>
+          </div>
+          <div id="vi-summary-card" class="vi-summary-card"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <style>
+    /* Volume Imbalance UI Styles */
+    .vi-row {
+      cursor: pointer;
+      border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+      transition: background 0.12s ease;
+    }
+    [data-theme="dark"] .vi-row {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .vi-row:hover {
+      background: rgba(2, 132, 199, 0.08) !important;
+    }
+    [data-theme="dark"] .vi-row:hover {
+      background: rgba(56, 189, 248, 0.08) !important;
+    }
+
+    /* Cell Font Colors - Dark by default in light mode, Light in dark mode */
+    .vi-c-idx { color: #334155; font-weight: 600; }
+    .vi-c-sym { color: #0284c7; font-weight: 800; font-size: 11.5px; }
+    .vi-c-price { color: #0f172a; font-weight: 700; }
+    .vi-c-vwap { color: #0f172a; font-weight: 600; }
+    .vi-c-ema { color: #0f172a; font-weight: 600; }
+    .vi-c-vol { color: #0f172a; font-weight: 700; }
+    .vi-c-text { color: #0f172a; font-weight: 600; }
+    .vi-c-sub { color: #334155; font-size: 9.5px; font-weight: 600; }
+
+    [data-theme="dark"] .vi-c-idx { color: #94a3b8; }
+    [data-theme="dark"] .vi-c-sym { color: #38bdf8; }
+    [data-theme="dark"] .vi-c-price { color: #ffffff; }
+    [data-theme="dark"] .vi-c-vwap { color: #e2e8f0; }
+    [data-theme="dark"] .vi-c-ema { color: #cbd5e1; }
+    [data-theme="dark"] .vi-c-vol { color: #cbd5e1; }
+    [data-theme="dark"] .vi-c-text { color: #cbd5e1; }
+    [data-theme="dark"] .vi-c-sub { color: #94a3b8; font-weight: 400; }
+
+    .vi-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 7, 18, 0.85);
+      backdrop-filter: blur(8px);
+      z-index: 10000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+    .vi-modal-dialog {
+      background: #0f172a;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 12px;
+      width: 98vw;
+      max-width: 1650px;
+      max-height: 96vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.85);
+      animation: viFadeIn 0.18s ease-out;
+    }
+    @keyframes viFadeIn {
+      from { opacity: 0; transform: scale(0.98); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .vi-modal-header {
+      padding: 10px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.95);
+      border-radius: 12px 12px 0 0;
+    }
+    .vi-modal-interval-tabs {
+      display: flex;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 3px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .vi-tab-btn {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      min-height: 28px;
+    }
+    .vi-tab-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+    .vi-tab-btn.on {
+      background: #38bdf8;
+      color: #0f172a;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+    .vi-modal-close {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #cbd5e1;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+    }
+    .vi-modal-close:hover { background: rgba(244, 63, 94, 0.2); color: #f43f5e; border-color: #f43f5e; }
+    .vi-modal-body {
+      padding: 12px 16px;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .vi-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .vi-badge.bull { background: rgba(16, 185, 129, 0.2); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .vi-badge.bear { background: rgba(244, 63, 94, 0.2); color: #f43f5e; border: 1px solid rgba(244, 63, 94, 0.4); }
+    .vi-badge.neutral { background: rgba(148, 163, 184, 0.15); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.3); }
+
+    .vi-candle-tbl {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10.5px;
+      color: #ffffff !important;
+      table-layout: auto;
+    }
+    .vi-candle-tbl th {
+      position: sticky;
+      top: 0;
+      background: #1e293b;
+      color: #94a3b8;
+      padding: 6px 6px;
+      text-align: left;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      white-space: nowrap;
+    }
+    .vi-candle-tbl td {
+      padding: 5px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      white-space: nowrap;
+      color: #ffffff !important;
+      vertical-align: middle;
+      font-size: 10.5px;
+    }
+    .vi-candle-tbl tr:hover td {
+      background: rgba(56, 189, 248, 0.08);
+    }
+    .vi-summary-card {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      border-radius: 8px;
+      padding: 10px 14px;
+      color: #cbd5e1;
+    }
+    .vi-summary-card strong {
+      color: #ffffff;
+    }
+    @media (max-width: 768px) {
+      .vi-modal-dialog { max-height: 98vh; margin: 4px; width: 100vw; }
+      .vi-modal-header { flex-direction: column; align-items: flex-start; }
+      .vi-modal-interval-tabs { width: 100%; justify-content: space-between; }
+      .vi-modal-content > div { overflow-x: auto !important; }
+    }
+  </style>
 </body>
 
 </html>

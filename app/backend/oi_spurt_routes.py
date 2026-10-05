@@ -431,10 +431,49 @@ def _fetch_and_cache_baseline_sync(kite, date_str: str, instrument_token: int, t
         from_dt = today - datetime.timedelta(days=7)
         to_dt = today - datetime.timedelta(days=1)
         
-        hist = kite.historical_data(instrument_token, from_dt, to_dt, "day")
-        val = current_oi
-        if hist:
-            val = int(hist[-1].get("oi", current_oi) or current_oi)
+        val = None
+        # 1. Try daily historical data with oi=True
+        try:
+            hist = kite.historical_data(instrument_token, from_dt, to_dt, "day", oi=True)
+            if hist:
+                last_oi = hist[-1].get("oi")
+                if last_oi and int(last_oi) > 0:
+                    val = int(last_oi)
+        except Exception:
+            pass
+
+        # 2. If daily candle has no oi (e.g. MCX contracts), fetch 15minute candles with oi=True
+        if not val:
+            try:
+                hist_intraday = kite.historical_data(instrument_token, from_dt, to_dt, "15minute", oi=True)
+                if hist_intraday:
+                    for candle in reversed(hist_intraday):
+                        c_oi = candle.get("oi")
+                        if c_oi and int(c_oi) > 0:
+                            val = int(c_oi)
+                            break
+            except Exception:
+                pass
+
+        # 3. Check SQLite database for most recent prior day's baseline
+        if not val:
+            try:
+                conn_prev = sqlite3.connect(DB_PATH)
+                c_prev = conn_prev.cursor()
+                c_prev.execute(
+                    "SELECT eod_oi FROM options_eod_baseline WHERE tradingsymbol = ? AND date < ? AND eod_oi > 0 ORDER BY date DESC LIMIT 1",
+                    (tradingsymbol, date_str)
+                )
+                r_prev = c_prev.fetchone()
+                conn_prev.close()
+                if r_prev:
+                    val = int(r_prev[0])
+            except Exception:
+                pass
+
+        # 4. Fallback to current_oi only if no historical baseline could be found anywhere
+        if not val:
+            val = current_oi
             
         conn = sqlite3.connect(DB_PATH)
         conn.execute("""
@@ -1534,12 +1573,22 @@ def api_commodity_list():
             and i.get("expiry", today) >= today
         ]
         expiries = sorted(set(i["expiry"] for i in opts))
-        if expiries:
+        futs = [
+            i for i in insts
+            if i["name"] == sym
+            and i["instrument_type"] == "FUT"
+            and i.get("expiry", today) >= today
+        ]
+        near_fut = min(futs, key=lambda x: x["expiry"]) if futs else None
+        token = near_fut.get("instrument_token", 0) if near_fut else (opts[0].get("instrument_token", 0) if opts else 0)
+        expiry_val = str(expiries[0]) if expiries else (str(near_fut["expiry"]) if near_fut and near_fut.get("expiry") else "")
+        if expiries or futs:
             result.append({
                 "tradingsymbol": sym,
                 "name":         COMMODITY_DISPLAY_NAMES.get(sym, sym),
-                "expiry":       str(expiries[0]),
+                "expiry":       expiry_val,
                 "exchange":     exch,
+                "instrument_token": token,
             })
     return jsonify({"commodities": result})
 
