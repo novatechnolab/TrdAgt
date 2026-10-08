@@ -3229,6 +3229,8 @@
           </div>
         </div>
 
+        <div id="mp-stale-banner" style="display:none;margin:8px 12px 0;padding:8px 12px;border-radius:6px;background:#fef2f2;border:1px solid #fca5a5;color:#b91c1c;font-size:11px;font-weight:600;line-height:1.4"></div>
+
         <div class="panels">
           <!-- ① CVD -->
           <div class="panel" id="mp-p-cvd">
@@ -3435,6 +3437,18 @@
         if (chgEl) {
           chgEl.textContent = (chgPct >= 0 ? '+' : '') + chgPct + '%';
           chgEl.style.color = chgPct >= 0 ? '#079669' : '#dc2626';
+        }
+      }
+
+      // Stale WebSocket tick warning (backend flags stale_ticks; price shown is REST fallback)
+      const staleEl = document.getElementById('mp-stale-banner');
+      if (staleEl) {
+        if (live && snap.stale_ticks) {
+          const ageTxt = snap.last_tick_age_sec != null ? ` (last tick ${Math.round(snap.last_tick_age_sec)}s ago)` : '';
+          staleEl.textContent = `⚠️ Live ticks stalled${ageTxt}. Price is from REST quote; CVD, VWAP and Order Book are frozen and excluded from the signal. Reconnecting…`;
+          staleEl.style.display = 'block';
+        } else {
+          staleEl.style.display = 'none';
         }
       }
 

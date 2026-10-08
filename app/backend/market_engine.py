@@ -13,11 +13,14 @@ OI data polled separately via kite.quote() since WebSocket doesn't carry OI.
 
 import threading
 import math
+import time
 from collections import deque
 from datetime import datetime
 
 
 MAX_HISTORY = 500   # rolling tick points per symbol
+STALE_TICK_SEC = 45  # no WS tick for this long (while REST poller is fresh) => stale feed
+REST_FRESH_SEC = 30  # REST OI/quote poll considered fresh within this window
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -475,7 +478,15 @@ class SymbolProfiler:
         self._ohlc       : dict  = {}
         self._change_pct : float | None = None
 
+        # Tick-freshness tracking (WebSocket) + REST fallback (kite.quote via OI poller)
+        self._created         = time.time()
+        self._last_tick_at    : float | None = None
+        self._rest_ltp        : float | None = None
+        self._rest_prev_close : float | None = None
+        self._rest_at         : float | None = None
+
     def process_tick(self, tick: dict) -> None:
+        self._last_tick_at = time.time()
         price = tick.get("last_price", 0)
         qty   = tick.get("last_quantity") or tick.get("last_traded_quantity") or 0
         ts    = tick.get("timestamp") or datetime.now()
@@ -498,10 +509,18 @@ class SymbolProfiler:
         oi  = quote.get("oi", 0) or 0
         vol = quote.get("volume", 0) or 0
         ltp = quote.get("last_price", 0) or 0
+        if ltp:
+            self._rest_ltp        = ltp
+            self._rest_at         = time.time()
+            self._rest_prev_close = (quote.get("ohlc") or {}).get("close") or self._rest_prev_close
         # FIX: only record when OI > 0; recording vol-only ticks (oi=0) causes
         # false UNWINDING because oi_chg stays at 0 while vol_chg grows.
         # Volume-only is stored regardless to show it in the UI.
         self.oi_vol.update(oi, vol, ltp)
+
+    def tick_age(self) -> float:
+        """Seconds since last WS tick (or since creation if none received)."""
+        return time.time() - (self._last_tick_at or self._created)
 
     def full_snapshot(self) -> dict:
         # FIX: take snapshots once, pass to _overall_signal to avoid double lock
@@ -509,20 +528,44 @@ class SymbolProfiler:
         vwap_snap = self.vwap.snapshot()
         book_snap = self.book.snapshot()
         oi_snap   = self.oi_vol.snapshot()
-        overall   = self._overall_signal(cvd_snap, book_snap, oi_snap, self._change_pct)
+
+        # ── Stale WebSocket detection ─────────────────────────────────────────
+        # If WS ticks stalled but the REST poller is still fresh, show the real
+        # REST price and recompute change% instead of the frozen last tick.
+        now        = time.time()
+        age        = self.tick_age()
+        rest_fresh = bool(self._rest_ltp) and self._rest_at is not None and (now - self._rest_at) < REST_FRESH_SEC
+        stale      = age > STALE_TICK_SEC and rest_fresh
+
+        price_out  = cvd_snap.get("last_price")
+        change_pct = self._change_pct
+        price_src  = "WS"
+        if stale:
+            price_out = self._rest_ltp
+            price_src = "REST"
+            # Futures-backed symbols: REST ltp is the futures price, so use futures prev close.
+            prev = (self._rest_prev_close if self.fo_token else None) \
+                   or self._ohlc.get("close") or self._rest_prev_close
+            if prev:
+                change_pct = round((price_out - prev) / prev * 100, 2)
+
+        overall   = self._overall_signal(cvd_snap, book_snap, oi_snap, change_pct, stale)
 
         return {
             "symbol"    : self.symbol,
             "token"     : self.token,
             "exchange"  : self.exchange,
             "fo_token"  : self.fo_token,
-            "last_price": cvd_snap.get("last_price"),
+            "last_price": price_out,
+            "price_source"     : price_src,
+            "stale_ticks"      : stale,
+            "last_tick_age_sec": round(age, 1) if self._last_tick_at else None,
             # OHLC — populated from Kite WS full-mode tick; null until first tick received
             "prev_close" : self._ohlc.get("close"),
             "open"       : self._ohlc.get("open"),
             "high"       : self._ohlc.get("high"),
             "low"        : self._ohlc.get("low"),
-            "change_pct" : self._change_pct,
+            "change_pct" : change_pct,
             "cvd"       : cvd_snap,
             "vwap"      : vwap_snap,
             "order_book": book_snap,
@@ -530,7 +573,7 @@ class SymbolProfiler:
             "overall"   : overall,
         }
 
-    def _overall_signal(self, cvd_s, book_s, oi_s, change_pct) -> str:
+    def _overall_signal(self, cvd_s, book_s, oi_s, change_pct, stale: bool = False) -> str:
         """
         Composite signal: direction from daily % change (actual price trend),
         strength from volume momentum + order flow (CVD, Book, OI).
@@ -565,14 +608,16 @@ class SymbolProfiler:
         # 2. Strength from volume + order flow (0-3)
         strength = 0
 
-        # CVD - volume momentum
-        if cvd_s["bias"] == "BULLISH":
-            strength += 1
+        # CVD / Order Book are tick-derived: ignore them when WS ticks are stale (frozen data)
+        if not stale:
+            # CVD - volume momentum
+            if cvd_s["bias"] == "BULLISH":
+                strength += 1
 
-        # Order Book - live buy-side dominance
-        book_sig = book_s["signal"]
-        if book_sig in ("STRONG_BUY_PRESSURE", "BUY_PRESSURE", "ASK_WALL_ABSORBED"):
-            strength += 1
+            # Order Book - live buy-side dominance
+            book_sig = book_s["signal"]
+            if book_sig in ("STRONG_BUY_PRESSURE", "BUY_PRESSURE", "ASK_WALL_ABSORBED"):
+                strength += 1
 
         # OI - only committed new positions count for strength
         oi_sig = oi_s["signal"]
@@ -588,6 +633,8 @@ class SymbolProfiler:
             return "STRONG_BEAR" if strength >= 3 else "MILD_BEAR"
 
     def reset(self):
+        self._created      = time.time()
+        self._last_tick_at = None
         # FIX: OrderBookEngine now also reset
         self.cvd.reset()
         self.vwap.reset()
@@ -634,6 +681,10 @@ class MarketRegistry:
 
     def get(self, symbol: str) -> SymbolProfiler | None:
         return self._by_name.get(symbol.upper())
+
+    def profilers(self) -> list:
+        with self._lock:
+            return list(self._profilers.values())
 
     def all_snapshots(self) -> list[dict]:
         with self._lock:

@@ -2747,3 +2747,74 @@ The 15s `time.sleep(POLL_INTERVAL_SECS)` was unconditional — ran even on the `
 - Exception handler retains its own 15s sleep
 
 **Files Changed:** `app/backend/futures_spike_alerts.py`
+
+## 2026-10-06 — Fix: NIFTY/BANKNIFTY/SENSEX 404 on snapshot endpoint
+**Session goal:** Fix persistent 404 on `/market/api/snapshot/NIFTY` (and BANKNIFTY, FINNIFTY, SENSEX).
+**Files changed:** `app/backend/market_routes.py`
+**Root cause:** `market_registry.add()` was only called via explicit POST `/market/api/subscribe`. Default index symbols were never auto-registered on server start, so `registry.get("NIFTY")` returned None → 404.
+**Fix:** Added `_DEFAULT_INDICES` block in `start_market_stream()` (after `_kite_ref = kite`, before WS ticker setup) to auto-register NIFTY 50 (256265), NIFTY BANK (260105), NIFTY FIN SERVICE (257801), SENSEX (265) with `fo_token` auto-resolved. Guarded by `if not market_registry.get(_sym)` to avoid duplicate registration.
+**Agent reuse:** No new agents created. Pure market_routes fix.
+
+## 2026-10-07 — Fix: Market Profiler frozen price / wrong signal (stale WebSocket ticks)
+**Session goal:** OI Spurt Scanner's Market Profiler showed CRUDEOILM 8716 (real ~8556) and MILD BULL instead of bear.
+**Root cause (verified live):** Profiler used the correct nearest-expiry token, but WebSocket ticks stopped (~23:07 IST; tick_count frozen) while the REST OI poller stayed live. Price/CVD/VWAP/book froze; change% vs prev close stayed +1.01% -> false BULL.
+**Files changed:** `app/backend/market_engine.py`, `app/backend/market_routes.py`, `app/oi-spurt-scanner.html`
+**Summary:**
+- `market_engine.py`: last-tick tracking; if no WS tick for >45s while REST quote is fresh, snapshot uses REST price, recomputes change%, sets `stale_ticks`/`price_source`/`last_tick_age_sec`, and `_overall_signal` ignores frozen CVD/book. Added `MarketRegistry.profilers()`.
+- `market_routes.py`: `_tick_watchdog` thread (15s): stalled token + REST volume rising -> resubscribe, then forced socket close (cooldown 120s) so KiteTicker reconnects and resubscribes.
+- `oi-spurt-scanner.html`: red "Live ticks stalled" banner in profiler card (live session only).
+**Agent reuse:** No new agents created; fix confined to market engine/routes. Agentic workspace unlocked by user for this session. Restart server to load.
+
+## 2026-10-08 — Layer 1: Day OI High / Day OI Low display
+
+**Goal:** Show Futures Day OI High and Day OI Low in the per-symbol OI heatmap popup (Layer 1 subcard only).
+
+**Files changed:**
+- `app/backend/oi_spurt_routes.py` — extracted `oi_day_high`/`oi_day_low` from Kite futures quote (`fq`), added defaults before the `if fut_symbol` block, exposed both in `futures_data` dict (lines ~863-871, ~2215).
+- `app/360-command-center.html` — added `fOiDayHigh`/`fOiDayLow` JS variables from `data.futures_data`; added two conditional display rows (green/red) below "Futures OI Change %" in Layer 1 subcard only.
+
+**Summary:** Zero impact on other functions, main board table, or any other agents. Rows render only when value > 0 (hidden on weekend/pre-market). Agent reuse: extended existing `get_option_chain` data path — no new agents created.
+
+## 2026-10-09 — Fix: Vol Imbalance 15m Expanded View JSON Error
+
+**Session Goal:** Fix `Unexpected token 'N'...NaN...is not valid JSON` error when clicking View → 15m tab in Vol Imbalance panel of 360 Command Center.
+
+**Root Cause:** ADX (min_periods=14) and RSI (min_periods=14) produce `NaN` for early warmup candles in intraday 15m sessions. Flask's `jsonify()` serializes Python `float('nan')` as bare `NaN` — invalid JSON. Frontend `r.json()` then throws a SyntaxError.
+
+**Files Changed:**
+- `app/backend/volume_imbalance_routes.py` — Added `_safe_float(val, precision, fallback)` helper using `math.isnan/isinf` check; replaced all `round(float(...))` calls in both candle dict (lines 355–392) and summary dict (lines 413–448) with `_safe_float()`.
+- `app/360-command-center.html` — Replaced `r.json()` with `r.text()` + regex sanitizer (`NaN/Infinity → null`) before `JSON.parse()` as a belt-and-suspenders frontend guard.
+
+**Agent Reuse Decision:** No agents touched — pure data-serialization bug fix in route layer. No orchestrator changes needed.
+
+## 2026-10-09 — Feature: Below TC / Above Pivot Filters in Unified Master Board
+
+**Session Goal:** Add "Below TC" and "Above Pivot" sort/filter buttons to the Master Board filter bar.
+
+**Backend Audit:** `compute_cpr_flags()` in `cpr_utils.py` already returns `cpr = {"tc": "Y/N", "piv": "Y/N", "bc": "Y/N"}`. The Bottom flag (second value) = `"Y"` means spot ≥ level. All STOCKS in the frontend already carry `tc`, `pvt`, `bc` fields populated from `fb.cpr`. Zero backend changes required.
+
+**Files Changed:**
+- `app/360-command-center.html`:
+  - Added two filter buttons: `📉 Below TC` (`fil('below_tc')`) and `📈 Above Pivot` (`fil('above_pivot')`) to the master board `fb` button bar.
+  - Added two filter cases in `getFiltered()`: `below_tc` → `s.tc.split('/')[1] === 'N'` (spot < TC); `above_pivot` → `s.pvt.split('/')[1] === 'Y'` (spot ≥ Pivot).
+
+**Agent Reuse Decision:** No agent code touched — pure frontend filter using existing STOCKS data already populated from the Futures Buildup backend payload.
+
+## 2026-10-09 — Fix: Below TC / Above Pivot moved to Scores sort dropdown (correction)
+
+**Correction:** Previous implementation incorrectly added "Below TC" and "Above Pivot" as separate tab buttons in the filter bar. Reverted those. Added them correctly as sort options in the existing "Scores↓" `<select>` dropdown (applies across all tabs).
+
+**Files Changed:**
+- `app/360-command-center.html`:
+  - Added `<option value="below_tc">📉 Below TC</option>` and `<option value="above_pivot">📈 Above Pivot</option>` to the existing sort dropdown.
+  - Added sort comparator entries in main `_sortFn` map: `below_tc` → 1 if spot < TC else 0; `above_pivot` → 1 if spot ≥ Pivot else 0 (sorts matching stocks to top).
+  - Added both keys to `legacyMap` in `sortBoard()`.
+  - Removed incorrectly added tab filter buttons and `getFiltered()` cases from prior session.
+
+## 2026-10-09 — Bugfix: Below TC / Above Pivot sort not working
+
+**Root Cause:** `s.tc` and `s.pvt` in the STOCKS array were already pre-split to just the TOP flag character ('Y'/'N' from `cpr.tc.split('/')[0]`). Sort fns were incorrectly calling `.split('/')[1]` on a single character → always `undefined` → always 0 → no sort effect.
+
+**Fix:** Added `tcBot` (= `cpr.tc.split('/')[1]`) and `pvtBot` (= `cpr.piv.split('/')[1]`) as explicit bottom-flag fields in both STOCKS mapping blocks. Updated sort fns to use `s.tcBot === 'N'` and `s.pvtBot === 'Y'` directly.
+
+**Files Changed:** `app/360-command-center.html` — both STOCKS push blocks + sort comparator fns.

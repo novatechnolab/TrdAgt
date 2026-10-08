@@ -1,0 +1,2 @@
+symbol,spot_price,spot_price_chg_pct,futures_ltp,futures_price_chg_pct,futures_oi,futures_oi_prev,futures_oi_chg_pct,futures_buildup,pcr_ratio,imm_resistance_strike,imm_resistance_strength,imm_resistance_rating,imm_resistance_buildup,imm_support_strike,imm_support_strength,imm_support_rating,imm_support_buildup,global_ce_wall,global_pe_wall,max_pain,risk_flag_code,risk_alert_title,risk_description
+ADANITRANS,0,0.0,0,0.0,0,0,0.0,–,,,,,,,,,,,,,,,

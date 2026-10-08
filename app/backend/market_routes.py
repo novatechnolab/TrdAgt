@@ -45,6 +45,13 @@ _oi_lock     = threading.Lock()
 OI_POLL_SEC  = 5
 _kite_ref    = None
 
+# ── Tick watchdog state ───────────────────────────────────────────────────────
+_watchdog_thread   = None
+_watchdog_lock     = threading.Lock()
+WATCHDOG_POLL_SEC  = 15
+RECONNECT_COOLDOWN = 120   # min seconds between forced socket reconnects
+_last_force_reconnect = 0.0
+
 # ── NFO instruments cache (populated lazily on first subscribe) ───────────────
 _nfo_cache      : list = []
 _nfo_cache_lock = threading.Lock()
@@ -229,6 +236,21 @@ def start_market_stream(kite):
 
     _kite_ref = kite
 
+    # ── Auto-register default index symbols so snapshot/<symbol> works on load ─
+    # Symbol names here must EXACTLY match what the frontend uses in the URL path
+    # e.g. /market/api/snapshot/NIFTY → key must be "NIFTY" (not "NIFTY 50")
+    _DEFAULT_INDICES = [
+        ("NIFTY",     256265, "NSE"),
+        ("BANKNIFTY", 260105, "NSE"),
+        ("FINNIFTY",  257801, "NSE"),
+        ("SENSEX",    265,    "BSE"),
+    ]
+    for _sym, _tok, _exch in _DEFAULT_INDICES:
+        if not market_registry.get(_sym):
+            _fo = _resolve_fo_token(_sym)
+            market_registry.add(_sym, _tok, _exch, _fo)
+            print(f"[MARKET] Auto-registered default index: {_sym} (token={_tok}, fo={_fo})")
+
     # ── WebSocket ticker ──────────────────────────────────────────────────────
     with _ticker_lock:
 
@@ -271,6 +293,13 @@ def start_market_stream(kite):
             _oi_thread = threading.Thread(target=_oi_poller, daemon=True)
             _oi_thread.start()
 
+    # ── Tick watchdog — detects silent WebSocket while REST shows live trading ──
+    with _watchdog_lock:
+        global _watchdog_thread
+        if _watchdog_thread is None or not _watchdog_thread.is_alive():
+            _watchdog_thread = threading.Thread(target=_tick_watchdog, daemon=True)
+            _watchdog_thread.start()
+
     print("[MARKET] Stream started.")
 
 
@@ -312,6 +341,65 @@ def _oi_poller():
 
         except Exception as e:
             print(f"[MARKET] OI poll error: {e}")
+
+
+def _market_trading(p) -> bool:
+    """True if REST-polled volume grew over the last ~30s (instrument is actually trading)."""
+    try:
+        hist = p.oi_vol.snapshot().get("history") or []
+        if len(hist) < 4:
+            return False
+        ref = hist[max(0, len(hist) - 7)]
+        return (hist[-1].get("volume") or 0) > (ref.get("volume") or 0)
+    except Exception:
+        return False
+
+
+def _force_reconnect():
+    """Close the live socket; KiteTicker auto-reconnects and on_connect resubscribes all tokens."""
+    global _last_force_reconnect
+    now = time.time()
+    if now - _last_force_reconnect < RECONNECT_COOLDOWN:
+        return
+    _last_force_reconnect = now
+    try:
+        from twisted.internet import reactor
+        if type(_ticker).__name__ == "CentralizedTickerProxy":
+            from global_ticker import get_global_ticker_manager
+            kws = get_global_ticker_manager().kws   # do NOT call proxy.close(): it unregisters the feature
+        else:
+            kws = _ticker                           # dedicated KiteTicker
+        if kws is not None:
+            reactor.callFromThread(kws.close, 1000, "tick-watchdog reconnect")
+            print("[MARKET] Watchdog: forced WebSocket reconnect (ticks stalled).")
+    except Exception as e:
+        print(f"[MARKET] Watchdog reconnect failed: {e}")
+
+
+def _tick_watchdog():
+    """Escalation per stalled token: round 1 -> resubscribe, round 2+ -> forced reconnect."""
+    from market_engine import STALE_TICK_SEC
+    strikes = {}   # token -> consecutive stalled rounds
+    while True:
+        time.sleep(WATCHDOG_POLL_SEC)
+        if _kite_ref is None or _ticker is None:
+            continue
+        try:
+            for p in market_registry.profilers():
+                stalled = p.tick_age() > STALE_TICK_SEC and _market_trading(p)
+                if not stalled:
+                    strikes.pop(p.token, None)
+                    continue
+                n = strikes.get(p.token, 0) + 1
+                strikes[p.token] = n
+                print(f"[MARKET] Watchdog: {p.symbol} ticks stalled {p.tick_age():.0f}s (strike {n}).")
+                if n == 1:
+                    _unsubscribe(p.token)
+                    _subscribe(p.token)
+                else:
+                    _force_reconnect()
+        except Exception as e:
+            print(f"[MARKET] Watchdog error: {e}")
 
 
 def _subscribe(token: int):
