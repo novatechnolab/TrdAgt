@@ -1624,6 +1624,8 @@ def api_symbol(symbol):
     futures_price_chg_pct = 0.0
     futures_oi_chg_pct = 0.0
     futures_buildup = "–"
+    futures_buildup_intraday = "–"
+    open_price_chg_pct = 0.0
 
     if futures_oi > 0:
         if futures_prev_close > 0:
@@ -1658,6 +1660,27 @@ def api_symbol(symbol):
             futures_buildup = "Long Unwinding"
         elif not futures_oi_up and spot_price_up:
             futures_buildup = "Short Covering"
+
+        # INTRADAY BUILDUP: vs Day Open (default display mode in Layer 1)
+        # Derived from open_gap_pct already in scope — no extra API call needed.
+        # open_gap_pct = (open_px - prev_close) / prev_close * 100
+        # => implied_open = prev_close * (1 + open_gap_pct / 100)
+        implied_open = prev_close * (1 + open_gap_pct / 100) if prev_close > 0 else 0.0
+        open_price_chg_pct = round(((ltp - implied_open) / implied_open * 100), 2) if implied_open > 0 else 0.0
+        spot_price_up_intraday = open_price_chg_pct > 0
+
+        if futures_oi_prev == 0 or implied_open == 0:
+            futures_buildup_intraday = "–"
+        elif futures_oi == futures_oi_prev or abs(open_price_chg_pct) <= get_layer1_noise_threshold(sym):
+            futures_buildup_intraday = "Flat"
+        elif futures_oi_up and spot_price_up_intraday:
+            futures_buildup_intraday = "Long Buildup"
+        elif futures_oi_up and not spot_price_up_intraday:
+            futures_buildup_intraday = "Short Buildup"
+        elif not futures_oi_up and not spot_price_up_intraday:
+            futures_buildup_intraday = "Long Unwinding"
+        elif not futures_oi_up and spot_price_up_intraday:
+            futures_buildup_intraday = "Short Covering"
 
     # Layer 1 Futures Buildup Elapsed Time Tracking
     b_since_ts, b_since_time, b_elapsed_sec, b_elapsed_str, b_gap_info = _track_layer1_buildup(sym, futures_buildup)
@@ -2214,6 +2237,8 @@ def api_symbol(symbol):
             "oi_prev": futures_oi_prev,
             "oi_change_pct": futures_oi_chg_pct,
             "buildup": futures_buildup,
+            "buildup_intraday": futures_buildup_intraday,
+            "open_price_chg_pct": open_price_chg_pct,
             "buildup_since_ts": b_since_ts,
             "buildup_since_time": b_since_time,
             "buildup_elapsed_sec": b_elapsed_sec,

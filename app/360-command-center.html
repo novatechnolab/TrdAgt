@@ -1795,6 +1795,28 @@
       border: 1px solid rgba(168, 85, 247, .3);
     }
 
+    .mp-badge {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .mp-badge.b-sbull { background: rgba(34,197,94,0.22); color: #22c55e; border: 1px solid rgba(34,197,94,0.4); }
+    .mp-badge.b-mbull { background: rgba(16,185,129,0.15); color: #34d399; border: 1px solid rgba(16,185,129,0.25); }
+    .mp-badge.b-sbear { background: rgba(239,68,68,0.22); color: #ef4444; border: 1px solid rgba(239,68,68,0.4); }
+    .mp-badge.b-mbear { background: rgba(248,113,113,0.15); color: #f87171; border: 1px solid rgba(248,113,113,0.25); }
+    .mp-badge.b-neu   { background: rgba(148,163,184,0.12); color: #94a3b8; border: 1px solid rgba(148,163,184,0.2); }
+    .mp-badge.b-sbuy  { background: rgba(6,182,212,0.2); color: #22d3ee; border: 1px solid rgba(6,182,212,0.4); }
+    .mp-badge.b-buy   { background: rgba(56,189,248,0.15); color: #38bdf8; border: 1px solid rgba(56,189,248,0.25); }
+    .mp-badge.b-ssell { background: rgba(225,29,72,0.2); color: #fb7185; border: 1px solid rgba(225,29,72,0.4); }
+    .mp-badge.b-sell  { background: rgba(244,63,94,0.15); color: #fda4af; border: 1px solid rgba(244,63,94,0.25); }
+    .mp-badge.b-bal   { background: rgba(100,116,139,0.12); color: #cbd5e1; border: 1px solid rgba(100,116,139,0.2); }
+    .mp-badge.b-off   { background: rgba(100,116,139,0.08); color: var(--t3, #64748b); border: 1px solid rgba(100,116,139,0.2); }
+
     .dot {
       width: 7px;
       height: 7px;
@@ -3576,6 +3598,18 @@
       border: 1px solid rgba(124, 58, 237, .4);
       font-weight: 800;
     }
+
+    [data-theme="light"] .mp-badge.b-sbull { background: rgba(22,163,74,0.12); color: #15803d; border: 1px solid rgba(22,163,74,0.4); }
+    [data-theme="light"] .mp-badge.b-mbull { background: rgba(13,148,136,0.12); color: #0f766e; border: 1px solid rgba(13,148,136,0.3); }
+    [data-theme="light"] .mp-badge.b-sbear { background: rgba(220,38,38,0.12); color: #b91c1c; border: 1px solid rgba(220,38,38,0.4); }
+    [data-theme="light"] .mp-badge.b-mbear { background: rgba(239,68,68,0.12); color: #c53030; border: 1px solid rgba(239,68,68,0.3); }
+    [data-theme="light"] .mp-badge.b-neu   { background: rgba(100,116,139,0.1); color: #475569; border: 1px solid rgba(100,116,139,0.25); }
+    [data-theme="light"] .mp-badge.b-sbuy  { background: rgba(8,145,178,0.12); color: #0e7490; border: 1px solid rgba(8,145,178,0.4); }
+    [data-theme="light"] .mp-badge.b-buy   { background: rgba(2,132,199,0.12); color: #0284c7; border: 1px solid rgba(2,132,199,0.3); }
+    [data-theme="light"] .mp-badge.b-ssell { background: rgba(190,18,60,0.12); color: #9f1239; border: 1px solid rgba(190,18,60,0.4); }
+    [data-theme="light"] .mp-badge.b-sell  { background: rgba(225,29,72,0.12); color: #be123c; border: 1px solid rgba(225,29,72,0.3); }
+    [data-theme="light"] .mp-badge.b-bal   { background: rgba(148,163,184,0.1); color: #64748b; border: 1px solid rgba(148,163,184,0.25); }
+    [data-theme="light"] .mp-badge.b-off   { background: rgba(148,163,184,0.1); color: #64748b; border: 1px solid rgba(148,163,184,0.25); }
 
     [data-theme="light"] .fb-lb {
       background: rgba(22, 163, 74, .14);
@@ -5479,6 +5513,34 @@
       const map = { 'LB': 'fb-lb', 'SB': 'fb-sb', 'SC': 'fb-sc', 'LU': 'fb-lu', 'FLAT': 'fb-no' };
       return map[f] ? `<span class="${map[f]}">${f}</span>` : `<span class="fb-no">—</span>`;
     }
+    function mktBiasBadge(b) {
+      if (!isMarketOpen() || b === 'N/A' || !b) {
+        return '<span class="mp-badge b-off">N/A</span>';
+      }
+      const map = {
+        'STRONG_BULL': { cls: 'b-sbull', lbl: 'STR BULL' },
+        'MILD_BULL':   { cls: 'b-mbull', lbl: 'MILD BULL' },
+        'STRONG_BEAR': { cls: 'b-sbear', lbl: 'STR BEAR' },
+        'MILD_BEAR':   { cls: 'b-mbear', lbl: 'MILD BEAR' },
+        'NEUTRAL':     { cls: 'b-neu',   lbl: 'NEUTRAL' }
+      };
+      const v = map[b] || { cls: 'b-neu', lbl: b };
+      return `<span class="mp-badge ${v.cls}">${v.lbl}</span>`;
+    }
+    function bookDepthBadge(s) {
+      if (!isMarketOpen() || s === 'N/A' || !s) {
+        return '<span class="mp-badge b-off">N/A</span>';
+      }
+      const map = {
+        'STRONG_BUY_PRESSURE':  { cls: 'b-sbuy',  lbl: 'STR BUY' },
+        'BUY_PRESSURE':         { cls: 'b-buy',   lbl: 'BUY FLOW' },
+        'STRONG_SELL_PRESSURE': { cls: 'b-ssell', lbl: 'STR SELL' },
+        'SELL_PRESSURE':        { cls: 'b-sell',  lbl: 'SELL FLOW' },
+        'BALANCED':             { cls: 'b-bal',   lbl: 'BALANCED' }
+      };
+      const v = map[s] || { cls: 'b-bal', lbl: s };
+      return `<span class="mp-badge ${v.cls}">${v.lbl}</span>`;
+    }
     function tfBadge(dir, lbl) {
       const map = { 'b': 'B', 'r': 'R', 'n': 'N' };
       return `<span class="tf ${map[dir] || 'N'}">${lbl}</span>`;
@@ -6388,6 +6450,8 @@
         <th class="${_sc('spot')}" onclick="sortBoard('spot')">SPOT%</th>
         <th class="${_sc('futChg')}" onclick="sortBoard('futChg')">FUT%</th>
         <th class="${_sc('fut')}" onclick="sortBoard('fut')">FUT B/U</th>
+        <th class="${_sc('mktBias')}" onclick="sortBoard('mktBias')">MKT BIAS</th>
+        <th class="${_sc('bookStr')}" onclick="sortBoard('bookStr')">BOOK DEPTH</th>
         <th class="${_sc('oiChg')}" onclick="sortBoard('oiChg')">OI%</th>
         <th class="${_sc('tf')}" onclick="sortBoard('tf')">TF</th>
         <th class="${_sc('cap')}" onclick="sortBoard('cap')">CAP</th>
@@ -6424,6 +6488,8 @@
       const rows = getFiltered();
       if (_sortCol) {
         const _capOrd = { L: 3, M: 2, S: 1 };
+        const _biasOrd = { STRONG_BULL: 2, MILD_BULL: 1, NEUTRAL: 0, MILD_BEAR: -1, STRONG_BEAR: -2, 'N/A': -99 };
+        const _bookOrd = { STRONG_BUY_PRESSURE: 2, BUY_PRESSURE: 1, BALANCED: 0, SELL_PRESSURE: -1, STRONG_SELL_PRESSURE: -2, 'N/A': -99 };
         const _sortFn = {
           cap: s => _capOrd[s.cap] || 0,
           spot: s => s.spot,
@@ -6434,6 +6500,8 @@
           gap: s => s.gap,
           inst: s => parseFloat(s.inst) || 0,
           fut: s => (s.fut || '').charCodeAt(0) || 0,
+          mktBias: s => _biasOrd[s.mktBias] != null ? _biasOrd[s.mktBias] : -99,
+          bookStr: s => _bookOrd[s.bookStr] != null ? _bookOrd[s.bookStr] : -99,
           tcpvt: s => (s.tc === 'b' ? 1 : 0) + (s.pvt === 'b' ? 1 : 0) + (s.bc === 'b' ? 1 : 0),
           drift: s => parseFloat(s.driftRaw) || 0,
           rvol: s => s.rvol,
@@ -6452,9 +6520,10 @@
       const tbody = document.getElementById('board-rows');
       if (!tbody) return;
 
+      const emptyColspan = isFutBld ? 18 : 17;
       if (rows.length === 0) {
         if (_boardLoading || STOCKS.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="17" style="text-align:center;padding:48px 16px;color:var(--t2);">
+          tbody.innerHTML = `<tr><td colspan="${emptyColspan}" style="text-align:center;padding:48px 16px;color:var(--t2);">
         <div style="font-size:24px;margin-bottom:8px;">📸</div>
         <div style="font-size:12px;font-weight:700;color:var(--t1);margin-bottom:4px;">${_boardLoadingMsg || (_boardLoadingIsEod ? 'Rebuilding EOD Snapshot…' : 'Loading EOD Snapshot / Initializing Live Board…')}</div>
         <div style="font-size:10px;color:var(--t2);">${_boardLoadingIsEod ? 'Fetching end-of-day data' : 'Fetching scanner baseline data'} — auto-refreshing in 30s.</div>
@@ -6463,7 +6532,7 @@
           const hintMsg = (activeFilter === 'all' && STOCKS.length > 0)
             ? `${STOCKS.length} F&O stocks available. Switch to Futures Buildup or NSE Heatmap tab.`
             : "Try selecting 'Futures Buildup' or 'NSE Heatmap'";
-          tbody.innerHTML = `<tr><td colspan="17" style="text-align:center;padding:48px 16px;color:var(--t2);">
+          tbody.innerHTML = `<tr><td colspan="${emptyColspan}" style="text-align:center;padding:48px 16px;color:var(--t2);">
         <div style="font-size:24px;margin-bottom:8px;">🔍</div>
         <div style="font-size:12px;font-weight:700;color:var(--t1);margin-bottom:4px;">No stocks match filter</div>
         <div style="font-size:10px;color:var(--t2);">${hintMsg}</div>
@@ -6511,7 +6580,7 @@
 
           const chartSubrowHtml = isChartOpen ? `
         <tr class="chart-subrow">
-          <td colspan="16" style="padding:0;">
+          <td colspan="18" style="padding:0;">
             <div class="inline-chart-box">
               <div class="inline-chart-topbar">
                 <div class="ichart-info">
@@ -6554,6 +6623,8 @@
         <td class="mono"><div class="gain-cell"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span>${sp}</div></td>
         <td class="mono"><span class="spot-badge ${fCls}">${futChgStr}</span></td>
         <td>${futBadge(s.fut)}</td>
+        <td class="mono" id="mb-bias-${s.sym}">${mktBiasBadge(s.mktBias)}</td>
+        <td class="mono" id="mb-book-${s.sym}">${bookDepthBadge(s.bookStr)}</td>
         <td class="mono ${oiCls}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
         <td style="white-space:nowrap;">${tfBadge(s.conf[0], '15m')}${tfBadge(s.conf[1], '1H')}${tfBadge(s.conf[2], 'D')}</td>
         <td>${capBadge(s.cap)}</td>
@@ -10688,6 +10759,8 @@
           fhS: +(s.fh_spurt_ratio || fb.fh_spurt || 1).toFixed(1),
           fhC: +(s.fh_cumulative_ratio || fb.fh_cumul || 1).toFixed(1),
           fut: futCode,
+          mktBias: fb.mkt_bias || 'NEUTRAL',
+          bookStr: fb.book_strength || 'BALANCED',
           tc, pvt, bc, tcBot, pvtBot,
           pdh: fb.pdh != null ? fb.pdh : (s.pdh != null ? s.pdh : null),
           pdl: fb.pdl != null ? fb.pdl : (s.pdl != null ? s.pdl : null),
@@ -10763,6 +10836,8 @@
           fhS: +(fb.fh_spurt || 1).toFixed(1),
           fhC: +(fb.fh_cumul || 1).toFixed(1),
           fut: futCode,
+          mktBias: fb.mkt_bias || 'NEUTRAL',
+          bookStr: fb.book_strength || 'BALANCED',
           tc, pvt, bc, tcBot, pvtBot,
           pdh: fb.pdh != null ? fb.pdh : null,
           pdl: fb.pdl != null ? fb.pdl : null,
@@ -11092,6 +11167,24 @@
           } catch (e) { console.warn('[360] Live breakout socket error', e); }
         });
         socket.on('board_update', () => { fetchBoard(); });
+        socket.on('profiler_buildup_sync', (delta) => {
+          try {
+            if (!delta || typeof delta !== 'object') return;
+            Object.keys(delta).forEach(sym => {
+              const d = delta[sym];
+              if (!d) return;
+              const s = STOCKS.find(st => st.sym === sym);
+              if (s) {
+                if (d.bias && s.mktBias !== d.bias) s.mktBias = d.bias;
+                if (d.book && s.bookStr !== d.book) s.bookStr = d.book;
+              }
+              const biasEl = document.getElementById('mb-bias-' + sym);
+              if (biasEl && d.bias) biasEl.innerHTML = mktBiasBadge(d.bias);
+              const bookEl = document.getElementById('mb-book-' + sym);
+              if (bookEl && d.book) bookEl.innerHTML = bookDepthBadge(d.book);
+            });
+          } catch (e) { console.warn('[360] profiler_buildup_sync error', e); }
+        });
         // Initialize chart Socket.IO feed with the shared connection
         initChartSocketFeed(socket);
       } catch (e) { console.warn('[360] Socket.IO init failed', e); }

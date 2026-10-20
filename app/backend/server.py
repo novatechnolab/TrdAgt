@@ -12306,6 +12306,12 @@ def futures_buildup_board():
         return jsonify({"error": "Kite not connected", "stocks": []}), 400
 
     try:
+        from market_routes import start_market_stream
+        start_market_stream(kite)
+    except Exception:
+        pass
+
+    try:
         from oi_spurt_routes import get_instruments, BFO_SYMBOLS, _chunks
 
         today = datetime.date.today()
@@ -12434,6 +12440,22 @@ def futures_buildup_board():
             spot_open     = float(spot_ohlc.get("open") or 0)
             spot_chg_pct  = ((spot_ltp - spot_prev_cls) / spot_prev_cls * 100) if spot_prev_cls else 0.0
 
+            # Auto-register in MarketRegistry so live KiteTicker receives ticks
+            spot_tok = sq.get("instrument_token")
+            fo_tok   = fq.get("instrument_token")
+            _profiler = None
+            if spot_tok:
+                try:
+                    from market_routes import market_registry, _subscribe
+                    _profiler = market_registry.get(symbol)
+                    if not _profiler:
+                        _profiler = market_registry.add(symbol, int(spot_tok), "NSE", int(fo_tok) if fo_tok else None)
+                        _subscribe(int(spot_tok))
+                    if _profiler and fq:
+                        _profiler.update_oi(fq)
+                except Exception:
+                    pass
+
             # Gap % = (today open - prev close) / prev close
             gap_pct = round(((spot_open - spot_prev_cls) / spot_prev_cls * 100), 2) if spot_prev_cls and spot_open else None
 
@@ -12501,6 +12523,63 @@ def futures_buildup_board():
             if buildup in ("Short Covering", "Long Buildup"):
                 ce_sc_above_atm = _get_ce_sc_above_atm(symbol, spot_ltp, kite)
 
+            # ── Market Profiler Bias & Book Depth (Exact SymbolProfiler Parity) ──
+            # Uses live SymbolProfiler if available; falls back to exact REST depth formula
+            # Outside market hours → N/A
+            mkt_bias = "N/A"
+            book_strength = "N/A"
+            if is_market_hours():
+                if _profiler:
+                    try:
+                        _snap = _profiler.full_snapshot()
+                        _b = _snap.get("overall")
+                        _bk = (_snap.get("order_book") or {}).get("signal")
+                        if _b and _b not in ("WAITING", "OFF_HOURS", "CLOSED"):
+                            mkt_bias = _b
+                        if _bk and _bk not in ("WAITING", "OFF_HOURS", "CLOSED"):
+                            book_strength = _bk
+                    except Exception:
+                        pass
+
+                # If profiler hasn't accumulated WS ticks yet (e.g. right after server start):
+                if mkt_bias == "N/A" or book_strength == "N/A":
+                    _depth = sq.get("depth") or {}
+                    _bids  = _depth.get("buy") or []
+                    _asks  = _depth.get("sell") or []
+                    _t5b   = sum(b.get("quantity", 0) for b in _bids[:5])
+                    _t5a   = sum(a.get("quantity", 0) for a in _asks[:5])
+                    _t5i   = round(_t5b / _t5a, 2) if _t5a > 0 else None
+                    _totb  = sq.get("buy_quantity") or sum(b.get("quantity", 0) for b in _bids)
+                    _tota  = sq.get("sell_quantity") or sum(a.get("quantity", 0) for a in _asks)
+                    _toti  = round(_totb / _tota, 2) if _tota > 0 else None
+
+                    if book_strength == "N/A":
+                        if _t5i and _t5i > 2.0:
+                            book_strength = "STRONG_BUY_PRESSURE"
+                        elif _t5i and _t5i < 0.5:
+                            book_strength = "STRONG_SELL_PRESSURE"
+                        elif _toti and _toti > 1.5:
+                            book_strength = "BUY_PRESSURE"
+                        elif _toti and _toti < 0.67:
+                            book_strength = "SELL_PRESSURE"
+                        else:
+                            book_strength = "BALANCED"
+
+                    if mkt_bias == "N/A":
+                        _pct = spot_chg_pct or 0.0
+                        _dir = "BULL" if _pct > 0.2 else ("BEAR" if _pct < -0.2 else "NEUTRAL")
+                        _str = 0
+                        if book_strength in ("STRONG_BUY_PRESSURE", "BUY_PRESSURE"):
+                            _str += 1
+                        if buildup in ("Long Buildup", "Short Buildup"):
+                            _str += 1
+                        if _dir == "NEUTRAL" or _str == 0:
+                            mkt_bias = "NEUTRAL"
+                        elif _dir == "BULL":
+                            mkt_bias = "STRONG_BULL" if _str >= 2 else "MILD_BULL"
+                        else:
+                            mkt_bias = "STRONG_BEAR" if _str >= 2 else "MILD_BEAR"
+
             stocks.append({
                 "symbol":          symbol,
                 "ltp":             round(spot_ltp, 2),
@@ -12508,6 +12587,8 @@ def futures_buildup_board():
                 "fut_ltp":         round(fut_ltp, 2),
                 "fut_chg_pct":     round(fut_price_chg, 2),
                 "buildup":         buildup,
+                "mkt_bias":        mkt_bias,
+                "book_strength":   book_strength,
                 "cap":             cap,
                 "oi_chg_pct":      round(oi_chg_pct, 2),
                 "gap_pct":         gap_pct,
@@ -12538,6 +12619,8 @@ def futures_buildup_board():
             _fut_buildup_cache["data"] = payload
             _fut_buildup_cache["ts"]   = time.time()
 
+        start_profiler_delta_broadcast()
+
         return jsonify(payload)
 
     except Exception as e:
@@ -12546,6 +12629,51 @@ def futures_buildup_board():
         if snapshot:
             return jsonify(snapshot)
         return jsonify({"error": str(e), "stocks": []}), 500
+
+
+# ── Market Profiler Delta Broadcaster (Real-Time Tick/Signal Sync) ───────────
+_last_profiler_state = {}
+_profiler_broadcast_started = False
+_profiler_broadcast_lock = threading.Lock()
+
+def start_profiler_delta_broadcast():
+    """Starts background delta broadcaster that pushes changed bias/depth signals to clients."""
+    global _profiler_broadcast_started
+    with _profiler_broadcast_lock:
+        if _profiler_broadcast_started:
+            return
+        _profiler_broadcast_started = True
+
+    def _worker():
+        global _last_profiler_state
+        while True:
+            time.sleep(2)
+            try:
+                from session_utils import is_market_hours
+                if not is_market_hours():
+                    continue
+                from market_routes import market_registry
+                profilers = market_registry.profilers()
+                if not profilers:
+                    continue
+                changes = {}
+                for p in profilers:
+                    sym = p.symbol
+                    snap = p.full_snapshot()
+                    b = snap.get("overall") or "N/A"
+                    bk = (snap.get("order_book") or {}).get("signal") or "N/A"
+                    bias = b if b not in ("", None, "WAITING", "OFF_HOURS", "CLOSED") else "N/A"
+                    book = bk if bk not in ("", None, "WAITING", "OFF_HOURS", "CLOSED") else "N/A"
+                    if (bias, book) != _last_profiler_state.get(sym):
+                        _last_profiler_state[sym] = (bias, book)
+                        changes[sym] = {"bias": bias, "book": book}
+                if changes:
+                    socketio.emit('profiler_buildup_sync', changes)
+            except Exception:
+                pass
+
+    t = threading.Thread(target=_worker, daemon=True)
+    t.start()
 
 
 # ── Run ──

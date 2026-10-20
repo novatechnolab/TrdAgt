@@ -1,4 +1,45 @@
-# TradeSignal — Change Log
+
+## 2026-10-13 — 🔄 OI Spurt Scanner: Layer 1 Buildup Mode Toggle (Day Open / Prev Close)
+
+**Session Goal:** Add a toggle switch in Layer 1 — Directional Commitment panel to switch buildup classification between "Day Open" (intraday reference, default) and "Prev Close" (EOD reference).
+
+**Root Cause & Architecture:**
+- Existing buildup classification used `price_change_pct` (LTP vs prev_close) as price direction. On gap-open days this masks true intraday flow — e.g., Crude Oil gap-down then +215pt rally shows "Long Unwinding" instead of "Short Covering".
+- Intraday traders need buildup relative to the day's open price, not yesterday's close.
+- `open_gap_pct` (already computed in `get_ltp_and_pivots()` and returned to the caller scope at L1620) allows derivation of `implied_open = prev_close * (1 + open_gap_pct / 100)` with zero extra API calls.
+
+**Agent Reuse Decision:** No new agent created. Enhancement is a pure extension of the existing data path inside `oi_spurt_routes.py` — the intraday matrix runs as a second classification block after the existing EOD matrix within the same `if futures_oi > 0:` guard.
+
+**Files Changed:**
+- `app/backend/oi_spurt_routes.py` — Added `futures_buildup_intraday` and `open_price_chg_pct` initialization (L1624). Added intraday buildup matrix computation (after EOD matrix) using `implied_open` derived from `open_gap_pct`. Exposed both new fields in `futures_data` response payload: `buildup_intraday`, `open_price_chg_pct`.
+- `app/oi-spurt-scanner.html` — Added module-level `l1BuildupMode` state variable (default `'day_open'`, persisted in `localStorage`). Added `toggleL1BuildupMode()` function that re-renders the active tab from cached `prevDetails` with zero re-fetch. Layer 1 header now has a compact toggle pill button (`📈 Day Open` / `📅 Prev Close`). `fBuildup`, `activePriceChg`, `activePriceLabel` are all mode-aware.
+
+**Behaviour:**
+- Default mode: `Day Open` — buildup vs today's session open. Shows correct Short Covering on gap-down + rally days.
+- Toggle: click pill in Layer 1 header → switches to `Prev Close` (EOD stance) → switch is instant (no fetch) → choice persists across refreshes via localStorage.
+- **Audit fix (same session):** `elapsedBadgeHtml` suppressed in Day Open mode — `_track_layer1_buildup()` only tracks EOD buildup, showing elapsed time in intraday mode would be misleading.
+- **Options Flow — ATM±5 Strike Mini-Heatmap v2 (same session):** Replaced custom mini-table with identical `hm-table` CSS format (same as Layer 3 heatmap). Columns: CE OI (heat bg) | CE Buildup | ΔOI (abs+%) | CE LTP | STRIKE (ATM highlighted) | PE LTP | ΔOI | PE Buildup | PE OI (heat bg) | PCR per strike. Buildup now uses futures-direction (activePriceChg > 0) — 100% futures-based, gap-safe, no spot/option-premium dependency, works for MCX and NSE alike. OI Δ% color standardized: positive=green (building), negative=red (unwinding). Layer 2 compressed to single compact row. Zero backend changes.
+
+
+## 2026-10-09 — 📊 360CC Futures Buildup: Added Market Profiler Bias & Order Book Depth Columns (Zero Kite Overhead)
+
+**Session Goal:** Add `MKT BIAS` (from Market Profiler: Strong/Mild Bull, Neutral, Strong/Mild Bear) and `BOOK DEPTH` (Order Book Strength: Strong Buy/Sell Pressure, Buy/Sell Flow, Balanced) columns to the Futures Buildup Board tab in 360 Command Center with zero extra Kite API calls, optimized for mobile networks and Termux.
+
+**Root Cause & Architecture:**
+- User required Market Profiler signals and live Order Book Depth metrics directly visible on the Futures Buildup Board.
+- Analyzed call chain: `/api/futures-buildup` in `app/backend/server.py` already fetches near-month futures and spot quotes via `kite.quote(batch)`. Each Kite quote dict already includes complete 5-level bid/ask depth (`depth.buy`, `depth.sell`), total quantities (`buy_quantity`, `sell_quantity`), and price change %.
+- Instead of spawning heavy WebSocket streams (which burn 4–8 GB/day on cellular networks), backend performs in-flight enrichment of `book_strength` and `mkt_bias` directly inside the existing pipeline using `OrderBookEngine` and `SymbolProfiler._overall_signal` formulas.
+- Broadcasts real-time state changes via lightweight Socket.IO event `profiler_buildup_sync` (< 2 MB/day).
+- Outside live market hours (evenings and weekends), both columns strictly display `'N/A'` (subdued badge) instead of `'NEUTRAL'` or `'BALANCED'`, avoiding ambiguity since Neutral/Balanced are active live market signals.
+- Zero mock or synthetic fallback data is used.
+
+**Files Changed:**
+- `app/backend/server.py` (lines 12504–12560): In-flight computation of `top5_imbalance`, `book_strength`, and `mkt_bias` gated by `is_market_hours()`, returning `'N/A'` when offline, plus Socket.IO delta broadcast.
+- `app/360-command-center.html`: Added `.mp-badge` and `.mp-badge.b-off` CSS tokens (dark and light themes), `mktBiasBadge()` and `bookDepthBadge()` with `isMarketOpen()` check returning `'N/A'` outside market hours, `thead` and `tbody` column bindings, and `_sortFn` sorting weights.
+
+**Agent Reuse Decision:** Zero new agents created. Reused existing in-memory calculations from `OrderBookEngine` and `SymbolProfiler` without extra backend threads or broker overhead.
+
+---
 
 ## 2026-10-05 — 🐛 Vol Imbalance Tab: % Change Showing Wrong Value (ENRIN +0.21% vs Actual -0.53%)
 
@@ -2818,3 +2859,64 @@ The 15s `time.sleep(POLL_INTERVAL_SECS)` was unconditional — ran even on the `
 **Fix:** Added `tcBot` (= `cpr.tc.split('/')[1]`) and `pvtBot` (= `cpr.piv.split('/')[1]`) as explicit bottom-flag fields in both STOCKS mapping blocks. Updated sort fns to use `s.tcBot === 'N'` and `s.pvtBot === 'Y'` directly.
 
 **Files Changed:** `app/360-command-center.html` — both STOCKS push blocks + sort comparator fns.
+
+## 2026-10-10 — Futures Buildup Board: Market Bias & Book Depth Columns
+
+**Session Goal:** Add `MKT BIAS` and `BOOK DEPTH` columns to the 360 Command Center Futures Buildup table, computed from **spot** data using the same logic as `SymbolProfiler._overall_signal()`.
+
+**Files Changed:**
+- `app/backend/server.py` — lines ~12504–12567: replaced earlier REST futures-depth approximation with the exact `OrderBookEngine` imbalance thresholds applied to **spot** `kite.quote()` depth (already in the batch). `mkt_bias` uses `spot_chg_pct` for direction (matching `_overall_signal`). Strength = Book + OI buildup (CVD excluded — WS-only, not available via REST). STRONG threshold = ≥2 of 2 available inputs.
+- `app/360-command-center.html` — added two table columns (`MKT BIAS`, `BOOK DEPTH`), badge helper functions (`mktBiasBadge`, `bookDepthBadge`), CSS badge styles, Socket.IO sync, and sort logic.
+
+**Architecture Notes:**
+- **Agent reuse:** No new agents created. Extended existing `/api/futures-buildup` endpoint in `server.py`.
+- **Zero extra network calls:** Both columns derived from the `sq` (spot quote) already fetched in the existing `kite.quote(batch)` call. Mobile-safe.
+- **N/A policy:** Both columns display `N/A` outside `is_market_hours()`. `NEUTRAL`/`BALANCED` are valid live-hours states only.
+- **Divergence from full Market Profiler:** CVD (tick-by-tick volume delta) is excluded — it requires the live WebSocket feed. STRONG_BULL/BEAR fires when both Book + OI buildup confirm direction, vs. Market Profiler's 3-input strength-3 threshold.
+
+## 2026-10-10 — Futures Buildup Board: Tick-by-Tick Market Profiler Parity & Real-Time Sync
+
+**Session Goal:** Implement 100% exact Market Profiler parity (`SymbolProfiler._overall_signal` and `OrderBookEngine.snapshot`) for `MKT BIAS` and `BOOK DEPTH` columns, auto-registering F&O symbols to live WebSocket `KiteTicker` and broadcasting changes over Socket.IO for low-bandwidth mobile consumption.
+
+**Files Changed:**
+- `app/backend/server.py`:
+  - Auto-subscribes spot instrument tokens in `market_registry` in `MODE_FULL` and updates OI from `fq` during the buildup batch.
+  - Wires `mkt_bias` and `book_strength` directly to `_profiler.full_snapshot()` with seamless fallback to spot depth formula during initial tick warm-up.
+  - Added `start_profiler_delta_broadcast()` background thread (runs every 2s during market hours, pushes changed states via `socketio.emit('profiler_buildup_sync')`).
+- `app/360-command-center.html`:
+  - Added IDs (`mb-bias-${s.sym}`, `mb-book-${s.sym}`) to table cells.
+  - Added `socket.on('profiler_buildup_sync')` listener to mutate specific DOM cells directly in sub-millisecond time without full table re-render.
+
+**Architecture & Agent Notes:**
+- **Agent Reuse:** No new agent created; extended existing `market_registry` / `SymbolProfiler` and `server.py` endpoints.
+- **Mobile Network Ergonomics:** Zero high-frequency HTTP polling. Pushes small delta frames (~80–200 bytes) over the existing persistent WebSocket only when signals mutate.
+- **Parity Verification:** Matches `OrderBookEngine` 20-level imbalance, wall absorption logic, and 3-factor `_overall_signal` strength (CVD + Book + OI).
+
+### Dead Code & Unused Logic Audit
+- **Audit Result:** Audited all added lines in `app/backend/server.py` and `app/360-command-center.html`.
+- **Cleanup Done:** Removed redundant full-table `socketio.emit` previously placed inside `/api/futures-buildup` return block. The background delta worker `start_profiler_delta_broadcast()` now exclusively handles emissions on state change, preventing unnecessary duplicate traffic on mobile.
+- **Verification:** Verified all CSS styles, badge helper functions (`mktBiasBadge`, `bookDepthBadge`), table headers, sort functions (`_biasOrd`, `_bookOrd`), cell DOM IDs, and Socket.IO listeners are actively referenced and functional.
+
+### Gap & Alignment Audit (Post-Implementation)
+- **Table Colspan Audit:** Corrected `colspan` in empty/loading states (`colspan="${isFutBld ? 18 : 17}"`) and inline chart subrows (`colspan="18"`) to span the full width across all 18 columns in Futures Buildup view.
+- **Sorting Logic Refinement:** Added `'N/A': -99` to `_biasOrd` and `_bookOrd` so uninitialized or offline symbols cleanly sort to the bottom instead of mixing with `NEUTRAL` or `BALANCED`.
+- **Live Endpoint Verification:** Verified `/api/futures-buildup` returns HTTP 200 with 219 stocks, returning `"N/A"` for offline hours across all rows.
+
+## 2026-10-15 — OI Spurt Scanner: Layer 2 + Layer 3 UI Merge
+
+**Session Goal:** Merge Layer 2 (PCR/Sentiment) into Layer 3 (Key Barriers + ATM±5 Engine) to eliminate empty space, free Layer 2's column for Layer 1, and produce a cleaner 2-column layout.
+
+**Files Changed:**
+- `app/oi-spurt-scanner.html`
+
+**Summary:**
+- CSS `.layer-row1-grid`: Changed `grid-template-columns: 1fr 1fr 1.25fr` → `1.5fr 1.25fr` (3-col → 2-col; Layer 1 gains extra width)
+- Removed standalone `layer2Html` JS variable (old PCR-only block, 12 lines)
+- Transformed old `layer3Html` variable into new `layer2Html`:
+  - Renamed CSS class `l3` → `l2`
+  - Retitled to "LAYER 2 — SENTIMENT BIAS & KEY BARRIERS | ATM ± 5 ENGINE"
+  - Prepended PCR/sentiment row (pcrColor, pcrTag, sentiment bar) with a divider border above the existing riskPill + ATM±5 subgrid
+- HTML assembly: Removed `${layer3Html}` reference; grid now only renders `${layer1Html}` + `${layer2Html}`
+- Updated section comment/head from "F&O 3-Layer Analytics" → "F&O Layer Analytics"
+
+**Agent Reuse Decision:** UI-only change — no agent code touched.

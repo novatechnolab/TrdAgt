@@ -813,10 +813,10 @@
       background: var(--red);
     }
 
-    /* 3-Column Layer Analytics Layout & ATM +- 5 Engine Subgrid */
+    /* 2-Column Layer Analytics Layout: L1 (wider) | L2 (Sentiment + ATM±5 merged) */
     .layer-row1-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr 1.25fr;
+      grid-template-columns: 1.5fr 1.25fr;
       gap: 6px;
       margin-bottom: 6px;
     }
@@ -1905,6 +1905,8 @@
     let prevDetails = {};      // {sym: {...}} — change detection per tab
     let prevRankMap = {};      // {sym: rank} — for left-panel reorder detection
     let aiAnalysisCache = {};  // {sym: { html: '', open: false, loaded: '0' }} — preserves AI analysis on tab refresh
+    // Layer 1 buildup mode: 'day_open' (intraday, default) or 'prev_close' (EOD)
+    let l1BuildupMode = localStorage.getItem('l1_buildup_mode') || 'day_open';
 
     const INDICES = [
       { sym: 'NIFTY', name: 'Nifty 50', tag: 'INDEX' },
@@ -2295,6 +2297,19 @@
     }
     const alertBadge = ch => ch ? `<span class="alert-badge" title="Changed!">!</span>` : '';
 
+    // ─── Layer 1 Buildup Mode Toggle ────────────────────
+    function toggleL1BuildupMode() {
+      l1BuildupMode = (l1BuildupMode === 'day_open') ? 'prev_close' : 'day_open';
+      localStorage.setItem('l1_buildup_mode', l1BuildupMode);
+      // Re-render active tab detail with toggled mode (uses cached data, no fetch)
+      if (activeTab) {
+        const wrap = document.getElementById('det-wrap');
+        const d = prevDetails[activeTab];
+        const spurtRow = spurtData.find(s => s.symbol === activeTab) || {};
+        if (wrap && d) wrap.innerHTML = buildDetail(activeTab, d, spurtRow, {}, {});
+      }
+    }
+
     // ─── Build Detail ───────────────────────────────────
     function buildDetail(sym, d, spurtRow, changes = {}, prev = {}) {
       // FIX: Use Kite LTP (d.ltp, 15s fresh) for stat strip, not spurtRow.ltp (NSE, 60s stale)
@@ -2362,69 +2377,129 @@
         : fOiChgPct < 0
           ? `<span class="${pclr(fOiChgPct)}" style="font-size:9px; font-weight:bold; margin-left:3px;">▼</span>`
           : '';
-      const fBuildup = f.buildup || "–";
+      const fBuildup = l1BuildupMode === 'day_open'
+        ? (f.buildup_intraday || f.buildup || '–')
+        : (f.buildup || '–');
+      const activePriceChg = l1BuildupMode === 'day_open'
+        ? (f.open_price_chg_pct ?? fPriceChg)
+        : fPriceChg;
+      const activePriceLabel = l1BuildupMode === 'day_open' ? 'vs open' : 'today';
       const fElapsedStr = f.buildup_elapsed_str || "";
       const fSinceTs = f.buildup_since_ts || 0;
       const fSinceTime = f.buildup_since_time || "";
       const fGapInfo = f.buildup_gap_info ? ` (${f.buildup_gap_info})` : "";
       const fElapsedTitle = fSinceTime ? `Status active since ${fSinceTime}${fGapInfo}` : "Active status duration";
 
-      // Determine proper buildup CSS class
       let buildupBadgeClass = "badge-flat";
       if (fBuildup === "Long Buildup") buildupBadgeClass = "badge-lb";
       else if (fBuildup === "Short Buildup") buildupBadgeClass = "badge-sb";
       else if (fBuildup === "Short Covering") buildupBadgeClass = "badge-sc";
       else if (fBuildup === "Long Unwinding") buildupBadgeClass = "badge-lu";
 
-      const elapsedBadgeHtml = (fElapsedStr && fBuildup !== "–") ? `
+      const elapsedBadgeHtml = (fElapsedStr && fBuildup !== "–" && l1BuildupMode !== 'day_open') ? `
             <span class="badge-elapsed" id="l1-elapsed-badge" data-since="${fSinceTs}" title="${fElapsedTitle}">⏱ ${fElapsedStr}</span>` : "";
+
+      // ── ATM ±5 Strike Mini-Heatmap — same format as Layer 3, futures-direction buildup ──
+      const chainRows = d.chain_data || [];
+      const atmStrike = d.atm || (chainRows.length > 0
+        ? chainRows.reduce((b, r) => Math.abs(r.strike - ltp) < Math.abs(b.strike - ltp) ? r : b, chainRows[0]).strike
+        : 0);
+      const sortedDesc = [...chainRows].sort((a, b) => b.strike - a.strike);
+      const above5 = sortedDesc.filter(r => r.strike > atmStrike).slice(0, 5);
+      const atmExact = sortedDesc.filter(r => r.strike === atmStrike);
+      const below5 = sortedDesc.filter(r => r.strike < atmStrike).slice(0, 5);
+      const atm5Rows = [...above5, ...atmExact, ...below5];
+
+      // Futures-direction buildup — 100% futures-based, gap-safe, no spot/option-premium
+      // Uses activePriceChg (futures LTP vs day open) as price direction reference
+      const futuresUp = activePriceChg > 0;
+      const bldFut = oi_chg => {
+        if (!oi_chg) return 'Flat';
+        const oiUp = oi_chg > 0;
+        if (oiUp && futuresUp) return 'Long Buildup';
+        if (oiUp && !futuresUp) return 'Short Buildup';
+        if (!oiUp && futuresUp) return 'Short Covering';
+        return 'Long Unwinding';
+      };
+
+      // OI heat intensity — same formula as Layer 3 heatmap
+      const maxCeOI = atm5Rows.length > 0 ? Math.max(...atm5Rows.map(r => r.ce_oi || 0)) : 1;
+      const maxPeOI = atm5Rows.length > 0 ? Math.max(...atm5Rows.map(r => r.pe_oi || 0)) : 1;
 
       const layer1Html = `
       <div class="layer-card l1" style="margin-bottom: 0;">
-        <div class="layer-title">
-          LAYER 1 — DIRECTIONAL COMMITMENT 
-          <span>FUTURES OI</span>
+        <div class="layer-title" style="display:flex; justify-content:space-between; align-items:center;">
+          <span>LAYER 1 — DIRECTIONAL COMMITMENT <span>FUTURES OI</span></span>
+          <span class="l1-mode-toggle" title="Switch buildup reference: Day Open (intraday) vs Prev Close (EOD)">
+            <button onclick="toggleL1BuildupMode()" style="background:none;border:1px solid rgba(128,128,128,0.3);border-radius:10px;padding:1px 7px;cursor:pointer;font-size:8px;color:var(--muted2);letter-spacing:0.03em;">
+              ${l1BuildupMode === 'day_open' ? '📈 Day Open' : '📅 Prev Close'}
+            </button>
+          </span>
         </div>
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
           <div>
             <div style="font-size: 14px; font-weight: 700; color: var(--text);">₹${fmt(fLtp)}</div>
-            <div style="font-size: 9px;" class="${pclr(fPriceChg)}">${sign(fPriceChg)}${fmt(fPriceChg)}% today</div>
+            <div style="font-size: 9px;" class="${pclr(activePriceChg)}">${sign(activePriceChg)}${fmt(activePriceChg)}% ${activePriceLabel}</div>
           </div>
           <div style="display: flex; align-items: center; gap: 6px;">
             <span class="badge-buildup ${buildupBadgeClass}">${fBuildup}</span>
             ${elapsedBadgeHtml}
           </div>
         </div>
-        <div class="kv" style="border-top: 1px solid rgba(128,128,128,0.15); padding-top: 6px;">
-          <span class="kv-k">Futures OI (Curr/Prev)</span>
-          <span class="kv-v" style="font-weight:600;">${fmtOI(fOi)} / ${fmtOI(fOiPrev)}</span>
+        <div style="display:flex; gap:16px; border-top:1px solid rgba(128,128,128,0.15); padding-top:5px; margin-bottom:5px;">
+          <div><div style="font-size:7.5px;color:var(--muted2);">Futures OI</div><div style="font-size:9px;font-weight:600;">${fmtOI(fOi)} <span style="color:var(--muted2);">/ ${fmtOI(fOiPrev)}</span></div></div>
+          <div><div style="font-size:7.5px;color:var(--muted2);">OI Change</div><div style="font-size:9px;font-weight:700;" class="${pclr(fOiChgPct)}">${sign(fOiChgPct)}${fmt(fOiChgPct)}%${fOiArrow}</div></div>
         </div>
-        <div class="kv">
-          <span class="kv-k">Futures OI Change %</span>
-          <span class="kv-v ${pclr(fOiChgPct)}">${sign(fOiChgPct)}${fmt(fOiChgPct)}%${fOiArrow}</span>
-        </div>
+        ${atm5Rows.length > 0 ? `
+        <div style="border-top:1px solid rgba(128,128,128,0.15); padding-top:4px;">
+          <div style="font-size:7px;font-weight:700;color:var(--muted2);letter-spacing:0.05em;margin-bottom:3px;text-transform:uppercase;display:flex;justify-content:space-between;">
+            <span>Options Flow — ATM ±5 (Futures Context)</span>
+            <span style="color:var(--accent);">ATM ${atmStrike.toLocaleString('en-IN')}</span>
+          </div>
+          <table class="hm-table" style="font-size:7.5px;">
+            <thead><tr>
+              <th>CE OI</th><th>CE BU</th><th>ΔOI</th><th>CE ₹</th>
+              <th class="strike-th">STRIKE</th>
+              <th>PE ₹</th><th>ΔOI</th><th>PE BU</th><th>PE OI</th><th>PCR</th>
+            </tr></thead>
+            <tbody>
+              ${atm5Rows.map(r => {
+                const isAtm = r.strike === atmStrike;
+                const rowCls = isAtm ? 'atm-row' : '';
+                const cePct = maxCeOI > 0 ? r.ce_oi / maxCeOI : 0;
+                const pePct = maxPeOI > 0 ? r.pe_oi / maxPeOI : 0;
+                const ceEodPct = r.ce_oi_eod_chg_pct || 0;
+                const peEodPct = r.pe_oi_eod_chg_pct || 0;
+                // Standard: positive OI change = green (building), negative = red (unwinding)
+                const ceDeltaCls = r.ce_oi_chg >= 0 ? 'pos' : 'neg';
+                const peDeltaCls = r.pe_oi_chg >= 0 ? 'pos' : 'neg';
+                const cePctStr = ceEodPct !== 0 ? ` <span style="font-size:7px;opacity:0.75">(${ceEodPct > 0 ? '+' : ''}${ceEodPct.toFixed(1)}%)</span>` : '';
+                const pePctStr = peEodPct !== 0 ? ` <span style="font-size:7px;opacity:0.75">(${peEodPct > 0 ? '+' : ''}${peEodPct.toFixed(1)}%)</span>` : '';
+                const ceBdL1 = bldFut(r.ce_oi_chg);
+                const peBdL1 = bldFut(r.pe_oi_chg);
+                const strikePcr = r.ce_oi > 0 ? (r.pe_oi / r.ce_oi).toFixed(2) : '–';
+                const strikeLbl = isAtm
+                  ? `<span class="leg-dot" style="background:var(--accent);margin-right:2px;"></span>${r.strike.toLocaleString('en-IN')}`
+                  : r.strike.toLocaleString('en-IN');
+                return `<tr class="${rowCls}">
+                  <td class="ce-cell" style="background:rgba(0,230,118,${(cePct * .35).toFixed(2)})">${fmtOI(r.ce_oi)}</td>
+                  <td><span class="${buCls(ceBdL1)}" style="font-size:7px;font-weight:700">${buAbbr(ceBdL1)}</span></td>
+                  <td class="${ceDeltaCls}">${r.ce_oi_chg >= 0 ? '+' : ''}${fmtOI(r.ce_oi_chg)}${cePctStr}</td>
+                  <td>₹${fmt(r.ce_ltp, 1)}</td>
+                  <td class="strike-td">${strikeLbl}</td>
+                  <td>₹${fmt(r.pe_ltp, 1)}</td>
+                  <td class="${peDeltaCls}">${r.pe_oi_chg >= 0 ? '+' : ''}${fmtOI(r.pe_oi_chg)}${pePctStr}</td>
+                  <td><span class="${buCls(peBdL1)}" style="font-size:7px;font-weight:700">${buAbbr(peBdL1)}</span></td>
+                  <td class="pe-cell" style="background:rgba(255,61,113,${(pePct * .35).toFixed(2)})">${fmtOI(r.pe_oi)}</td>
+                  <td style="font-weight:600;">${strikePcr}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>` : ''}
       </div>`;
 
-      const layer2Html = `
-      <div class="layer-card l2" style="margin-bottom: 0;">
-        <div class="layer-title">
-          LAYER 2 — SENTIMENT BIAS
-          <span>OPTIONS PCR</span>
-        </div>
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-          <div>
-            <div style="font-size: 14px; font-weight: 700; color: ${pcrColor};">${pcr != null ? fmt(pcr, 3) : '–'}</div>
-            <div style="font-size: 9px; color: var(--muted);">${pcrTag} Sentiment</div>
-          </div>
-          <div style="width: 80px; background: rgba(128,128,128,0.15); height: 4px; border-radius: 2px; position: relative;">
-            <div style="width: ${Math.min(100, Math.log1p(pcr || 0) / Math.log1p(2.5) * 100).toFixed(1)}%; background: ${pcrColor}; height: 100%; border-radius: 2px;"></div>
-          </div>
-        </div>
-        <div class="kv" style="border-top: 1px solid rgba(128,128,128,0.15); padding-top: 6px;">
-          <span class="kv-k">PCR Ratio (Total PE / CE)</span>
-          <span class="kv-v" style="color: ${pcrColor}; font-weight: 600;">${pcr != null ? fmt(pcr, 2) : '–'}</span>
-        </div>
-      </div>`;
+
 
       const atm5 = strikes.atm_window_5 || {};
       const immRes = atm5.immediate_resistance || {};
@@ -2437,11 +2512,19 @@
           <span class="tag ${risk.flag_cls || 'tag-blue'}" style="font-size: 8px;">ATM ± 5 ENGINE</span>
         </div>` : '';
 
-      const layer3Html = `
-      <div class="layer-card l3" style="margin-bottom: 0;">
+      const layer2Html = `
+      <div class="layer-card l2" style="margin-bottom: 0;">
         <div class="layer-title" style="display: flex; justify-content: space-between; align-items: center;">
-          <span>LAYER 3 — KEY TRADING BARRIERS &amp; ATM ± 5 ENGINE</span>
+          <span>LAYER 2 — SENTIMENT BIAS &amp; KEY BARRIERS <span>ATM ± 5 ENGINE</span></span>
           <span style="font-size: 8px; color: var(--muted2);">INTRADAY FLOW ANALYSIS</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; padding-bottom:5px; border-bottom:1px solid rgba(128,128,128,0.12);">
+          <div style="font-size:13px; font-weight:700; color:${pcrColor};">${pcr != null ? fmt(pcr, 3) : '–'}</div>
+          <div style="font-size:8.5px; color:var(--muted);">${pcrTag} Sentiment</div>
+          <div style="flex:1; max-width:80px; background:rgba(128,128,128,0.15); height:3px; border-radius:2px;">
+            <div style="width:${Math.min(100, Math.log1p(pcr || 0) / Math.log1p(2.5) * 100).toFixed(1)}%; background:${pcrColor}; height:100%; border-radius:2px;"></div>
+          </div>
+          <div style="font-size:8px; color:var(--muted2);">PE/CE: <span style="color:${pcrColor}; font-weight:700;">${pcr != null ? fmt(pcr, 2) : '–'}</span></div>
         </div>
         ${riskPill}
         <div class="layer3-subgrid">
@@ -2474,6 +2557,7 @@
           </div>
         </div>
       </div>`;
+
 
 
       function strikeTable(rows, side) {
@@ -2692,12 +2776,11 @@
     </div>
     ${errHtml}
 
-    <!-- 1) F&O 3-Layer Analytics in Single Row (3 Columns) -->
-    <div class="sec-head" style="margin-top: 10px; margin-bottom: 4px;">📊 F&amp;O 3-Layer Analytics</div>
+    <!-- 1) F&O 2-Layer Analytics: Layer 1 (Directional) | Layer 2 (Sentiment + Key Barriers merged) -->
+    <div class="sec-head" style="margin-top: 10px; margin-bottom: 4px;">📊 F&amp;O Layer Analytics</div>
     <div class="layer-row1-grid" style="margin-bottom: 6px;">
       ${layer1Html}
       ${layer2Html}
-      ${layer3Html}
     </div>
 
     <!-- Side-by-Side Main Workspace: Heatmap (Left) & Market Profiler (Right) -->
