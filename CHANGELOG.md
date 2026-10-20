@@ -1,4 +1,23 @@
 
+## 2026-10-20 — OI Heatmap + Layer 1: Per-Cell Flash Highlight on Refresh
+
+**Session Goal:** Flash/highlight individual table cells that change value with every 15-second live refresh in both the OI Chain Heatmap and the Layer 1 ATM 00b15 Options Flow table.
+
+**Files Changed:**
+- `app/oi-spurt-scanner.html`
+
+**Summary:**
+- CSS: 3 new keyframe animations — `flashUp` (green), `flashDown` (red), `flashNeut` (amber) + `.cell-flash-*` utility classes.
+- OI Heatmap (`buildHeatmap`): Extended `prevMap` to store LTP, buildup, oi_chg, pcr fields. Added per-row flash decision variables + `data-flash` attributes on CE OI, CE BU, ΔCE OI, CE LTP, PE LTP, ΔPE OI, PE BU, PE OI, PCR cells.
+- Layer 1 ATM 00b15: Replaced `atm5Rows.map()` with IIFE that first builds `l1PrevMap` from `prev.chain_data`, then maps rows with identical per-cell flash logic.
+- `fetchDetail()`: Added `requestAnimationFrame` callback after `innerHTML` injection to scan `[data-flash]` elements and apply `.cell-flash-*` CSS classes.
+
+**Safety:** Flash never fires on tab switch, mode toggle, first load, or error — only on successful 15s live `fetchDetail` with a genuine previous snapshot.
+
+**Agent Reuse Decision:** UI-only change — no agent code touched.
+
+---
+
 ## 2026-10-13 — 🔄 OI Spurt Scanner: Layer 1 Buildup Mode Toggle (Day Open / Prev Close)
 
 **Session Goal:** Add a toggle switch in Layer 1 — Directional Commitment panel to switch buildup classification between "Day Open" (intraday reference, default) and "Prev Close" (EOD reference).
