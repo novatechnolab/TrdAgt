@@ -1173,12 +1173,12 @@
     }
 
     /* ── Per-cell refresh flash animations (OI Heatmap + Layer 1) ── */
-    @keyframes flashUp   { 0%,100%{background:inherit} 35%{background:rgba(0,230,118,.30)} }
-    @keyframes flashDown { 0%,100%{background:inherit} 35%{background:rgba(255,61,113,.30)} }
-    @keyframes flashNeut { 0%,100%{background:inherit} 35%{background:rgba(255,145,0,.22)} }
-    .cell-flash-up   { animation: flashUp   .75s ease; }
-    .cell-flash-down { animation: flashDown .75s ease; }
-    .cell-flash-neut { animation: flashNeut .75s ease; }
+    @keyframes flashUp   { 0% { background: rgba(0,230,118,.45); } 50% { background: rgba(0,230,118,.22); } 100% { background: inherit; } }
+    @keyframes flashDown { 0% { background: rgba(255,61,113,.45); } 50% { background: rgba(255,61,113,.22); } 100% { background: inherit; } }
+    @keyframes flashNeut { 0% { background: rgba(255,145,0,.35); } 50% { background: rgba(255,145,0,.18); } 100% { background: inherit; } }
+    .cell-flash-up   { animation: flashUp   2s ease-out; }
+    .cell-flash-down { animation: flashDown 2s ease-out; }
+    .cell-flash-neut { animation: flashNeut 2s ease-out; }
 
     /* Cards — compact */
     .sec-head {
@@ -1542,6 +1542,20 @@
 
     .hm-table td.ce-cell {
       text-align: right;
+    }
+
+    .hm-tfoot tr {
+      background: var(--surface2);
+      border-top: 2px solid rgba(0, 229, 255, .35);
+      position: sticky;
+      bottom: 0;
+      z-index: 2;
+    }
+
+    .hm-tfoot td {
+      padding: 5px 5px;
+      font-variant-numeric: tabular-nums;
+      border-bottom: none;
     }
 
     /* Strike table */
@@ -2268,16 +2282,6 @@
             mpCard.remove();
           }
           wrap.innerHTML = buildDetail(sym, d, spurtRow, changes, prev);
-          // ── Flash changed cells (only after live fetch, not on cache/toggle renders) ──
-          requestAnimationFrame(() => {
-            wrap.querySelectorAll('[data-flash]').forEach(td => {
-              const f = td.dataset.flash;
-              if (!f) return;
-              td.classList.remove('cell-flash-up', 'cell-flash-down', 'cell-flash-neut');
-              void td.offsetWidth; // force reflow so animation restarts
-              td.classList.add(`cell-flash-${f}`);
-            });
-          });
           wrap.querySelector('.det-close')?.addEventListener('click', () => closeTab(sym));
           if (preserveMp) {
             const container = document.getElementById('mp-container');
@@ -2517,33 +2521,31 @@
                   const strikeLbl = isAtm
                     ? `<span class="leg-dot" style="background:var(--accent);margin-right:2px;"></span>${r.strike.toLocaleString('en-IN')}`
                     : r.strike.toLocaleString('en-IN');
-                  // ── Per-cell flash for Layer 1 (only fires when l1PrevMap has data) ──
+                  // ── Option B: Directional delta arrows for Layer 1 (only when change occurred on this refresh) ──
                   const _lp = l1PrevMap[r.strike];
                   const _lCeOiD  = _lp ? (r.ce_oi - _lp.ce_oi)  : 0;
                   const _lPeOiD  = _lp ? (r.pe_oi - _lp.pe_oi)  : 0;
-                  const _lCeChgD = _lp ? (r.ce_oi_chg - _lp.ce_oi_chg) : 0;
-                  const _lPeChgD = _lp ? (r.pe_oi_chg - _lp.pe_oi_chg) : 0;
-                  const _lCurPcr = r.ce_oi > 0 ? r.pe_oi / r.ce_oi : 0;
-                  const lCeOiF  = _lp ? (_lCeOiD  > 0 ? 'up' : _lCeOiD  < 0 ? 'down' : '') : '';
-                  const lPeOiF  = _lp ? (_lPeOiD  > 0 ? 'up' : _lPeOiD  < 0 ? 'down' : '') : '';
-                  const lCeChgF = _lp ? (_lCeChgD > 0 ? 'up' : _lCeChgD < 0 ? 'down' : '') : '';
-                  const lPeChgF = _lp ? (_lPeChgD > 0 ? 'up' : _lPeChgD < 0 ? 'down' : '') : '';
-                  const lCeLtpF = (_lp && _lp.ce_ltp && Math.abs(r.ce_ltp - _lp.ce_ltp) > 0.05) ? 'neut' : '';
-                  const lPeLtpF = (_lp && _lp.pe_ltp && Math.abs(r.pe_ltp - _lp.pe_ltp) > 0.05) ? 'neut' : '';
-                  const lCeBuF  = (_lp && _lp.ce_buildup && ceBdL1 !== bldFut(_lp.ce_oi_chg)) ? 'neut' : '';
-                  const lPeBuF  = (_lp && _lp.pe_buildup && peBdL1 !== bldFut(_lp.pe_oi_chg)) ? 'neut' : '';
-                  const lPcrF   = (_lp && Math.abs(_lCurPcr - _lp.strike_pcr) > 0.01) ? 'neut' : '';
+                  const lCeArrow = _lCeOiD > 0
+                    ? ` <span style="color:var(--green);font-weight:bold;font-size:8px;" title="OI increased by +${_lCeOiD.toLocaleString('en-IN')} contracts since last refresh">▲(+${fmtOI(_lCeOiD)})</span>`
+                    : _lCeOiD < 0
+                      ? ` <span style="color:var(--red);font-weight:bold;font-size:8px;" title="OI decreased by -${Math.abs(_lCeOiD).toLocaleString('en-IN')} contracts since last refresh">▼(-${fmtOI(Math.abs(_lCeOiD))})</span>`
+                      : '';
+                  const lPeArrow = _lPeOiD > 0
+                    ? ` <span style="color:var(--green);font-weight:bold;font-size:8px;" title="OI increased by +${_lPeOiD.toLocaleString('en-IN')} contracts since last refresh">▲(+${fmtOI(_lPeOiD)})</span>`
+                    : _lPeOiD < 0
+                      ? ` <span style="color:var(--red);font-weight:bold;font-size:8px;" title="OI decreased by -${Math.abs(_lPeOiD).toLocaleString('en-IN')} contracts since last refresh">▼(-${fmtOI(Math.abs(_lPeOiD))})</span>`
+                      : '';
                   return `<tr class="${rowCls}">
-                  <td class="ce-cell" style="background:rgba(0,230,118,${(cePct * .35).toFixed(2)})" ${lCeOiF ? `data-flash="${lCeOiF}"` : ''}>${fmtOI(r.ce_oi)}</td>
-                  <td ${lCeBuF ? `data-flash="${lCeBuF}"` : ''}><span class="${buCls(ceBdL1)}" style="font-size:7px;font-weight:700">${buAbbr(ceBdL1)}</span></td>
-                  <td class="${ceDeltaCls}" ${lCeChgF ? `data-flash="${lCeChgF}"` : ''}>${r.ce_oi_chg >= 0 ? '+' : ''}${fmtOI(r.ce_oi_chg)}${cePctStr}</td>
-                  <td ${lCeLtpF ? `data-flash="${lCeLtpF}"` : ''}>₹${fmt(r.ce_ltp, 1)}</td>
+                  <td class="ce-cell" style="background:rgba(0,230,118,${(cePct * .35).toFixed(2)})">${fmtOI(r.ce_oi)}${lCeArrow}</td>
+                  <td><span class="${buCls(ceBdL1)}" style="font-size:7px;font-weight:700">${buAbbr(ceBdL1)}</span></td>
+                  <td class="${ceDeltaCls}">${r.ce_oi_chg >= 0 ? '+' : ''}${fmtOI(r.ce_oi_chg)}${cePctStr}</td>
+                  <td>₹${fmt(r.ce_ltp, 1)}</td>
                   <td class="strike-td">${strikeLbl}</td>
-                  <td ${lPeLtpF ? `data-flash="${lPeLtpF}"` : ''}>₹${fmt(r.pe_ltp, 1)}</td>
-                  <td class="${peDeltaCls}" ${lPeChgF ? `data-flash="${lPeChgF}"` : ''}>${r.pe_oi_chg >= 0 ? '+' : ''}${fmtOI(r.pe_oi_chg)}${pePctStr}</td>
-                  <td ${lPeBuF ? `data-flash="${lPeBuF}"` : ''}><span class="${buCls(peBdL1)}" style="font-size:7px;font-weight:700">${buAbbr(peBdL1)}</span></td>
-                  <td class="pe-cell" style="background:rgba(255,61,113,${(pePct * .35).toFixed(2)})" ${lPeOiF ? `data-flash="${lPeOiF}"` : ''}>${fmtOI(r.pe_oi)}</td>
-                  <td style="font-weight:600;" ${lPcrF ? `data-flash="${lPcrF}"` : ''}>${strikePcr}</td>
+                  <td>₹${fmt(r.pe_ltp, 1)}</td>
+                  <td class="${peDeltaCls}">${r.pe_oi_chg >= 0 ? '+' : ''}${fmtOI(r.pe_oi_chg)}${pePctStr}</td>
+                  <td><span class="${buCls(peBdL1)}" style="font-size:7px;font-weight:700">${buAbbr(peBdL1)}</span></td>
+                  <td class="pe-cell" style="background:rgba(255,61,113,${(pePct * .35).toFixed(2)})">${fmtOI(r.pe_oi)}${lPeArrow}</td>
+                  <td style="font-weight:600;">${strikePcr}</td>
                 </tr>`;
                 }).join('');
               })()}
@@ -2958,6 +2960,23 @@
 
       const newArrowState = {};
 
+      // Calculate chain-wide totals for the summary footer row
+      let totCeOi = 0, totPeOi = 0, totCeDelta = 0, totPeDelta = 0;
+      chain.forEach(r => {
+        totCeOi += (r.ce_oi || 0);
+        totPeOi += (r.pe_oi || 0);
+        totCeDelta += (r.ce_oi_chg || 0);
+        totPeDelta += (r.pe_oi_chg || 0);
+      });
+
+      const totCeBase = Math.max(0, totCeOi - totCeDelta);
+      const totPeBase = Math.max(0, totPeOi - totPeDelta);
+      const totCePct = totCeBase > 0 ? (totCeDelta / totCeBase) * 100 : 0;
+      const totPePct = totPeBase > 0 ? (totPeDelta / totPeBase) * 100 : 0;
+      const totBasePcr = totCeBase > 0 ? (totPeBase / totCeBase) : 0;
+      const totLivePcr = totCeOi > 0 ? (totPeOi / totCeOi) : 0;
+      const fmtTotDelta = n => n === 0 ? '0' : (n > 0 ? '+' : '-') + fmtOI(Math.abs(n));
+
       // Sort the chain by strike descending (max to low)
       const sortedChain = [...chain].sort((a, b) => b.strike - a.strike);
       const rows = sortedChain.map(r => {
@@ -2984,64 +3003,23 @@
         const pePctChg = r.pe_oi_eod_chg_pct || 0;
         const pePctStr = pePctChg !== 0 ? ` <span style="font-size:9px; opacity:0.75">(${pePctChg > 0 ? '+' : ''}${pePctChg.toFixed(1)}%)</span>` : '';
 
-        // Real-time tick arrows comparison next to absolute CE/PE OI with Delta Count Support
-        const lastCe = prevArrows[r.strike]?.ce || null;
-        const lastPe = prevArrows[r.strike]?.pe || null;
-
-        let ceDirection = lastCe ? lastCe.dir : '';
-        let ceCount = lastCe ? lastCe.count : '';
+        // ── Option B: Directional delta arrows for live refresh (only when change occurred on this refresh) ──
         const prevStrike = prevMap[r.strike];
-
-        if (prevStrike) {
-          const prevCeVal = prevStrike.ce_oi;
-          const diff = r.ce_oi - prevCeVal;
-          if (diff > 0) {
-            ceDirection = '▲';
-            ceCount = '+' + fmtOI(diff);
-          } else if (diff < 0) {
-            ceDirection = '▼';
-            ceCount = '-' + fmtOI(Math.abs(diff));
-          }
-        }
-
-        // Save state for CE
-        newArrowState[r.strike] = newArrowState[r.strike] || {};
-        newArrowState[r.strike].ce = ceDirection ? { dir: ceDirection, count: ceCount } : null;
+        const _ceOiDiff = prevStrike ? (r.ce_oi - prevStrike.ce_oi) : 0;
+        const _peOiDiff = prevStrike ? (r.pe_oi - prevStrike.pe_oi) : 0;
 
         let ceArrowStr = '';
-        if (ceDirection === '▲') {
-          const countDisplay = ceCount ? ` (${ceCount})` : '';
-          ceArrowStr = ` <span class="arrow-up" style="color:var(--green); font-weight:bold; font-size:9.5px; margin-left:3px;" title="OI Increased since last refresh">▲${countDisplay}</span>`;
-        } else if (ceDirection === '▼') {
-          const countDisplay = ceCount ? ` (${ceCount})` : '';
-          ceArrowStr = ` <span class="arrow-down" style="color:var(--red); font-weight:bold; font-size:9.5px; margin-left:3px;" title="OI Decreased since last refresh">▼${countDisplay}</span>`;
+        if (_ceOiDiff > 0) {
+          ceArrowStr = ` <span class="arrow-up" style="color:var(--green); font-weight:bold; font-size:8.5px; margin-left:3px;" title="OI increased by +${_ceOiDiff.toLocaleString('en-IN')} contracts since last refresh">▲(+${fmtOI(_ceOiDiff)})</span>`;
+        } else if (_ceOiDiff < 0) {
+          ceArrowStr = ` <span class="arrow-down" style="color:var(--red); font-weight:bold; font-size:8.5px; margin-left:3px;" title="OI decreased by -${Math.abs(_ceOiDiff).toLocaleString('en-IN')} contracts since last refresh">▼(-${fmtOI(Math.abs(_ceOiDiff))})</span>`;
         }
-
-        let peDirection = lastPe ? lastPe.dir : '';
-        let peCount = lastPe ? lastPe.count : '';
-
-        if (prevStrike) {
-          const prevPeVal = prevStrike.pe_oi;
-          const diff = r.pe_oi - prevPeVal;
-          if (diff > 0) {
-            peDirection = '▲';
-            peCount = '+' + fmtOI(diff);
-          } else if (diff < 0) {
-            peDirection = '▼';
-            peCount = '-' + fmtOI(Math.abs(diff));
-          }
-        }
-
-        // Save state for PE
-        newArrowState[r.strike].pe = peDirection ? { dir: peDirection, count: peCount } : null;
 
         let peArrowStr = '';
-        if (peDirection === '▲') {
-          const countDisplay = peCount ? ` (${peCount})` : '';
-          peArrowStr = ` <span class="arrow-up" style="color:var(--green); font-weight:bold; font-size:9.5px; margin-left:3px;" title="OI Increased since last refresh">▲${countDisplay}</span>`;
-        } else if (peDirection === '▼') {
-          const countDisplay = peCount ? ` (${peCount})` : '';
-          peArrowStr = ` <span class="arrow-down" style="color:var(--red); font-weight:bold; font-size:9.5px; margin-left:3px;" title="OI Decreased since last refresh">▼${countDisplay}</span>`;
+        if (_peOiDiff > 0) {
+          peArrowStr = ` <span class="arrow-up" style="color:var(--green); font-weight:bold; font-size:8.5px; margin-left:3px;" title="OI increased by +${_peOiDiff.toLocaleString('en-IN')} contracts since last refresh">▲(+${fmtOI(_peOiDiff)})</span>`;
+        } else if (_peOiDiff < 0) {
+          peArrowStr = ` <span class="arrow-down" style="color:var(--red); font-weight:bold; font-size:8.5px; margin-left:3px;" title="OI decreased by -${Math.abs(_peOiDiff).toLocaleString('en-IN')} contracts since last refresh">▼(-${fmtOI(Math.abs(_peOiDiff))})</span>`;
         }
 
         const ceEodPct = r.ce_oi_eod_chg_pct || 0;
@@ -3063,35 +3041,17 @@
         const topAct = actPri(ceAct) >= actPri(peAct) ? (ceAct || peAct) : (peAct || ceAct);
         const actColor = topAct.includes('BUY') ? 'var(--green)' : topAct.includes('WAIT') ? 'var(--yellow)' : 'var(--muted)';
 
-        // ── Per-cell flash decisions (only when prevStrike exists = live refresh) ──
-        const _ps = prevStrike;  // alias: prevMap[r.strike]
-        const _ceOiDiff  = _ps ? (r.ce_oi - _ps.ce_oi)  : 0;
-        const _peOiDiff  = _ps ? (r.pe_oi - _ps.pe_oi)  : 0;
-        const _ceChgDiff = _ps ? (r.ce_oi_chg - _ps.ce_oi_chg) : 0;
-        const _peChgDiff = _ps ? (r.pe_oi_chg - _ps.pe_oi_chg) : 0;
-        const _curPcr    = sPCR !== null ? sPCR : 0;
-        const _pcrDiff   = _ps ? Math.abs(_curPcr - _ps.strike_pcr) : 0;
-        const ceOiFlash  = _ps ? (_ceOiDiff  > 0 ? 'up' : _ceOiDiff  < 0 ? 'down' : '') : '';
-        const peOiFlash  = _ps ? (_peOiDiff  > 0 ? 'up' : _peOiDiff  < 0 ? 'down' : '') : '';
-        const ceChgFlash = _ps ? (_ceChgDiff > 0 ? 'up' : _ceChgDiff < 0 ? 'down' : '') : '';
-        const peChgFlash = _ps ? (_peChgDiff > 0 ? 'up' : _peChgDiff < 0 ? 'down' : '') : '';
-        const ceLtpFlash = (_ps && _ps.ce_ltp && Math.abs(r.ce_ltp - _ps.ce_ltp) > 0.05) ? 'neut' : '';
-        const peLtpFlash = (_ps && _ps.pe_ltp && Math.abs(r.pe_ltp - _ps.pe_ltp) > 0.05) ? 'neut' : '';
-        const ceBuFlash  = (_ps && _ps.ce_buildup && r.ce_buildup !== _ps.ce_buildup) ? 'neut' : '';
-        const peBuFlash  = (_ps && _ps.pe_buildup && r.pe_buildup !== _ps.pe_buildup) ? 'neut' : '';
-        const pcrFlash   = (_ps && _pcrDiff > 0.01) ? 'neut' : '';
-
         return `<tr class="${rowCls}">
-      <td class="ce-cell" style="background:rgba(0,230,118,${(cePct * .35).toFixed(2)})" ${ceOiFlash ? `data-flash="${ceOiFlash}"` : ''}>${fmtOI(r.ce_oi)}${ceEodStr}</td>
-      <td ${ceBuFlash ? `data-flash="${ceBuFlash}"` : ''}><span class="${buCls(r.ce_buildup)}" style="font-size:9px; font-weight:600">${buAbbr(r.ce_buildup)}</span></td>
-      <td class="${r.ce_oi_chg >= 0 ? 'pos' : 'neg'}" ${ceChgFlash ? `data-flash="${ceChgFlash}"` : ''}>${r.ce_oi_chg >= 0 ? '+' : ''}${fmtOI(r.ce_oi_chg)}${cePctStr}</td>
-      <td ${ceLtpFlash ? `data-flash="${ceLtpFlash}"` : ''}>₹${fmt(r.ce_ltp, 1)}</td>
+      <td class="ce-cell" style="background:rgba(0,230,118,${(cePct * .35).toFixed(2)})">${fmtOI(r.ce_oi)}${ceEodStr}${ceArrowStr}</td>
+      <td><span class="${buCls(r.ce_buildup)}" style="font-size:9px; font-weight:600">${buAbbr(r.ce_buildup)}</span></td>
+      <td class="${r.ce_oi_chg >= 0 ? 'pos' : 'neg'}">${r.ce_oi_chg >= 0 ? '+' : ''}${fmtOI(r.ce_oi_chg)}${cePctStr}</td>
+      <td>₹${fmt(r.ce_ltp, 1)}</td>
       <td class="strike-td">${strikeLbl}</td>
-      <td ${peLtpFlash ? `data-flash="${peLtpFlash}"` : ''}>₹${fmt(r.pe_ltp, 1)}</td>
-      <td class="${r.pe_oi_chg >= 0 ? 'pos' : 'neg'}" ${peChgFlash ? `data-flash="${peChgFlash}"` : ''}>${r.pe_oi_chg >= 0 ? '+' : ''}${fmtOI(r.pe_oi_chg)}${pePctStr}</td>
-      <td ${peBuFlash ? `data-flash="${peBuFlash}"` : ''}><span class="${buCls(r.pe_buildup)}" style="font-size:9px; font-weight:600">${buAbbr(r.pe_buildup)}</span></td>
-      <td class="pe-cell" style="background:rgba(255,61,113,${(pePct * .35).toFixed(2)})" ${peOiFlash ? `data-flash="${peOiFlash}"` : ''}>${fmtOI(r.pe_oi)}${peEodStr}</td>
-      <td style="color:${pcrColor}; font-weight: 600;" ${pcrFlash ? `data-flash="${pcrFlash}"` : ''}>${pcrStr}</td>
+      <td>₹${fmt(r.pe_ltp, 1)}</td>
+      <td class="${r.pe_oi_chg >= 0 ? 'pos' : 'neg'}">${r.pe_oi_chg >= 0 ? '+' : ''}${fmtOI(r.pe_oi_chg)}${pePctStr}</td>
+      <td><span class="${buCls(r.pe_buildup)}" style="font-size:9px; font-weight:600">${buAbbr(r.pe_buildup)}</span></td>
+      <td class="pe-cell" style="background:rgba(255,61,113,${(pePct * .35).toFixed(2)})">${fmtOI(r.pe_oi)}${peEodStr}${peArrowStr}</td>
+      <td style="color:${pcrColor}; font-weight: 600;">${pcrStr}</td>
       <td class="action-td" style="color:${actColor}; font-weight:600; font-size:9px; white-space:nowrap">${actText || '–'}</td>
     </tr>`;
       }).join('');
@@ -3157,6 +3117,35 @@
           <th>PCR</th><th class="action-th">Action</th>
         </tr></thead>
         <tbody>${rows}</tbody>
+        <tfoot class="hm-tfoot">
+          <tr>
+            <td class="ce-cell" style="font-size:9.5px; font-weight:700; line-height:1.25;">
+              <span style="font-size:7.5px; color:var(--muted2); font-weight:600;">Base </span>${fmtOI(totCeBase)}<br>
+              <span style="font-size:7.5px; color:var(--muted2); font-weight:600;">Live </span>${fmtOI(totCeOi)}
+            </td>
+            <td></td>
+            <td class="${totCeDelta >= 0 ? 'pos' : 'neg'}" style="font-weight:700; font-size:9.5px; line-height:1.25;">
+              ${fmtTotDelta(totCeDelta)}<br>
+              <span style="font-size:8px;">(${totCePct >= 0 ? '+' : ''}${totCePct.toFixed(1)}%)</span>
+            </td>
+            <td></td>
+            <td class="strike-td" style="color:var(--accent); font-weight:800; letter-spacing:1px; vertical-align:middle;">TOTAL</td>
+            <td></td>
+            <td class="${totPeDelta >= 0 ? 'pos' : 'neg'}" style="font-weight:700; font-size:9.5px; line-height:1.25;">
+              ${fmtTotDelta(totPeDelta)}<br>
+              <span style="font-size:8px;">(${totPePct >= 0 ? '+' : ''}${totPePct.toFixed(1)}%)</span>
+            </td>
+            <td></td>
+            <td class="pe-cell" style="font-size:9.5px; font-weight:700; line-height:1.25;">
+              <span style="font-size:7.5px; color:var(--muted2); font-weight:600;">Base </span>${fmtOI(totPeBase)}<br>
+              <span style="font-size:7.5px; color:var(--muted2); font-weight:600;">Live </span>${fmtOI(totPeOi)}
+            </td>
+            <td style="font-weight:700; font-size:9.5px; vertical-align:middle;">
+              <span style="font-size:7.5px; color:var(--muted2);">${totBasePcr ? totBasePcr.toFixed(2) : '–'} → </span><span style="color:${totLivePcr >= 1 ? 'var(--green)' : 'var(--red)'}; font-weight:800;">${totLivePcr ? totLivePcr.toFixed(2) : '–'}</span>
+            </td>
+            <td class="action-td"></td>
+          </tr>
+        </tfoot>
       </table>
       ${dualSideHtml}
     </div>`;

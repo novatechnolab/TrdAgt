@@ -1,4 +1,101 @@
 
+## 2026-10-20 — 🏹 OI Heatmap & Layer 1: Implemented Option B Directional Delta Badges (No Background Flash)
+
+**Session Goal:** Replace cell background color flashing with Option B live directional delta arrows (`▲`/`▼`) to prevent visual conflict with the permanent Call (green) / Put (red) heatmap concentration backgrounds.
+
+**Files Changed:**
+- `app/oi-spurt-scanner.html`
+
+**Summary:**
+- Preserved the clean Call (green) and Put (red) heatmap concentration backgrounds without any conflicting background flash animations.
+- OI Chain Heatmap (`buildHeatmap`): Injected real-time directional delta badges directly into `CE OI` and `PE OI` cells:
+  - If contracts increase on a 15s refresh: displays green `▲(+X)` (e.g., `▲(+10)`).
+  - If contracts decrease on a 15s refresh: displays red `▼(-X)` (e.g., `▼(-5)`).
+  - If no change occurs on subsequent refresh: arrow and count disappear completely.
+  - Hover tooltip indicates exact contract delta: `title="OI increased by +X contracts since last refresh"`.
+- Layer 1 ATM±5: Integrated identical directional delta arrow logic for `CE OI` and `PE OI`.
+- Cleaned up obsolete `requestAnimationFrame` and `data-flash` queries in `fetchDetail()`.
+
+**Safety:** Pure client-side presentation enhancement. Zero backend changes, zero broker API impact.
+
+**Agent Reuse Decision:** UI-only change — no agent code touched.
+
+---
+
+## 2026-10-20 — ⚡ OI Heatmap & Layer 1: Crisp 2s Flash Pulse & Live Contract Delta Tooltips
+
+**Session Goal:** Ensure all raw CE/PE contract changes are guaranteed to flash without rounding guards, while shortening flash animation duration to 2 seconds and adding live contract delta tooltips.
+
+**Files Changed:**
+- `app/oi-spurt-scanner.html`
+
+**Summary:**
+- Adjusted `.cell-flash-up`, `.cell-flash-down`, and `.cell-flash-neut` animation duration from 10s to a crisp `2s ease-out`. Cells flash prominently upon arrival of new data and cleanly return to the baseline heatmap within 2 seconds.
+- Kept raw contract diff comparisons (`_ceOiDiff = r.ce_oi - _ps.ce_oi`) so every $\pm 1$ contract change is 100% guaranteed to trigger a flash.
+- Added live delta hover tooltips (`title="OI changed: +X contracts since last refresh"`) to `CE OI` and `PE OI` cells in both the OI Chain Heatmap and Layer 1 mini-table, making micro-contract movements transparent to the trader even when numbers share rounded `K` prefixes.
+
+**Safety:** Pure client-side styling and presentation refinement. Zero backend changes, zero broker API impact.
+
+**Agent Reuse Decision:** UI-only change — no agent code touched.
+
+---
+
+## 2026-10-20 — 🎯 OI Heatmap & Layer 1: Restricted Live Flash Highlighting Exclusively to CE OI and PE OI
+
+**Session Goal:** Restrict per-cell live refresh flash animations to strictly the `CE OI` and `PE OI` columns, eliminating flash animations on LTP, ΔOI, Buildup, and PCR cells to reduce visual noise.
+
+**Files Changed:**
+- `app/oi-spurt-scanner.html`
+
+**Summary:**
+- OI Chain Heatmap (`buildHeatmap`): Removed `data-flash` attributes from `CE Buildup`, `ΔCE OI`, `CE LTP`, `PE LTP`, `ΔPE OI`, `PE Buildup`, and `PCR`. Kept only `ceOiFlash` on `CE OI` and `peOiFlash` on `PE OI`.
+- Layer 1 ATM±5: Applied identical reduction, preserving `lCeOiF` and `lPeOiF` while removing flash attributes from adjacent LTP, Delta, and Buildup cells.
+- Visual effect: Whenever a 15-second live refresh brings changed open interest, only the specific Call or Put OI contract cells flash green (addition) or red (unwinding), leaving option prices and indicators calm.
+
+**Safety:** Pure client-side presentation tweak. Zero impact on server polling, broker APIs, or data integrity.
+
+**Agent Reuse Decision:** UI-only change — no agent code touched.
+
+---
+
+## 2026-10-20 — 📊 OI Chain Heatmap: Added Sticky Total Summary Row (Base & Live Contracts, ΔOI %, PCR)
+
+**Session Goal:** Add a sticky summary footer row (`<tfoot class="hm-tfoot">`) at the bottom of the OI Chain Heatmap table displaying aggregate CE Base/Live OI, CE ΔOI %, Strike TOTAL anchor, PE ΔOI %, PE Base/Live OI, and Base → Live PCR transition.
+
+**Files Changed:**
+- `app/oi-spurt-scanner.html`
+
+**Summary:**
+- Added client-side chain-wide aggregation in `buildHeatmap()`:
+  - `totCeBase = max(0, totCeOi - totCeDelta)` and `totPeBase = max(0, totPeOi - totPeDelta)`.
+  - Volume-weighted aggregate percentage changes: `(totCeDelta / totCeBase) * 100` and `(totPeDelta / totPeBase) * 100` with division-by-zero protection.
+  - Overall `totBasePcr` and `totLivePcr`.
+- Injected `<tfoot class="hm-tfoot">` with 11 cells matching table columns; non-relevant metric cells (`CE BU`, `CE LTP`, `PE LTP`, `PE BU`, `Action`) left clean to preserve vertical alignment.
+- Added CSS `.hm-tfoot tr` with `position: sticky; bottom: 0; background: var(--surface2); border-top: 2px solid rgba(0, 229, 255, .35); z-index: 2;` for seamless readability during chain scrolling.
+
+**Safety:** Pure client-side presentation addition. Zero state mutations, zero broker API calls, and zero impact on 15s refresh intervals or background scanners.
+
+**Agent Reuse Decision:** UI-only change — no agent code touched.
+
+---
+
+## 2026-10-20 — ⏱ OI Spurt Scanner: Extended Cell Flash Highlight Duration to 10 Seconds
+
+**Session Goal:** Extend the per-cell flash highlight duration from 0.75 seconds to 10 seconds with smooth decay in both the OI Chain Heatmap and Layer 1 ATM±5 table.
+
+**Files Changed:**
+- `app/oi-spurt-scanner.html`
+
+**Summary:**
+- Updated `@keyframes flashUp`, `flashDown`, and `flashNeut` to maintain high visibility (`0.38`/`0.30` opacity) from 0s through 70% (~7s), smoothly fading back to baseline by 10s.
+- Adjusted `.cell-flash-*` animation duration to `10s ease-out`, giving ample visual inspection window within the 15-second live refresh cycle.
+
+**Safety:** Pure CSS styling change; zero impact on polling intervals, broker APIs, or underlying data state.
+
+**Agent Reuse Decision:** UI-only CSS change — no agent code touched.
+
+---
+
 ## 2026-10-20 — OI Heatmap + Layer 1: Per-Cell Flash Highlight on Refresh
 
 **Session Goal:** Flash/highlight individual table cells that change value with every 15-second live refresh in both the OI Chain Heatmap and the Layer 1 ATM 00b15 Options Flow table.
