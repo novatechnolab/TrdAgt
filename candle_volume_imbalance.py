@@ -24,7 +24,7 @@ import signal
 import sqlite3
 import threading
 import argparse
-from datetime import datetime, date, timedelta, time as dt_time
+from datetime import datetime, date, timedelta, time as dt_time, timezone
 import pandas as pd
 import numpy as np
 
@@ -36,6 +36,9 @@ if BACKEND_DIR not in sys.path:
 
 # SQLite Cache DB Path
 DB_PATH = os.path.join(BACKEND_DIR, "tradesignal_cache.db")
+
+# IST timezone for live session window detection
+IST = timezone(timedelta(hours=5, minutes=30))
 
 # ANSI Color Codes
 CLR_RESET = "\033[0m"
@@ -461,7 +464,7 @@ def fetch_candles_with_warmup(kite, token: int, interval_str: str, target_date: 
 
 def compute_indicators(df: pd.DataFrame, is_commodity: bool, target_date: date, is_intraday: bool = True):
     """
-    Computes CLV, Delta, CVD, VWAP, EMA20, RSI14, MACD(12,26,9), ADX14, and Swing Pivots.
+    Computes CLV, Delta, CVD, VWAP, EMA9, EMA21, RSI14, MACD(12,26,9), ADX14, and Swing Pivots.
     Adapts CVD and VWAP calculations for Intraday vs Daily timeframes.
     """
     if len(df) == 0:
@@ -481,7 +484,7 @@ def compute_indicators(df: pd.DataFrame, is_commodity: bool, target_date: date, 
 
     # --- 2. EMA(9), EMA(20) & Rolling RVOL(20) ---
     df["EMA9"] = df["Close"].ewm(span=9, adjust=False).mean()
-    df["EMA20"] = df["Close"].ewm(span=20, adjust=False).mean()
+    df["EMA21"] = df["Close"].ewm(span=21, adjust=False).mean()
     df["VolSMA20"] = df["Volume"].rolling(window=20, min_periods=5).mean()
     df["RVOL"] = np.where(df["VolSMA20"] > 0, df["Volume"] / df["VolSMA20"], 1.0)
 
@@ -606,6 +609,108 @@ def detect_divergences(df: pd.DataFrame):
 # 7. SIGNAL EVALUATION & CONFLUENCE SCORING ENGINE
 # ==============================================================================
 
+def _classify_candlestick(row, prev, prev2=None):
+    """
+    Classify candlestick pattern using current + up to 2 previous candles.
+    Returns (direction, weight) where direction is "BULLISH"|"BEARISH"|"NEUTRAL"
+    and weight is 2 (strong 2/3-candle), 1 (single-candle), or 0 (no pattern).
+
+    Three-candle (weight 2): Morning Star, Evening Star
+    Two-candle   (weight 2): Bullish/Bearish Engulfing, Piercing Line, Dark Cloud Cover
+    Single-candle (weight 1): Hammer, Shooting Star, Marubozu, Dragonfly/Gravestone Doji
+    """
+    o = float(row["Open"]);  h = float(row["High"])
+    l = float(row["Low"]);   c = float(row["Close"])
+    po = float(prev["Open"]); ph = float(prev["High"])
+    pl = float(prev["Low"]);  pc = float(prev["Close"])
+
+    cr = h - l
+    if cr < 1e-6:
+        return ("NEUTRAL", 0)
+
+    body        = abs(c - o)
+    upper_wick  = h - max(c, o)
+    lower_wick  = min(c, o) - l
+    body_r      = body       / cr
+    upper_r     = upper_wick / cr
+    lower_r     = lower_wick / cr
+    is_bull     = c > o
+    is_bear     = c < o
+
+    prev_body   = abs(pc - po)
+    prev_body_r = prev_body / max(ph - pl, 1e-6)
+    is_p_bull   = pc > po
+    is_p_bear   = pc < po
+    prev_mid    = (po + pc) / 2.0
+
+    # ── THREE-CANDLE PATTERNS (weight 2) ───────────────────────────────
+    if prev2 is not None:
+        p2o = float(prev2["Open"]);  p2c = float(prev2["Close"])
+        p2h = float(prev2["High"]);  p2l = float(prev2["Low"])
+        p2body_r = abs(p2c - p2o) / max(p2h - p2l, 1e-6)
+        p2mid    = (p2o + p2c) / 2.0
+
+        # Evening Star: large bull candle → small star → large bear that closes into candle-1
+        if (p2c > p2o and p2body_r > 0.5
+                and prev_body_r < 0.3
+                and is_bear and body_r > 0.5
+                and c < p2mid):
+            return ("BEARISH", 2)
+
+        # Morning Star: large bear candle → small star → large bull that closes into candle-1
+        if (p2c < p2o and p2body_r > 0.5
+                and prev_body_r < 0.3
+                and is_bull and body_r > 0.5
+                and c > p2mid):
+            return ("BULLISH", 2)
+
+    # ── TWO-CANDLE PATTERNS (weight 2) ─────────────────────────────────
+
+    # Bearish Engulfing: current bear body completely engulfs prior bull body
+    if is_bear and is_p_bull and body_r > 0.5 and o >= pc and c <= po:
+        return ("BEARISH", 2)
+
+    # Dark Cloud Cover: opens above prior high, closes below midpoint of prior bull body
+    if is_bear and is_p_bull and prev_body_r > 0.5 and o >= ph and c < prev_mid and c > po:
+        return ("BEARISH", 2)
+
+    # Bullish Engulfing: current bull body completely engulfs prior bear body
+    if is_bull and is_p_bear and body_r > 0.5 and o <= pc and c >= po:
+        return ("BULLISH", 2)
+
+    # Piercing Line: opens below prior low, closes above midpoint of prior bear body
+    if is_bull and is_p_bear and prev_body_r > 0.5 and o <= pl and c > prev_mid and c < po:
+        return ("BULLISH", 2)
+
+    # ── SINGLE-CANDLE PATTERNS (weight 1) ──────────────────────────────
+
+    # Marubozu: near-full body candle with tiny wicks — pure momentum
+    if body_r >= 0.85 and upper_r < 0.05 and lower_r < 0.05:
+        return ("BULLISH" if is_bull else "BEARISH", 1)
+
+    # Shooting Star / Hanging Man: long upper wick, small body at bottom — selling rejection
+    if upper_r >= 0.5 and body_r <= 0.3 and lower_r < 0.2:
+        return ("BEARISH", 1)
+
+    # Gravestone Doji: near-doji with dominant upper wick — extreme top rejection
+    if body_r < 0.05 and upper_r >= 0.7 and lower_r < 0.1:
+        return ("BEARISH", 1)
+
+    # Hammer: long lower wick, small body at top — buying support
+    if lower_r >= 0.5 and body_r <= 0.3 and upper_r < 0.2:
+        return ("BULLISH", 1)
+
+    # Dragonfly Doji: near-doji with dominant lower wick — extreme bottom support
+    if body_r < 0.05 and lower_r >= 0.7 and upper_r < 0.1:
+        return ("BULLISH", 1)
+
+    # Standard Doji: indecision, no directional evidence
+    if body_r < 0.05:
+        return ("NEUTRAL", 0)
+
+    return ("NEUTRAL", 0)
+
+
 def evaluate_signals(df: pd.DataFrame, cfg: dict):
     """
     Evaluates confluence score and final decision tags for each candle.
@@ -613,6 +718,8 @@ def evaluate_signals(df: pd.DataFrame, cfg: dict):
     signals = []
     scores = []
 
+    prev_is_bull_absorption = False  # Fix 6: track prev candle state for reversal confirmation
+    prev_is_bear_exhaustion = False
     for i in range(len(df)):
         if i < 2:
             signals.append("⚪ INITIALIZING")
@@ -624,7 +731,7 @@ def evaluate_signals(df: pd.DataFrame, cfg: dict):
         prev2 = df.iloc[i - 2]
 
         close = row["Close"]
-        ema20 = row["EMA20"]
+        ema21 = row["EMA21"]
         vwap = row["VWAP"]
         rvol = row["RVOL"]
         clv = row["CLV"]
@@ -648,26 +755,89 @@ def evaluate_signals(df: pd.DataFrame, cfg: dict):
         elif close < vwap:
             bear_evidence += 1
 
-        if close > ema20:
+        if close > ema21:
             bull_evidence += 1
-        elif close < ema20:
+        elif close < ema21:
             bear_evidence += 1
 
-        # Momentum & Divergence Filters
-        if macd_hist > 0:
-            bull_evidence += 1
-        elif macd_hist < 0:
-            bear_evidence += 1
+        # EMA9 × EMA21 cross detection — 3-tier: fresh cross / sustained / fading
+        ema9       = row["EMA9"]
+        prev_ema9  = prev["EMA9"]
+        prev_ema21 = prev["EMA21"]
+        ema9_slope = ema9 - prev_ema9   # positive = EMA9 rising, negative = falling
+
+        fresh_bull_cross = (prev_ema9 <= prev_ema21) and (ema9 > ema21)
+        fresh_bear_cross = (prev_ema9 >= prev_ema21) and (ema9 < ema21)
+        sustained_bull   = (ema9 > ema21) and (prev_ema9 > prev_ema21)
+        sustained_bear   = (ema9 < ema21) and (prev_ema9 < prev_ema21)
+
+        # Minimum separation guard — prevents whipsaw cross signals when EMAs are flat
+        ema_gap_pct    = abs(ema9 - ema21) / ema21 * 100.0 if ema21 > 0 else 0.0
+        cross_min_sep  = cfg.get("cross_min_sep", 0.10)
+
+        if fresh_bull_cross and adx >= 18.0 and ema_gap_pct >= cross_min_sep:
+            bull_evidence += 3      # Fresh bullish cross: highest conviction signal
+        elif fresh_bear_cross and adx >= 18.0 and ema_gap_pct >= cross_min_sep:
+            bear_evidence += 3      # Fresh bearish cross: highest conviction signal
+        elif sustained_bull:
+            if ema9_slope > 0:
+                bull_evidence += 2  # Sustained bull structure + EMA9 accelerating
+            else:
+                bull_evidence += 1  # Sustained bull but EMA9 momentum fading
+        elif sustained_bear:
+            if ema9_slope < 0:
+                bear_evidence += 2  # Sustained bear structure + EMA9 accelerating lower
+            else:
+                bear_evidence += 1  # Sustained bear but EMA9 momentum recovering
+
+        # EMA9 overextension gate — price too far from EMA9 = overbought/oversold
+        gap_e9         = float(row["Gap_EMA9_Pct"])
+        overext_bull   = cfg.get("overext_bull", 3.5)    # >+3.5% above EMA9 = overbought
+        overext_bear   = cfg.get("overext_bear", -3.5)   # <-3.5% below EMA9 = oversold
+        is_overextended_bull = gap_e9 > overext_bull
+        is_overextended_bear = gap_e9 < overext_bear
+
+        # Momentum & Divergence Filters — gated by previous-session slope
+        # Both sign AND slope direction must agree before counting evidence.
+        # This prevents crediting a fading MACD histogram or a declining RSI
+        # that happens to still sit in bullish territory.
+        prev_macd_hist = float(prev["MACD_Hist"])
+        prev_rsi       = float(prev["RSI"])
+        macd_slope     = macd_hist - prev_macd_hist   # +ve = building, -ve = fading
+        rsi_slope      = rsi       - prev_rsi         # +ve = rising,   -ve = falling
+
+        if macd_hist > 0 and macd_slope >= 0:
+            bull_evidence += 1   # MACD positive and building momentum
+        elif macd_hist < 0 and macd_slope <= 0:
+            bear_evidence += 1   # MACD negative and deepening
+        # sign/slope disagree → 0 evidence (momentum reversing)
+
+        # RSI zone: neutral band 45-55 gives 0 evidence regardless of slope
+        if rsi >= 55.0 and rsi_slope >= 0:
+            bull_evidence += 1   # RSI in bull zone and trending higher
+        elif rsi <= 45.0 and rsi_slope <= 0:
+            bear_evidence += 1   # RSI in bear zone and trending lower
+        # zone/slope disagree → 0 evidence (zone losing momentum)
 
         if "Bull Div" in div:
             bull_evidence += 2
         elif "Bear Div" in div:
             bear_evidence += 2
 
+        # Candlestick Pattern Evidence — 3/2/1-candle patterns (symmetric bull/bear)
+        cs_prev2 = df.iloc[i - 2] if i >= 2 else None
+        cs_dir, cs_wt = _classify_candlestick(row, prev, cs_prev2)
+        if cs_dir == "BULLISH":
+            bull_evidence += cs_wt
+        elif cs_dir == "BEARISH":
+            bear_evidence += cs_wt
+
         # Volume Flow & Delta Disparity Filters
-        if delta_ratio >= cfg["delta_ratio"]:
+        # Fix 5: Use SessionCVD direction instead of DeltaRatio (was a CLV double-count)
+        session_cvd = row["SessionCVD"]
+        if session_cvd > 0:
             bull_evidence += 1
-        elif delta_ratio <= -cfg["delta_ratio"]:
+        elif session_cvd < 0:
             bear_evidence += 1
 
         if rvol >= cfg["rvol_high"]:
@@ -684,7 +854,7 @@ def evaluate_signals(df: pd.DataFrame, cfg: dict):
             rsi < 40.0
         )
         is_bull_confirmed = (
-            (is_bull_absorption or "Bull Div" in prev["Divergence"]) and
+            (prev_is_bull_absorption or "Bull Div" in prev["Divergence"]) and  # Fix 6: use PREV candle state
             close > prev["High"] and
             delta_ratio > 0.15
         )
@@ -696,7 +866,7 @@ def evaluate_signals(df: pd.DataFrame, cfg: dict):
             rsi > 60.0
         )
         is_bear_confirmed = (
-            (is_bear_exhaustion or "Bear Div" in prev["Divergence"]) and
+            (prev_is_bear_exhaustion or "Bear Div" in prev["Divergence"]) and  # Fix 6: use PREV candle state
             close < prev["Low"] and
             delta_ratio < -0.15
         )
@@ -715,15 +885,23 @@ def evaluate_signals(df: pd.DataFrame, cfg: dict):
             sig = "🟡 REV CAND (EXHAUSTION)"
             score = -3
         elif bull_evidence >= 4 and adx >= 22.0:
-            sig = "🚀 BULL CONT"
-            score = bull_evidence
+            if is_overextended_bull:
+                sig = "📈 BULL LEAN"      # Overextended above EMA9 — wait for pullback
+                score = bull_evidence - 1
+            else:
+                sig = "🚀 BULL CONT"
+                score = bull_evidence
         elif bear_evidence >= 4 and adx >= 22.0:
-            sig = "🔻 BEAR CONT"
-            score = -bear_evidence
-        elif bull_evidence >= 3:
+            if is_overextended_bear:
+                sig = "📉 BEAR LEAN"      # Overextended below EMA9 — bounce risk, wait
+                score = -(bear_evidence - 1)
+            else:
+                sig = "🔻 BEAR CONT"
+                score = -bear_evidence
+        elif bull_evidence >= 3 and adx >= 18.0:  # Fix 4: ADX gate prevents LEAN in pure chop
             sig = "📈 BULL LEAN"
             score = bull_evidence
-        elif bear_evidence >= 3:
+        elif bear_evidence >= 3 and adx >= 18.0:
             sig = "📉 BEAR LEAN"
             score = -bear_evidence
         else:
@@ -732,6 +910,8 @@ def evaluate_signals(df: pd.DataFrame, cfg: dict):
 
         signals.append(sig)
         scores.append(score)
+        prev_is_bull_absorption = is_bull_absorption  # Fix 6: update for next iteration
+        prev_is_bear_exhaustion = is_bear_exhaustion
 
     df["Signal"] = signals
     df["ConfluenceScore"] = scores
@@ -800,6 +980,51 @@ def is_market_open(is_commodity: bool, target_date: date) -> bool:
         return dt_time(9, 0) <= cur_time <= dt_time(23, 30)
     else:
         return dt_time(9, 15) <= cur_time <= dt_time(15, 30)
+
+
+def is_daily_live_window() -> bool:
+    """
+    Returns True if current IST time is in the 15:00-15:30 window where today's daily
+    candle is NOT yet available from Kite historical API but the session is still active/closing.
+    Outside this window the function returns False and no synthetic candle is injected.
+    """
+    ist_now = datetime.now(tz=IST)
+    if ist_now.weekday() >= 5:          # Saturday / Sunday
+        return False
+    post_3pm  = ist_now.replace(hour=15, minute=0,  second=0, microsecond=0)
+    eod_close = ist_now.replace(hour=15, minute=30, second=0, microsecond=0)
+    return post_3pm <= ist_now < eod_close
+
+
+def build_live_daily_candle(kite, quote_key: str, today: date):
+    """
+    Constructs today's synthetic daily candle from kite.quote() during the 15:00-15:30 IST
+    live window. Uses the exchange's own running session OHLCV so all daily-timeframe indicators
+    (EMA elevation, CLV buy/sell pressure, wick analysis, RVOL, ADX) compute correctly
+    in the daily context without 5m aggregation artefacts.
+    Returns a dict (daily-format row) or None on failure.
+    """
+    try:
+        q_data = kite.quote([quote_key]).get(quote_key, {})
+        ohlc   = q_data.get("ohlc", {})
+        ltp    = q_data.get("last_price") or ohlc.get("close")
+        if not ltp:
+            return None
+        open_p = float(ohlc.get("open") or ltp)
+        high_p = float(max(ohlc.get("high") or ltp, ltp))   # ensure High >= LTP
+        low_p  = float(min(ohlc.get("low")  or ltp, ltp))   # ensure Low  <= LTP
+        vol    = int(q_data.get("volume_traded", q_data.get("volume", 0)))
+        return {
+            "date":   pd.Timestamp(today),
+            "Open":   open_p,
+            "High":   high_p,
+            "Low":    low_p,
+            "Close":  float(ltp),
+            "Volume": vol,
+        }
+    except Exception as e:
+        print(f"[WARN] build_live_daily_candle failed for {quote_key}: {e}")
+        return None
 
 
 def enrich_interpretations(df: pd.DataFrame):
@@ -878,6 +1103,80 @@ def enrich_interpretations(df: pd.DataFrame):
     df["Market_Regime"] = regimes
     df["Actionable_Verdict"] = action_verdicts
     return df
+
+
+def compute_summary_verdict(slice_df: pd.DataFrame, n_sessions: int = 5, is_intraday: bool = False) -> str:
+    """
+    Multi-session weighted summary verdict.
+
+    Daily (is_intraday=False) — NEXT DAY BIAS:
+      - Last 5 sessions, strict thresholds (65%/52% consensus), ADX gates 22/18.
+      - During live window (15:00-15:30), today's synthetic candle has weight 2.0
+        (highest influence), giving a pre-close next-day stance.
+
+    Intraday (is_intraday=True) — LIVE SESSION SIGNAL:
+      - More sessions (12-20 candles), responsive thresholds (55%/48%), ADX gates 18/15.
+      - Reflects current momentum without committing to a multi-day view.
+    """
+    if slice_df.empty:
+        return "\u26aa STAY OUT / CHOP"
+
+    rows = slice_df.tail(n_sessions)
+    base_weights = [0.5, 0.75, 1.0, 1.5, 2.0]
+    weights = base_weights[-len(rows):]  # align to however many rows we have
+
+    weighted_bull = 0.0
+    weighted_bear = 0.0
+    last_adx = float(rows.iloc[-1]["ADX"])
+
+    for (_, r), w in zip(rows.iterrows(), weights):
+        score = float(r.get("ConfluenceScore", 0))
+        if score > 0:
+            weighted_bull += score * w
+        elif score < 0:
+            weighted_bear += abs(score) * w
+
+    total = weighted_bull + weighted_bear
+    if total == 0:
+        return "\u26aa STAY OUT / CHOP"
+
+    bull_share = weighted_bull / total
+    bear_share = weighted_bear / total
+    last_verdict = str(rows.iloc[-1].get("Actionable_Verdict", ""))
+
+    # Thresholds: daily = strict (next-day commitment), intraday = responsive (live signal)
+    cont_threshold = 0.55 if is_intraday else 0.65
+    lean_threshold = 0.48 if is_intraday else 0.52
+    cont_adx_gate  = 18.0 if is_intraday else 22.0
+    lean_adx_gate  = 15.0 if is_intraday else 18.0
+
+    # Score trajectory: is the ConfluenceScore sequence rising or declining across the window?
+    # A declining trajectory (negative slope) means momentum is rolling over even if the
+    # weighted bull sum still exceeds the threshold — override to avoid false continuation calls.
+    scores      = [float(r.get("ConfluenceScore", 0)) for _, r in rows.iterrows()]
+    score_slope = (scores[-1] - scores[0]) / max(len(scores) - 1, 1)
+    last_bearish = scores[-1] < 0   # most recent session ended bearish
+
+    if bull_share >= cont_threshold and last_adx >= cont_adx_gate:
+        if score_slope <= -1.0 and last_bearish:
+            return "\U0001f4c9 BEAR LEAN (DO NOT BUY)"   # trajectory declining + last session bear
+        return "\U0001f680 RIDE BULL TREND"
+    elif bear_share >= cont_threshold and last_adx >= cont_adx_gate:
+        if score_slope >= 1.0 and not last_bearish:
+            return "\U0001f4c8 BULL LEAN (WAIT PULLBACK)"  # trajectory recovering + last session bull
+        return "\U0001f53b RIDE BEAR / SHORT"
+    elif bull_share >= lean_threshold and last_adx >= lean_adx_gate:
+        if score_slope <= -1.0 and last_bearish:
+            return "\U0001f4c9 BEAR LEAN (DO NOT BUY)"   # declining lean → flip to bear
+        return "\U0001f4c8 BULL LEAN (WAIT PULLBACK)"
+    elif bear_share >= lean_threshold and last_adx >= lean_adx_gate:
+        if score_slope >= 1.0 and not last_bearish:
+            return "\U0001f4c8 BULL LEAN (WAIT PULLBACK)"  # recovering bear lean → flip to bull
+        return "\U0001f4c9 BEAR LEAN (DO NOT BUY)"
+    elif "REVERSAL" in last_verdict or "REV" in last_verdict:
+        return last_verdict
+    else:
+        return "\u26aa STAY OUT / CHOP"
 
 
 # ==============================================================================
@@ -1017,7 +1316,7 @@ def print_table(df: pd.DataFrame, symbol: str, interval: str, target_date: date,
 
     close_val = last_r["Close"]
     ema9_check = f"{CLR_GREEN}Price > EMA9 (₹{last_r['EMA9']:,.1f}){CLR_RESET}" if close_val >= last_r["EMA9"] else f"{CLR_RED}Price < EMA9 (₹{last_r['EMA9']:,.1f}){CLR_RESET}"
-    ema20_check = f"{CLR_GREEN}Price > EMA20 (₹{last_r['EMA20']:,.1f}){CLR_RESET}" if close_val >= last_r["EMA20"] else f"{CLR_RED}Price < EMA20 (₹{last_r['EMA20']:,.1f}){CLR_RESET}"
+    ema21_check = f"{CLR_GREEN}Price > EMA21 (₹{last_r['EMA21']:,.1f}){CLR_RESET}" if close_val >= last_r["EMA21"] else f"{CLR_RED}Price < EMA21 (₹{last_r['EMA21']:,.1f}){CLR_RESET}"
     vwap_check = f"{CLR_GREEN}Price > {vwap_label}{CLR_RESET}" if close_val >= last_r["VWAP"] else f"{CLR_RED}Price < {vwap_label}{CLR_RESET}"
     gap_summary = f"Gap vs EMA9: {last_r['Gap_EMA9_Pct']:+.2f}% | Gap vs VWAP: {last_r['Gap_VWAP_Pct']:+.2f}%"
 
@@ -1031,7 +1330,7 @@ def print_table(df: pd.DataFrame, symbol: str, interval: str, target_date: date,
     print(f"├───────────────────────────────────────────────────────────────────────────────────────────────────────────────┤")
     print(f"│ {CLR_BOLD}Volume Disparity:{CLR_RESET}  [{bar}] {bull_pct:.1f}% Bull vs {bear_pct:.1f}% Bear (Ratio: {ratio:.2f}x) {'':<22} │")
     print(f"│ {CLR_BOLD}Net Delta Flow:{CLR_RESET}    {net_disp:+,.0f} ({edge_text}) │ {CLR_BOLD}{cvd_label}{CLR_RESET} {'':<24} │")
-    print(f"│ {CLR_BOLD}Price vs Trend:{CLR_RESET}    {ema9_check} │ {ema20_check} │ {vwap_check} │")
+    print(f"│ {CLR_BOLD}Price vs Trend:{CLR_RESET}    {ema9_check} │ {ema21_check} │ {vwap_check} │")
     print(f"│ {CLR_BOLD}Price Gap %:{CLR_RESET}       {gap_summary:<93} │")
     print(f"│ {CLR_BOLD}RSI(14):{CLR_RESET}           {last_r['RSI']:.1f} ({rsi_status} | {rsi_dir}) │ {rsi_interp:<45} │")
     print(f"│ {CLR_BOLD}MACD(12,26,9):{CLR_RESET}     Hist: {last_r['MACD_Hist']:+.2f} ({macd_status}) │ {macd_terr:<45} │")
@@ -1409,7 +1708,7 @@ def main():
                     "CumVol", "Volume_Control", "Volume_Activity",
                     "RSI_Status", "RSI_Meaning", "MACD_Status", "MACD_Meaning",
                     "Market_Regime", "Actionable_Verdict", "Divergence",
-                    "RSI", "MACD", "MACD_Hist", "EMA20", "Delta", "CVD", "Volume"
+                    "RSI", "MACD", "MACD_Hist", "EMA21", "Delta", "CVD", "Volume"
                 ]
                 cols = [c for c in cols_order if c in export_df.columns]
                 export_df[cols].to_csv(args.csv, index=False)

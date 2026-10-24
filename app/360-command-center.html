@@ -12624,7 +12624,7 @@
       const barHtml = `<span style="color:#10b981;">${'█'.repeat(bullBlocks)}</span><span style="color:#f43f5e;">${'░'.repeat(bearBlocks)}</span>`;
 
       const ema9Check = s.close >= s.ema9 ? `<span style="color:#10b981;">Price > EMA9 (₹${s.ema9.toLocaleString('en-IN')})</span>` : `<span style="color:#f43f5e;">Price < EMA9 (₹${s.ema9.toLocaleString('en-IN')})</span>`;
-      const ema20Check = s.close >= s.ema20 ? `<span style="color:#10b981;">Price > EMA20 (₹${s.ema20.toLocaleString('en-IN')})</span>` : `<span style="color:#f43f5e;">Price < EMA20 (₹${s.ema20.toLocaleString('en-IN')})</span>`;
+      const ema21Check = s.close >= s.ema21 ? `<span style="color:#10b981;">Price > EMA21 (₹${s.ema21.toLocaleString('en-IN')})</span>` : `<span style="color:#f43f5e;">Price < EMA21 (₹${s.ema21.toLocaleString('en-IN')})</span>`;
       const vwapCheck = s.close >= s.vwap ? `<span style="color:#10b981;">Price > VWAP (₹${s.vwap.toLocaleString('en-IN')})</span>` : `<span style="color:#f43f5e;">Price < VWAP (₹${s.vwap.toLocaleString('en-IN')})</span>`;
 
       card.innerHTML = `
@@ -12636,7 +12636,7 @@
           <div>
             <div style="margin-bottom:4px;"><strong style="color:#ffffff;">Volume Disparity:</strong> [${barHtml}] ${s.bull_pct}% Bull vs ${s.bear_pct}% Bear (Ratio: ${s.ratio}x)</div>
             <div style="margin-bottom:4px;"><strong style="color:#ffffff;">Net Delta Flow:</strong> <span style="color:${s.net_disp >= 0 ? '#10b981' : '#f43f5e'};font-weight:700;">${s.net_disp >= 0 ? '+' : ''}${s.net_disp.toLocaleString('en-IN')}</span> | <strong style="color:#ffffff;">CVD:</strong> ${s.cvd.toLocaleString('en-IN')}</div>
-            <div><strong style="color:#ffffff;">Price vs Trend:</strong> ${ema9Check} | ${ema20Check} | ${vwapCheck}</div>
+            <div><strong style="color:#ffffff;">Price vs Trend:</strong> ${ema9Check} | ${ema21Check} | ${vwapCheck}</div>
           </div>
           <div>
             <div style="margin-bottom:4px;"><strong style="color:#ffffff;">Price Gap:</strong> vs EMA9: <span style="font-weight:700;color:${s.gap_ema9_pct >= 0 ? '#10b981' : '#f43f5e'};">${s.gap_ema9_pct >= 0 ? '+' : ''}${s.gap_ema9_pct}%</span> | vs VWAP: <span style="font-weight:700;color:${s.gap_vwap_pct >= 0 ? '#10b981' : '#f43f5e'};">${s.gap_vwap_pct >= 0 ? '+' : ''}${s.gap_vwap_pct}%</span></div>

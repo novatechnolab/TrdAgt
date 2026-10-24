@@ -3036,3 +3036,98 @@ The 15s `time.sleep(POLL_INTERVAL_SECS)` was unconditional — ran even on the `
 - Updated section comment/head from "F&O 3-Layer Analytics" → "F&O Layer Analytics"
 
 **Agent Reuse Decision:** UI-only change — no agent code touched.
+
+## 2026-10-24 — Verdict V2: Daily Live Session + Multi-Session Weighted Verdict
+
+**Session Goal:** Implement pre-close daily verdict (15:00–15:30 IST live window) and multi-session
+weighted summary verdict with daily vs intraday threshold distinction.
+
+**Files Changed:**
+- `candle_volume_imbalance.py`
+- `app/backend/volume_imbalance_routes.py`
+
+**Summary:**
+- NEW `is_daily_live_window()`: returns True during 15:00–15:30 IST only (weekdays).
+- NEW `build_live_daily_candle(kite, quote_key, today)`: fetches today's exchange-native OHLCV
+  via kite.quote(). All daily indicators (EMA, CLV, wick, RVOL, ADX) compute correctly in
+  daily context. No 5m aggregation artefacts.
+- NEW `compute_summary_verdict(slice_df, n_sessions, is_intraday)`: multi-session weighted verdict
+  with recency weights [0.5, 0.75, 1.0, 1.5, 2.0]. During live window, today's synthetic candle
+  has weight 2.0 (highest influence). Daily (next-day bias): 65%/52% thresholds, ADX 22/18.
+  Intraday (live signal): 55%/48% thresholds, ADX 18/15.
+- Live candle injection in both `_compute_stock_summary` and `get_vol_imbalance_detail`.
+- After 15:30 Kite historical API returns completed candle naturally — no synthetic injection.
+- Fix 2: EMA9 vs EMA20 alignment added as evidence input (was unused).
+- Fix 3: RSI zone (≥55/≤45) added as evidence input (neutral band ignored).
+- Fix 4: ADX ≥ 18 gate added to LEAN signals (prevents LEAN firing in pure chop ADX<18).
+- Fix 5: DeltaRatio evidence replaced by SessionCVD direction (fixes CLV double-count).
+- Fix 6: Reversal confirmation now references previous candle's absorption/exhaustion state
+  (was incorrectly referencing current candle — bug fix).
+- Max evidence: 6 → 8 pts. Per-candle LEAN threshold: 3/6 → 3/8 + ADX gate.
+- API response adds: `verdict_label`, `verdict_context`, `is_live_daily` fields.
+- 5m/15m: no behavioral change — already uses current session closed candles.
+- Agent reuse decision: no new agent created. All logic contained in existing candle engine
+  and route layer. No orchestrator changes.
+
+---
+
+## 2026-10-24 — EMA9×EMA21 Cross Detection + Overextension Gate
+
+**Session Goal:** Improve Vol Imbalance verdict accuracy by adding EMA cross event detection, slope tracking, and overextension veto.
+
+**Files Changed:**
+- `candle_volume_imbalance.py` — core engine
+- `app/backend/volume_imbalance_routes.py` — route cfg and field renames
+- `app/360-command-center.html` — summary card label
+
+**Summary:**
+
+### EMA20 → EMA21
+- Replaced `EMA20` (span=20) with `EMA21` (span=21) across entire engine. Frontend chart already used EMA21.
+
+### EMA9×EMA21 Cross Detection (3-tier, replaces binary +1/-1)
+Added to `evaluate_signals()`:
+- **Fresh Bull/Bear Cross** (+3/-3): EMA9 flips above/below EMA21 this session. Requires ADX ≥ 18 and minimum separation ≥ 0.10% to filter flat-market whipsaws.
+- **Sustained + Accelerating** (+2/-2): EMA9 has been above/below EMA21 for ≥2 sessions AND EMA9 slope continues in trend direction.
+- **Sustained + Fading** (+1/-1): EMA9 above/below EMA21 but slope reversing — momentum decelerating.
+
+### EMA9 Overextension Gate (new)
+- `Gap_EMA9_Pct > +3.5%`: Price overbought above EMA9 → demotes RIDE BULL → BULL LEAN (WAIT PULLBACK)
+- `Gap_EMA9_Pct < -3.5%`: Price oversold below EMA9 → demotes RIDE BEAR → BEAR LEAN (DO NOT BUY)
+
+### Config Keys Added (tunable)
+`cfg["cross_min_sep"] = 0.10`, `cfg["overext_bull"] = 3.5`, `cfg["overext_bear"] = -3.5`
+
+**Agent Reuse:** No new agents created. Logic extended within existing `candle_volume_imbalance.py` (standalone engine) and route blueprint.
+
+---
+
+## 2026-10-24 — Candlestick Pattern Engine, MACD/RSI Slope Gating & Score Trajectory
+
+**Session Goal:** Implement candle pattern recognition, previous-session slope verification for MACD and RSI, and score trajectory overrides to fix false RIDE BULL verdicts during fading momentum and selling wicks.
+
+**Files Changed:**
+- `candle_volume_imbalance.py`
+
+**Summary:**
+
+### Candlestick Pattern Classifier (`_classify_candlestick`)
+- Added symmetric classification for 1-candle, 2-candle, and 3-candle formations:
+  - **3-Candle (Weight 2):** Morning Star (Bullish), Evening Star (Bearish).
+  - **2-Candle (Weight 2):** Bullish Engulfing, Bearish Engulfing.
+  - **1-Candle (Weight 1):** Hammer / Inverted Hammer, Shooting Star / Hanging Man, Bullish / Bearish Marubozu, Dragonfly / Gravestone Doji.
+- Directly detects selling wick pressure (e.g. Shooting Star upper wick ≥ 2x body) to penalize bull momentum and credit bear evidence.
+
+### MACD & RSI Slope Gating
+- Prevents counting indicator evidence purely because level is in bullish territory when slope is deteriorating:
+  - MACD Histogram: Requires `macd_hist > 0` AND `macd_slope >= 0` for bull evidence (+1); `macd_hist < 0` AND `macd_slope <= 0` for bear evidence (+1). Fading histograms yield 0 evidence.
+  - RSI Zone: Requires `rsi >= 55.0` AND `rsi_slope >= 0` for bull evidence (+1); `rsi <= 45.0` AND `rsi_slope <= 0` for bear evidence (+1). Neutral band (45–55) or divergence between zone and slope yields 0 evidence.
+
+### Score Trajectory & Momentum Overrides (`compute_summary_verdict`)
+- Evaluates the slope of `ConfluenceScore` across the window (`score_slope = (scores[-1] - scores[0]) / sessions`).
+- Demotes/flips verdicts when momentum is rolling over:
+  - If bull consensus met but score trajectory is declining (`score_slope <= -1.0`) and last session closed bearish, overrides verdict to `BEAR LEAN (DO NOT BUY)`.
+  - Recovers bear lean to bull lean if score trajectory is rebounding positively (`score_slope >= 1.0`) and last session closed bullish.
+
+**Agent Reuse:** No new agents created. Reused and extended existing signal engine in `candle_volume_imbalance.py`.
+

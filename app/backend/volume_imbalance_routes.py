@@ -26,6 +26,7 @@ for p in (ROOT_DIR, PARENT_DIR, SCRIPT_DIR):
         sys.path.insert(0, p)
 
 import math
+import pandas as pd
 import candle_volume_imbalance as cvi
 
 
@@ -78,10 +79,12 @@ def _get_scanner_symbols(kite):
     except Exception:
         pass
 
-    # 2. Try snapshot file if cache empty
+    # 2. Try snapshot file if cache empty — use glob to find latest snapshot regardless of date suffix
     if not equities:
-        snap_path = os.path.join(SCRIPT_DIR, "gainers_eod_snapshot_01102026.json")
-        if os.path.exists(snap_path):
+        import glob
+        snap_files = glob.glob(os.path.join(SCRIPT_DIR, "gainers_eod_snapshot_*.json"))
+        snap_path = max(snap_files, key=os.path.getmtime) if snap_files else None
+        if snap_path:
             try:
                 with open(snap_path, "r") as f:
                     snap = json.load(f)
@@ -119,6 +122,14 @@ def _compute_stock_summary(kite, symbol: str, target_date: date, cfg: dict):
         df = cvi.fetch_candles_with_warmup(kite, token, "day", target_date, is_commodity)
         if df.empty or len(df) < 5:
             return None
+
+        # Daily live window (15:00-15:30 IST): inject today's candle from kite.quote()
+        # so all daily indicators reflect the current session for a next-day verdict.
+        if target_date == date.today() and cvi.is_daily_live_window():
+            quote_key_lw = f"{exchange}:{tradingsymbol}"
+            live_row = cvi.build_live_daily_candle(kite, quote_key_lw, target_date)
+            if live_row is not None and df.iloc[-1]["date"].date() < target_date:
+                df = pd.concat([df, pd.DataFrame([live_row])], ignore_index=True)
 
         df = cvi.compute_indicators(df, is_commodity, target_date, is_intraday=False)
         df = cvi.detect_divergences(df)
@@ -161,7 +172,7 @@ def _compute_stock_summary(kite, symbol: str, target_date: date, cfg: dict):
             "vwap_stance": str(last_r["VWAP_Stance"]),
             "vwap_chg": round(float(last_r["VWAP_Chg"]), 2),
             "ema9": round(float(last_r["EMA9"]), 2),
-            "ema20": round(float(last_r["EMA20"]), 2),
+            "ema21": round(float(last_r["EMA21"]), 2),
             "gap_ema9_pct": round(float(last_r["Gap_EMA9_Pct"]), 2),
             "gap_vwap_pct": round(float(last_r["Gap_VWAP_Pct"]), 2),
             "cum_vol": float(last_r["CumVol"]),
@@ -180,7 +191,7 @@ def _compute_stock_summary(kite, symbol: str, target_date: date, cfg: dict):
             "macd_status": str(last_r["MACD_Status"]),
             "adx": round(float(last_r["ADX"]), 1),
             "market_regime": str(last_r["Market_Regime"]),
-            "actionable_verdict": str(last_r["Actionable_Verdict"]),
+            "actionable_verdict": cvi.compute_summary_verdict(df.tail(5), n_sessions=5, is_intraday=False),
             "divergence": str(last_r["Divergence"]),
         }
     except Exception:
@@ -241,7 +252,8 @@ def get_vol_imbalance_board():
         return jsonify({"error": "Kite session unavailable. Please authenticate.", "stocks": []}), 503
 
     target_date = date.today()
-    cfg = {"rvol_high": 1.5, "rvol_climax": 2.0, "delta_ratio": 0.40, "clv_trigger": 0.60}
+    cfg = {"rvol_high": 1.5, "rvol_climax": 2.0, "delta_ratio": 0.40, "clv_trigger": 0.60,
+           "cross_min_sep": 0.10, "overext_bull": 3.5, "overext_bear": -3.5}
 
     with _board_lock:
         cached_data = _board_cache.get("data")
@@ -329,13 +341,25 @@ def get_vol_imbalance_detail():
 
     try:
         token, tradingsymbol, exchange, is_commodity = cvi.resolve_instrument(kite, sym)
-        cfg = {"rvol_high": 1.5, "rvol_climax": 2.0, "delta_ratio": 0.40, "clv_trigger": 0.60}
+        cfg = {"rvol_high": 1.5, "rvol_climax": 2.0, "delta_ratio": 0.40, "clv_trigger": 0.60,
+               "cross_min_sep": 0.10, "overext_bull": 3.5, "overext_bear": -3.5}
         iv_cfg = cvi.INTERVAL_CONFIG.get(iv, cvi.INTERVAL_CONFIG["5m"])
         is_intraday = iv_cfg["is_intraday"]
 
         df = cvi.fetch_candles_with_warmup(kite, token, iv, target_date, is_commodity)
         if df.empty:
             return jsonify({"error": f"No historical candle data available for {sym} ({iv})."}), 404
+
+        # Daily live window (15:00-15:30 IST): inject today's exchange-native OHLCV candle
+        # so daily indicators (EMA, CLV, wicks, RVOL, ADX) reflect the current session,
+        # enabling a pre-close next-day actionable verdict.
+        is_live_daily = False
+        if iv == "day" and target_date == date.today() and cvi.is_daily_live_window():
+            quote_key_lw = f"{exchange}:{tradingsymbol}"
+            live_row = cvi.build_live_daily_candle(kite, quote_key_lw, target_date)
+            if live_row is not None and not df.empty and df.iloc[-1]["date"].date() < target_date:
+                df = pd.concat([df, pd.DataFrame([live_row])], ignore_index=True)
+                is_live_daily = True
 
         df = cvi.compute_indicators(df, is_commodity, target_date, is_intraday=is_intraday)
         df = cvi.detect_divergences(df)
@@ -381,7 +405,7 @@ def get_vol_imbalance_detail():
                 "vwap_stance": str(r["VWAP_Stance"]),
                 "vwap_chg": _safe_float(r["VWAP_Chg"]),
                 "ema9": _safe_float(r["EMA9"]),
-                "ema20": _safe_float(r["EMA20"]),
+                "ema21": _safe_float(r["EMA21"]),
                 "gap_ema9_pct": _safe_float(r["Gap_EMA9_Pct"]),
                 "gap_vwap_pct": _safe_float(r["Gap_VWAP_Pct"]),
                 "delta": _safe_float(r["Delta"], 0),
@@ -440,7 +464,7 @@ def get_vol_imbalance_detail():
             "vwap_stance": str(last_r["VWAP_Stance"]),
             "vwap_chg": _safe_float(last_r["VWAP_Chg"]),
             "ema9": _safe_float(last_r["EMA9"]),
-            "ema20": _safe_float(last_r["EMA20"]),
+            "ema21": _safe_float(last_r["EMA21"]),
             "gap_ema9_pct": _safe_float(last_r["Gap_EMA9_Pct"]),
             "gap_vwap_pct": _safe_float(last_r["Gap_VWAP_Pct"]),
             "rsi": _safe_float(last_r["RSI"], 1),
@@ -454,8 +478,19 @@ def get_vol_imbalance_detail():
             "macd_terr": macd_terr,
             "adx": _safe_float(last_r["ADX"], 1),
             "regime": "TRENDING" if _safe_float(last_r["ADX"], 1) >= 22.0 else "CHOP / RANGE",
-            "actionable_verdict": str(last_r["Actionable_Verdict"]),
-            "is_market_open": cvi.is_market_open(is_commodity, target_date),
+            "actionable_verdict": cvi.compute_summary_verdict(
+                slice_df,
+                n_sessions=5 if not is_intraday else (20 if iv == "5m" else 12),
+                is_intraday=is_intraday,
+            ),
+            "is_live_daily": is_live_daily,
+            "verdict_context": "PRE_CLOSE" if is_live_daily else ("LIVE_SESSION" if is_intraday else "EOD"),
+            "verdict_label": (
+                "\u26a1 PRE-CLOSE VERDICT \u2014 Next Day Stance"
+                if is_live_daily else
+                ("\U0001f4c5 NEXT DAY BIAS" if not is_intraday else "\u26a1 LIVE SESSION SIGNAL \u2014 Current Direction")
+            ),
+            "is_market_open": is_live_daily or cvi.is_market_open(is_commodity, target_date),
             "is_intraday": is_intraday,
         }
 
