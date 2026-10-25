@@ -3131,3 +3131,39 @@ Added to `evaluate_signals()`:
 
 **Agent Reuse:** No new agents created. Reused and extended existing signal engine in `candle_volume_imbalance.py`.
 
+---
+
+## 2026-10-24 — Vol Imbalance: Replaced EMA9 with `candleT` (Reversal / Continuation) Column
+
+**Session Goal:** Replace the numeric `EMA9` column on the Vol Imbalance board table with `candleT` to display real-time candlestick pattern recognition with explicit Reversal vs Continuation classification, and mirror this in the detail modal for Daily interval while preserving intraday EMA9.
+
+**Files Changed:**
+- `candle_volume_imbalance.py`
+- `app/backend/volume_imbalance_routes.py`
+- `app/360-command-center.html`
+
+**Summary:**
+
+### Candlestick Pattern & Behavior Enrichment (`candle_volume_imbalance.py`)
+- Updated `_classify_candlestick()` to return 5-tuple: `(direction, weight, pattern_name, pattern_behavior, tag)`
+- Classifies patterns into:
+  - **Reversals:** Shooting Star, Gravestone Doji, Evening Star, Bear Engulfing, Dark Cloud Cover (Bearish Reversals); Hammer, Dragonfly Doji, Morning Star, Bull Engulfing, Piercing Line (Bullish Reversals).
+  - **Continuations:** Bullish/Bearish Marubozu, Bull/Bear Trend candles (strong closing bodies).
+  - **Neutral:** Doji, Range bars.
+- `evaluate_signals()` attaches `Candle_Pattern`, `Candle_Type`, and `Candle_Tag` to the DataFrame.
+
+### Backend Route Layer (`volume_imbalance_routes.py`)
+- Added `candle_tag`, `candle_pattern`, and `candle_type` to `_compute_stock_summary()` for the `/board` API response.
+- Added `candle_tag`, `candle_pattern`, and `candle_type` to each candle in `get_vol_imbalance_detail()` for the `/detail` API response.
+
+### UI & Modal View Integration (`360-command-center.html`)
+- **Main Board Table:**
+  - Header: Replaced `EMA9 ↕` with `candleT ↕` (sortable by pattern string).
+  - Cell: Replaced numeric EMA9 price with color-coded `candle_tag` badge (green for bullish, red for bearish/selling wick rejections, blue for marubozu, slate for neutral).
+- **Expanded Detail Modal:**
+  - When viewing **Daily (`'day'`)** timeframe: Header toggles to `candleT`, and the cell displays the candle pattern tag.
+  - When viewing **15m / 5m** intraday intervals: Header toggles to `EMA9`, and the cell displays `₹${c.ema9}`.
+
+**Agent Reuse:** Extended existing `candle_volume_imbalance.py` engine and `volume_imbalance_routes.py` blueprint; no new agents created.
+
+

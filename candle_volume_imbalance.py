@@ -612,12 +612,13 @@ def detect_divergences(df: pd.DataFrame):
 def _classify_candlestick(row, prev, prev2=None):
     """
     Classify candlestick pattern using current + up to 2 previous candles.
-    Returns (direction, weight) where direction is "BULLISH"|"BEARISH"|"NEUTRAL"
-    and weight is 2 (strong 2/3-candle), 1 (single-candle), or 0 (no pattern).
-
-    Three-candle (weight 2): Morning Star, Evening Star
-    Two-candle   (weight 2): Bullish/Bearish Engulfing, Piercing Line, Dark Cloud Cover
-    Single-candle (weight 1): Hammer, Shooting Star, Marubozu, Dragonfly/Gravestone Doji
+    Returns (direction, weight, pattern_name, pattern_behavior, tag)
+    where:
+      direction: "BULLISH" | "BEARISH" | "NEUTRAL"
+      weight: 2 | 1 | 0
+      pattern_name: str (e.g. "Shooting Star", "Hammer", "Morning Star")
+      pattern_behavior: "Reversal" | "Continuation" | "Neutral"
+      tag: formatted label string with indicator emoji
     """
     o = float(row["Open"]);  h = float(row["High"])
     l = float(row["Low"]);   c = float(row["Close"])
@@ -626,7 +627,7 @@ def _classify_candlestick(row, prev, prev2=None):
 
     cr = h - l
     if cr < 1e-6:
-        return ("NEUTRAL", 0)
+        return ("NEUTRAL", 0, "Flat", "Neutral", "Flat · Neutral ⚪")
 
     body        = abs(c - o)
     upper_wick  = h - max(c, o)
@@ -655,60 +656,75 @@ def _classify_candlestick(row, prev, prev2=None):
                 and prev_body_r < 0.3
                 and is_bear and body_r > 0.5
                 and c < p2mid):
-            return ("BEARISH", 2)
+            return ("BEARISH", 2, "Evening Star", "Reversal", "Evening Star · Rev 🔻")
 
         # Morning Star: large bear candle → small star → large bull that closes into candle-1
         if (p2c < p2o and p2body_r > 0.5
                 and prev_body_r < 0.3
                 and is_bull and body_r > 0.5
                 and c > p2mid):
-            return ("BULLISH", 2)
+            return ("BULLISH", 2, "Morning Star", "Reversal", "Morning Star · Rev 🟢")
 
     # ── TWO-CANDLE PATTERNS (weight 2) ─────────────────────────────────
 
     # Bearish Engulfing: current bear body completely engulfs prior bull body
     if is_bear and is_p_bull and body_r > 0.5 and o >= pc and c <= po:
-        return ("BEARISH", 2)
+        return ("BEARISH", 2, "Bear Engulf", "Reversal", "Bear Engulf · Rev 🔻")
 
     # Dark Cloud Cover: opens above prior high, closes below midpoint of prior bull body
     if is_bear and is_p_bull and prev_body_r > 0.5 and o >= ph and c < prev_mid and c > po:
-        return ("BEARISH", 2)
+        return ("BEARISH", 2, "Dark Cloud", "Reversal", "Dark Cloud · Rev 🔻")
 
     # Bullish Engulfing: current bull body completely engulfs prior bear body
     if is_bull and is_p_bear and body_r > 0.5 and o <= pc and c >= po:
-        return ("BULLISH", 2)
+        return ("BULLISH", 2, "Bull Engulf", "Reversal", "Bull Engulf · Rev 🟢")
 
     # Piercing Line: opens below prior low, closes above midpoint of prior bear body
     if is_bull and is_p_bear and prev_body_r > 0.5 and o <= pl and c > prev_mid and c < po:
-        return ("BULLISH", 2)
+        return ("BULLISH", 2, "Piercing Line", "Reversal", "Piercing · Rev 🟢")
 
     # ── SINGLE-CANDLE PATTERNS (weight 1) ──────────────────────────────
 
     # Marubozu: near-full body candle with tiny wicks — pure momentum
     if body_r >= 0.85 and upper_r < 0.05 and lower_r < 0.05:
-        return ("BULLISH" if is_bull else "BEARISH", 1)
+        if is_bull:
+            return ("BULLISH", 1, "Bull Marubozu", "Continuation", "Bull Marubozu · Cont 🟢")
+        else:
+            return ("BEARISH", 1, "Bear Marubozu", "Continuation", "Bear Marubozu · Cont 🔻")
 
     # Shooting Star / Hanging Man: long upper wick, small body at bottom — selling rejection
     if upper_r >= 0.5 and body_r <= 0.3 and lower_r < 0.2:
-        return ("BEARISH", 1)
+        return ("BEARISH", 1, "Shooting Star", "Reversal", "Shooting Star · Rev 🔻")
 
     # Gravestone Doji: near-doji with dominant upper wick — extreme top rejection
     if body_r < 0.05 and upper_r >= 0.7 and lower_r < 0.1:
-        return ("BEARISH", 1)
+        return ("BEARISH", 1, "Gravestone Doji", "Reversal", "Gravestone · Rev 🔻")
 
     # Hammer: long lower wick, small body at top — buying support
     if lower_r >= 0.5 and body_r <= 0.3 and upper_r < 0.2:
-        return ("BULLISH", 1)
+        return ("BULLISH", 1, "Hammer", "Reversal", "Hammer · Rev 🟢")
 
     # Dragonfly Doji: near-doji with dominant lower wick — extreme bottom support
     if body_r < 0.05 and lower_r >= 0.7 and upper_r < 0.1:
-        return ("BULLISH", 1)
+        return ("BULLISH", 1, "Dragonfly Doji", "Reversal", "Dragonfly · Rev 🟢")
 
     # Standard Doji: indecision, no directional evidence
     if body_r < 0.05:
-        return ("NEUTRAL", 0)
+        return ("NEUTRAL", 0, "Doji", "Neutral", "Doji · Neutral ⚪")
 
-    return ("NEUTRAL", 0)
+    # Solid Trend Body (Continuation in direction of candle close)
+    if body_r >= 0.5:
+        if is_bull and c >= h - (cr * 0.25):
+            return ("BULLISH", 0, "Bull Trend", "Continuation", "Bull Trend · Cont 🟢")
+        elif is_bear and c <= l + (cr * 0.25):
+            return ("BEARISH", 0, "Bear Trend", "Continuation", "Bear Trend · Cont 🔻")
+
+    if is_bull:
+        return ("NEUTRAL", 0, "Bull Range", "Neutral", "Bull Range · Neutral")
+    elif is_bear:
+        return ("NEUTRAL", 0, "Bear Range", "Neutral", "Bear Range · Neutral")
+
+    return ("NEUTRAL", 0, "Range", "Neutral", "Range · Neutral ⚪")
 
 
 def evaluate_signals(df: pd.DataFrame, cfg: dict):
@@ -717,6 +733,9 @@ def evaluate_signals(df: pd.DataFrame, cfg: dict):
     """
     signals = []
     scores = []
+    candle_patterns = []
+    candle_types = []
+    candle_tags = []
 
     prev_is_bull_absorption = False  # Fix 6: track prev candle state for reversal confirmation
     prev_is_bear_exhaustion = False
@@ -724,6 +743,9 @@ def evaluate_signals(df: pd.DataFrame, cfg: dict):
         if i < 2:
             signals.append("⚪ INITIALIZING")
             scores.append(0)
+            candle_patterns.append("—")
+            candle_types.append("—")
+            candle_tags.append("—")
             continue
 
         row = df.iloc[i]
@@ -826,7 +848,7 @@ def evaluate_signals(df: pd.DataFrame, cfg: dict):
 
         # Candlestick Pattern Evidence — 3/2/1-candle patterns (symmetric bull/bear)
         cs_prev2 = df.iloc[i - 2] if i >= 2 else None
-        cs_dir, cs_wt = _classify_candlestick(row, prev, cs_prev2)
+        cs_dir, cs_wt, cs_name, cs_type, cs_tag = _classify_candlestick(row, prev, cs_prev2)
         if cs_dir == "BULLISH":
             bull_evidence += cs_wt
         elif cs_dir == "BEARISH":
@@ -910,11 +932,17 @@ def evaluate_signals(df: pd.DataFrame, cfg: dict):
 
         signals.append(sig)
         scores.append(score)
+        candle_patterns.append(cs_name)
+        candle_types.append(cs_type)
+        candle_tags.append(cs_tag)
         prev_is_bull_absorption = is_bull_absorption  # Fix 6: update for next iteration
         prev_is_bear_exhaustion = is_bear_exhaustion
 
     df["Signal"] = signals
     df["ConfluenceScore"] = scores
+    df["Candle_Pattern"] = candle_patterns
+    df["Candle_Type"] = candle_types
+    df["Candle_Tag"] = candle_tags
     return df
 
 

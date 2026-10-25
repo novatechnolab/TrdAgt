@@ -5220,8 +5220,8 @@
                       title="Sort by % Change">% Change ↕</th>
                     <th class="vi-sortable" data-key="vwap" style="padding:6px 6px;cursor:pointer;"
                       title="Sort by VWAP">VWAP (Stance & Δ) ↕</th>
-                    <th class="vi-sortable" data-key="ema9" style="padding:6px 6px;cursor:pointer;"
-                      title="Sort by EMA9">EMA9 ↕</th>
+                    <th class="vi-sortable" data-key="candle_tag" style="padding:6px 6px;cursor:pointer;"
+                      title="Sort by Candle Type (Reversal / Continuation)">candleT ↕</th>
                     <th style="padding:6px 6px;white-space:nowrap;">
                       <span class="vi-sortable" data-key="gap_ema9_pct" style="cursor:pointer;"
                         title="Sort by Gap to EMA9">Gap% (E9) ↕</span> /
@@ -12355,6 +12355,10 @@
         else if (s.actionable_verdict.includes('BULL LEAN')) vClr = '#059669';
         else if (s.actionable_verdict.includes('BEAR LEAN')) vClr = '#dc2626';
 
+        let cTagClr = '#94a3b8';
+        if (s.candle_tag && s.candle_tag.includes('🟢')) cTagClr = '#10b981';
+        else if (s.candle_tag && s.candle_tag.includes('🔻')) cTagClr = '#f43f5e';
+
         const subSymHtml = (s.tradingsymbol && s.tradingsymbol !== s.symbol)
           ? `<br><span style="font-size:9.5px;font-weight:600;opacity:0.75;letter-spacing:0.3px;">${s.tradingsymbol}</span>`
           : '';
@@ -12370,7 +12374,7 @@
               </span>
             </td>
             <td style="padding:6px 8px;"><span class="vi-c-vwap">₹${s.vwap.toLocaleString('en-IN')}</span> <span style="font-size:10px;color:${vwapClr};font-weight:600;">${s.vwap_stance} (${vwapChgSign}${s.vwap_chg})</span></td>
-            <td style="padding:6px 8px;" class="vi-c-ema">₹${s.ema9.toLocaleString('en-IN')}</td>
+            <td style="padding:6px 8px;white-space:nowrap;font-size:10.5px;font-weight:700;color:${cTagClr};" class="vi-c-candlet">${s.candle_tag || '—'}</td>
             <td style="padding:6px 8px;"><span style="color:${gapE9Clr};font-weight:700;">${s.gap_ema9_pct >= 0 ? '+' : ''}${s.gap_ema9_pct}%</span> <span class="vi-c-sub">(E9)</span> / <span style="color:${gapVwClr};font-weight:700;">${s.gap_vwap_pct >= 0 ? '+' : ''}${s.gap_vwap_pct}%</span> <span class="vi-c-sub">(VW)</span></td>
             <td style="padding:6px 8px;" class="vi-c-vol">${s.cum_vol_fmt || '—'}</td>
             <td style="padding:6px 8px;" class="vi-c-text">${s.vol_control || '—'}</td>
@@ -12398,6 +12402,8 @@
 
       const thVol = document.getElementById('vi-modal-th-vol');
       if (thVol) thVol.textContent = 'DAILY VOL';
+      const thEma = document.getElementById('vi-modal-th-ema');
+      if (thEma) thEma.textContent = 'candleT';
 
       // Update tabs UI
       ['day', '15m', '5m'].forEach(iv => {
@@ -12412,6 +12418,8 @@
       _activeViInterval = iv;
       const thVol = document.getElementById('vi-modal-th-vol');
       if (thVol) thVol.textContent = (iv === 'day' ? 'DAILY VOL' : 'CUM VOL');
+      const thEma = document.getElementById('vi-modal-th-ema');
+      if (thEma) thEma.textContent = (iv === 'day' ? 'candleT' : 'EMA9');
       ['day', '15m', '5m'].forEach(k => {
         const btn = document.getElementById('vi-tab-' + k);
         if (btn) btn.classList.toggle('on', k === iv);
@@ -12561,13 +12569,21 @@
         const chgClr = (chgVal !== null && chgVal >= 0) ? '#10b981' : '#f43f5e';
         const chgBadge = chgVal !== null ? `<span style="background:${chgClr}22;color:${chgClr};font-weight:800;padding:1px 6px;border-radius:4px;font-size:10px;border:1px solid ${chgClr}44;display:inline-block;">${chgVal >= 0 ? '+' : ''}${chgVal}%</span>` : '<span style="color:#64748b;">--</span>';
 
+        let emaOrCandleTd = `<td style="color:#cbd5e1;font-weight:600;padding:5px 6px;">₹${(c.ema9 || 0).toLocaleString('en-IN')}</td>`;
+        if (_activeViInterval === 'day') {
+          let ctClr = '#94a3b8';
+          if (c.candle_tag && c.candle_tag.includes('🟢')) ctClr = '#10b981';
+          else if (c.candle_tag && c.candle_tag.includes('🔻')) ctClr = '#f43f5e';
+          emaOrCandleTd = `<td style="color:${ctClr};font-weight:700;font-size:10px;padding:5px 6px;white-space:nowrap;">${c.candle_tag || '—'}</td>`;
+        }
+
         html += `
           <tr>
             <td style="font-weight:700;color:#38bdf8;padding:5px 6px;">${c.time}</td>
             <td style="color:#ffffff;font-weight:700;padding:5px 6px;white-space:nowrap;">₹${c.close.toLocaleString('en-IN')}</td>
             <td style="padding:5px 6px;text-align:center;white-space:nowrap;">${chgBadge}</td>
             <td style="color:#e2e8f0;padding:5px 6px;">₹${c.vwap.toLocaleString('en-IN')} <span style="font-size:9.5px;color:${vwapClr};font-weight:600;">${c.vwap_stance} (${c.vwap_chg >= 0 ? '+' : ''}${c.vwap_chg})</span></td>
-            <td style="color:#cbd5e1;font-weight:600;padding:5px 6px;">₹${c.ema9.toLocaleString('en-IN')}</td>
+            ${emaOrCandleTd}
             <td style="padding:5px 6px;"><span style="color:${gapE9Clr};font-weight:700;">${c.gap_ema9_pct >= 0 ? '+' : ''}${c.gap_ema9_pct}%</span> / <span style="color:${gapVwClr};font-weight:700;">${c.gap_vwap_pct >= 0 ? '+' : ''}${c.gap_vwap_pct}%</span></td>
             <td style="color:#ffffff;font-weight:600;padding:5px 6px;">${volDisp}</td>
             <td style="padding:5px 6px;">
@@ -12683,7 +12699,7 @@
                   <th>PRICE</th>
                   <th style="text-align:center;">GAIN %</th>
                   <th>VWAP (STANCE & Δ)</th>
-                  <th>EMA9</th>
+                  <th id="vi-modal-th-ema">candleT</th>
                   <th>PRICE GAP %</th>
                   <th id="vi-modal-th-vol">DAILY VOL</th>
                   <th>BUY vs SELL POWER</th>
