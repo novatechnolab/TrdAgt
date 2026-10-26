@@ -40,7 +40,7 @@
     body {
       height: 100%;
       overflow: hidden;
-      min-width: 1280px;
+      min-width: 320px;
     }
 
     body {
@@ -49,12 +49,12 @@
       color: var(--text);
       display: flex;
       flex-direction: column;
-      min-width: 1280px;
+      min-width: 320px;
     }
 
     header,
     .layout {
-      min-width: 1280px;
+      min-width: 320px;
     }
 
     /* Header */
@@ -837,6 +837,145 @@
         grid-template-columns: 1fr !important;
       }
     }
+
+    /* ═══════════════════════════════════════════════════════
+       MOBILE RESPONSIVE — max-width: 768px
+       All rules below have ZERO effect on desktop (≥769px)
+       ═══════════════════════════════════════════════════════ */
+    @media (max-width: 768px) {
+
+      /* ── Hamburger toggle button (hidden on desktop) ── */
+      .mob-menu-btn {
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        background: var(--surface2);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--accent);
+        font-size: 18px;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background .15s;
+        user-select: none;
+      }
+      .mob-menu-btn:active { background: var(--surface3); }
+
+      /* ── Header: 2-row compact layout ── */
+      header {
+        height: auto !important;
+        flex-wrap: wrap;
+        padding: 6px 10px;
+        gap: 6px;
+        row-gap: 4px;
+      }
+
+      /* Row 1: Logo + pulse/countdown pill + hamburger */
+      .logo { order: 1; font-size: 14px; }
+      .mob-status-pill { order: 2; margin-left: auto; }
+      .mob-menu-btn { order: 3; }
+
+      /* Row 2: Search + GO — full width */
+      .search-wrap {
+        order: 4;
+        max-width: 100% !important;
+        flex: 1 1 0;
+        min-width: 0;
+      }
+      .go-btn {
+        order: 5;
+        min-height: 34px;
+        padding: 6px 14px;
+        font-size: 12px;
+      }
+
+      /* Hide verbose status items on mobile */
+      .status-bar { display: none !important; }
+
+      /* ── Left panel: slide-over drawer ── */
+      .left-panel {
+        position: fixed !important;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: 82vw !important;
+        max-width: 310px;
+        transform: translateX(-100%);
+        transition: transform 0.26s cubic-bezier(.4,0,.2,1);
+        z-index: 500;
+        height: 100% !important;
+        border-right: 1px solid var(--border);
+        box-shadow: 4px 0 24px rgba(0,0,0,.6);
+      }
+      .left-panel.mob-open {
+        transform: translateX(0);
+      }
+
+      /* ── Backdrop behind open sidebar ── */
+      .sidebar-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,.52);
+        z-index: 499;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .sidebar-backdrop.mob-open {
+        display: block;
+      }
+
+      /* ── Right panel: full width ── */
+      .layout {
+        position: relative;
+      }
+      .right-panel {
+        width: 100% !important;
+        flex: 1;
+      }
+
+      /* ── Content padding reduction ── */
+      .rp-content { padding: 8px !important; }
+
+      /* ── OI chain / detail tables: horizontal scroll ── */
+      .oi-chain-wrap,
+      .det-scroll-wrap,
+      .heatmap-wrap {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      /* ── Layer grids: single column on small screens ── */
+      .layer-row1-grid {
+        grid-template-columns: 1fr !important;
+      }
+      .layer3-subgrid {
+        grid-template-columns: 1fr !important;
+      }
+
+      /* ── Tab bar: horizontal scroll ── */
+      .tab-bar {
+        overflow-x: auto !important;
+        flex-wrap: nowrap !important;
+        -webkit-overflow-scrolling: touch;
+        padding: 6px 8px 0 !important;
+      }
+      .tab {
+        flex-shrink: 0;
+        font-size: 10px;
+        padding: 4px 8px;
+      }
+
+      /* ── Bigger touch targets ── */
+      .ref-btn, .sl-item { min-height: 40px; }
+      .sl-item { padding: 10px !important; }
+    }
+
+    /* Hamburger hidden on desktop */
+    .mob-menu-btn { display: none; }
+    .mob-status-pill { display: none; }
+    .sidebar-backdrop { display: none; }
 
     /* Market Profiler embedded card styles — exact match to standalone profiler */
     #mp-card {
@@ -1841,6 +1980,11 @@
 <body>
   <header>
     <div class="logo">OI<span>Spurt</span></div>
+    <!-- Mobile compact status pill (visible only on mobile via CSS) -->
+    <div class="mob-status-pill" style="display:none; align-items:center; gap:5px; font-size:10px; color:var(--muted2);">
+      <span id="countdown-mob">60</span>s
+      <div class="pulse" id="pulse-mob"></div>
+    </div>
     <div class="search-wrap">
       <input id="search-input" type="text" placeholder="Search F&O stock or index…" autocomplete="off"
         spellcheck="false">
@@ -1848,6 +1992,8 @@
       <div class="suggestions" id="suggestions"></div>
     </div>
     <button class="go-btn" id="search-btn">GO</button>
+    <!-- Hamburger: hidden on desktop, shown on mobile via CSS -->
+    <button class="mob-menu-btn" id="mob-menu-btn" aria-label="Open stock list" title="Stock list">☰</button>
     <div class="status-bar">
       <span id="source-indicator"
         style="font-size: 8px; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); padding: 2px 6px; border-radius: 4px; background: var(--surface); margin-right: 4px;">
@@ -1862,6 +2008,8 @@
     </div>
   </header>
   <div id="toast-container"></div>
+  <!-- Sidebar backdrop (mobile only) -->
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 
   <div class="layout">
     <!-- LEFT PANEL -->
@@ -3822,6 +3970,54 @@
     if (isMarketOpen()) {
       startLeftCountdown();
     }
+
+    // ─── Mobile Sidebar Toggle ───────────────────────────
+    (function() {
+      const menuBtn   = document.getElementById('mob-menu-btn');
+      const backdrop  = document.getElementById('sidebar-backdrop');
+      const leftPanel = document.querySelector('.left-panel');
+
+      function openSidebar() {
+        leftPanel.classList.add('mob-open');
+        backdrop.classList.add('mob-open');
+        document.body.style.overflow = 'hidden';
+      }
+      function closeSidebar() {
+        leftPanel.classList.remove('mob-open');
+        backdrop.classList.remove('mob-open');
+        document.body.style.overflow = '';
+      }
+
+      if (menuBtn) menuBtn.addEventListener('click', openSidebar);
+      if (backdrop) backdrop.addEventListener('click', closeSidebar);
+
+      // Auto-close sidebar when a stock is selected on mobile
+      document.addEventListener('click', function(e) {
+        const isMobile = window.innerWidth <= 768;
+        if (isMobile && leftPanel.classList.contains('mob-open')) {
+          const item = e.target.closest('.sl-item');
+          if (item) { setTimeout(closeSidebar, 180); }
+        }
+      });
+
+      // Sync mobile countdown pill with desktop countdown span
+      const desktopCountdown = document.getElementById('countdown');
+      const mobileCountdown  = document.getElementById('countdown-mob');
+      const desktopPulse     = document.querySelector('header .pulse');
+      const mobilePulse      = document.getElementById('pulse-mob');
+      if (desktopCountdown && mobileCountdown) {
+        const obs = new MutationObserver(function() {
+          mobileCountdown.textContent = desktopCountdown.textContent;
+        });
+        obs.observe(desktopCountdown, { childList: true, characterData: true, subtree: true });
+      }
+      if (desktopPulse && mobilePulse) {
+        const obs2 = new MutationObserver(function() {
+          mobilePulse.className = desktopPulse.className;
+        });
+        obs2.observe(desktopPulse, { attributes: true });
+      }
+    })();
   </script>
 </body>
 

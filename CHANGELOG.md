@@ -3167,3 +3167,23 @@ Added to `evaluate_signals()`:
 **Agent Reuse:** Extended existing `candle_volume_imbalance.py` engine and `volume_imbalance_routes.py` blueprint; no new agents created.
 
 
+
+## 2026-10-26 — OI Spurt Mobile Responsive Overhaul
+**Goal:** Make OI Spurt scanner UI mobile-friendly without any adverse desktop impact.
+**Files Changed:**
+- `app/oi-spurt-scanner.html`
+
+**Summary:**
+- Removed hard-coded `min-width: 1280px` from `html`, `body`, `header`, `.layout` — replaced with `min-width: 320px`. Zero visual impact on desktop.
+- Added comprehensive `@media (max-width: 768px)` block (all mobile rules are strictly isolated — desktop at ≥769px is completely unaffected):
+  - **Header**: Wraps to 2 compact rows. Row 1: Logo + countdown pill + ☰ hamburger. Row 2: full-width search + GO. Verbose status bar hidden on mobile.
+  - **Left panel sidebar**: Converted to fixed slide-over drawer (off-screen by default, 82vw max 310px). Slides in on hamburger tap, dismisses on backdrop tap or stock selection.
+  - **Sidebar backdrop**: Semi-transparent overlay behind open drawer.
+  - **Tab bar**: Horizontal scroll, no wrap — prevents overflow on small screens.
+  - **OI chain / heatmap tables**: `overflow-x: auto` with touch scrolling.
+  - **Touch targets**: `sl-item` and `ref-btn` min-height 40px.
+  - **Content padding**: Reduced to 8px on mobile.
+- Added hamburger `☰` button HTML (hidden on desktop via CSS `display: none`).
+- Added mobile countdown pill that mirrors desktop countdown via MutationObserver.
+- Added JS IIFE for mobile sidebar open/close logic with auto-close on stock selection.
+- Frontend-only changes. No backend modifications.
