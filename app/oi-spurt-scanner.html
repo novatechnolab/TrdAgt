@@ -874,7 +874,15 @@
 
       /* Row 1: Logo + pulse/countdown pill + hamburger */
       .logo { order: 1; font-size: 14px; }
-      .mob-status-pill { order: 2; margin-left: auto; }
+      .mob-status-pill {
+        order: 2;
+        margin-left: auto;
+        display: inline-flex !important;  /* override inline style + global display:none */
+        align-items: center;
+        gap: 5px;
+        font-size: 10px;
+        color: var(--muted2);
+      }
       .mob-menu-btn { order: 3; }
 
       /* Row 2: Search + GO — full width */
@@ -1981,7 +1989,7 @@
   <header>
     <div class="logo">OI<span>Spurt</span></div>
     <!-- Mobile compact status pill (visible only on mobile via CSS) -->
-    <div class="mob-status-pill" style="display:none; align-items:center; gap:5px; font-size:10px; color:var(--muted2);">
+    <div class="mob-status-pill" id="mob-status-pill">
       <span id="countdown-mob">60</span>s
       <div class="pulse" id="pulse-mob"></div>
     </div>
@@ -4003,7 +4011,7 @@
       // Sync mobile countdown pill with desktop countdown span
       const desktopCountdown = document.getElementById('countdown');
       const mobileCountdown  = document.getElementById('countdown-mob');
-      const desktopPulse     = document.querySelector('header .pulse');
+      const desktopPulse     = document.querySelector('.status-bar .pulse');  // NOT 'header .pulse' — that would match #pulse-mob first
       const mobilePulse      = document.getElementById('pulse-mob');
       if (desktopCountdown && mobileCountdown) {
         const obs = new MutationObserver(function() {
