@@ -985,6 +985,87 @@
     .mob-status-pill { display: none; }
     .sidebar-backdrop { display: none; }
 
+    /* ── Grid classes (replace inline styles so @media can override) ── */
+    .main-workspace-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 10px;
+      align-items: start;
+      margin-top: 6px;
+    }
+
+    .two-col-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      margin-bottom: 4px;
+    }
+
+    /* ── Extended mobile overrides ── */
+    @media (max-width: 768px) {
+
+      /* Main 2-col workspace → stacked */
+      .main-workspace-grid {
+        grid-template-columns: 1fr !important;
+      }
+
+      /* Strike PCR, Retail Action 2-col grids → stacked */
+      .two-col-grid {
+        grid-template-columns: 1fr !important;
+      }
+
+      /* cards-row (CVD/VWAP/OI panels) → stacked */
+      .cards-row {
+        grid-template-columns: 1fr !important;
+      }
+
+      /* Market Profiler: panels (2-col) and charts-row (3-col) → stacked */
+      #mp-card .panels {
+        grid-template-columns: 1fr !important;
+      }
+      #mp-card .charts-row {
+        grid-template-columns: 1fr !important;
+      }
+
+      /* det-header: wrap so Close button drops below tags on narrow screens */
+      .det-header {
+        flex-wrap: wrap !important;
+      }
+      .det-header .det-sym-group {
+        min-width: 0;
+        flex: 1 1 100%;
+      }
+      .det-close {
+        align-self: flex-start;
+        flex-shrink: 0;
+      }
+
+      /* stat-strip: allow wrapping on mobile */
+      .stat-strip {
+        flex-wrap: wrap !important;
+        margin-left: 0 !important;
+      }
+      .stat-box {
+        min-width: 80px !important;
+        flex: 1 1 80px !important;
+      }
+
+      /* Heatmap table: ensure horizontal scroll container is set */
+      .heatmap-wrap {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      /* FNO layer card content: tighter padding on mobile */
+      .layer-card { padding: 6px 8px !important; }
+
+      /* mp-card book-grid: allow slight font scaling */
+      #mp-card .book-grid { font-size: 8px !important; }
+
+      /* rp-content: remove extra right padding to gain width */
+      .rp-content { padding: 6px !important; }
+    }
+
     /* Market Profiler embedded card styles — exact match to standalone profiler */
     #mp-card {
       background: #ffffff !important;
@@ -2995,7 +3076,7 @@
     </div>
 
     <!-- Side-by-Side Main Workspace: Heatmap (Left) & Market Profiler (Right) -->
-    <div style="display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px; align-items: start; margin-top: 6px;">
+    <div class="main-workspace-grid">
       <!-- Left Column: OI Chain Heatmap, Strike PCR, Live Retail Action, AI Analysis -->
       <div style="display: flex; flex-direction: column; gap: 7px; min-width: 0;">
         <!-- 1) OI Chain Heatmap -->
@@ -3003,7 +3084,7 @@
 
         <!-- 2) Strike PCR Buildup Trap in 2 Columns -->
         <div class="sec-head" style="margin-top: 4px; margin-bottom: 4px; padding-bottom: 2px;">(e) Strike PCR, Buildup, Trap</div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 4px;">
+        <div class="two-col-grid">
           <div class="card" style="margin-bottom: 0;">
             <div class="card-title" style="color:var(--red)">📞 CE Writing — Resistance Zones</div>
             ${strikeTable(top_ce, 'ce')}
@@ -3016,7 +3097,7 @@
 
         <!-- 3) Live Retail Action and H Action in 2 Columns -->
         <div class="sec-head" style="margin-top: 4px; margin-bottom: 4px;">⚡ Live Retail Action &amp; H-Action Signal</div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 4px;">
+        <div class="two-col-grid">
           <div class="card" style="margin-bottom: 0;">
             ${d.gap_detected ? `<div style="background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.35);border-radius:5px;padding:5px 8px;font-size:9px;color:var(--yellow);margin-bottom:8px;">⚡ Gap day detected — price/IV trends suppressed. Signal based on OI momentum only.</div>` : ''}
             <div class="kv">
