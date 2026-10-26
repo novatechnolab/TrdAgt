@@ -3187,3 +3187,14 @@ Added to `evaluate_signals()`:
 - Added mobile countdown pill that mirrors desktop countdown via MutationObserver.
 - Added JS IIFE for mobile sidebar open/close logic with auto-close on stock selection.
 - Frontend-only changes. No backend modifications.
+
+## 2026-10-26 — OI Spurt Mobile: Comprehensive Inner-Section Fix
+**Goal:** Fix mobile breakage in inner content sections — grids still showed 2/3-col on mobile.
+**Files Changed:** `app/oi-spurt-scanner.html`
+**Summary:**
+- Root cause identified: inline `style="display:grid; grid-template-columns:..."` in JS template strings override CSS media queries — they cannot be targeted by @media blocks.
+- Replaced 3 inline-style grids with CSS classes (main-workspace-grid, two-col-grid).
+- Added second mobile @media block: collapses main workspace, strike PCR, retail action, cards-row, mp-card panels, mp-card charts-row all to single column on ≤768px.
+- Fixed det-header flex-wrap so tag row and Close button don't overlap.
+- stat-strip wraps on mobile; layer-card padding tightened; book-grid font scaled.
+- Desktop layout 100% unchanged — all rules strictly inside @media(max-width:768px) or replace inline styles with identical-output CSS classes.

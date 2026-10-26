@@ -1001,6 +1001,14 @@
       margin-bottom: 4px;
     }
 
+    /* State Transition Conviction section grid */
+    .conviction-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
     /* ── Extended mobile overrides ── */
     @media (max-width: 768px) {
 
@@ -1011,6 +1019,11 @@
 
       /* Strike PCR, Retail Action 2-col grids → stacked */
       .two-col-grid {
+        grid-template-columns: 1fr !important;
+      }
+
+      /* State Transition Conviction grid → stacked */
+      .conviction-grid {
         grid-template-columns: 1fr !important;
       }
 
@@ -2952,7 +2965,7 @@
               <span style="font-size: 7.5px; background: rgba(2, 132, 199, 0.1); color: var(--accent); border: 1px solid rgba(2, 132, 199, 0.2); border-radius: 3px; padding: 1px 4px;">ATM±3 Zone</span>
             </div>
             
-            <div class="cards-row" style="grid-template-columns: 1.25fr 0.75fr; gap: 8px; margin-bottom: 5px;">
+            <div class="conviction-grid">
               <!-- Left: Gauge and Alerts -->
               <div>
                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
