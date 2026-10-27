@@ -94,6 +94,43 @@
       padding: 0;
     }
 
+    /* ══ Modern Ultra-Lean Global Scrollbars ══ */
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(56, 189, 248, 0.25) transparent;
+    }
+
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 4px;
+      transition: background .2s ease;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--acc, #38bdf8);
+    }
+
+    [data-theme="light"] * {
+      scrollbar-color: rgba(2, 132, 199, 0.28) transparent;
+    }
+
+    [data-theme="light"] ::-webkit-scrollbar-thumb {
+      background: rgba(0, 0, 0, 0.18);
+    }
+
+    [data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+      background: #0284c7;
+    }
+
     html,
     body {
       font-family: 'Inter', sans-serif;
@@ -4033,6 +4070,99 @@
       font-weight: 800;
     }
 
+    /* ── PremGain v1 Hot Panel Themes (Dark & Light) ── */
+    .hot-panel-wrap {
+      width: 30%;
+      max-width: 30%;
+      flex: 0 0 30%;
+      background: var(--card);
+      border-left: 1px solid var(--b);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: background .2s, border-color .2s;
+    }
+
+    .hot-panel-hdr {
+      padding: 6px 10px;
+      background: var(--th-bg);
+      border-bottom: 1px solid var(--b);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .hot-panel-title {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      color: var(--t1);
+    }
+
+    .hot-panel-cond-tag {
+      font-size: 8px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
+      background: rgba(239, 68, 68, 0.15);
+      color: var(--bear);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+
+    [data-theme="light"] .hot-panel-cond-tag {
+      background: rgba(220, 38, 38, 0.12);
+      color: #b91c1c;
+      border: 1px solid rgba(220, 38, 38, 0.35);
+    }
+
+    .hot-card {
+      background: var(--card2);
+      border: 1px solid var(--b);
+      border-radius: 6px;
+      padding: 7px 9px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .hot-card:hover {
+      border-color: var(--acc);
+      background: var(--row-hover);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    }
+
+    .hot-surge-pill {
+      font-size: 11.5px;
+      font-weight: 900;
+      color: var(--bear);
+      font-family: var(--mono);
+      background: rgba(239, 68, 68, 0.12);
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid rgba(239, 68, 68, 0.28);
+    }
+
+    [data-theme="light"] .hot-surge-pill {
+      background: rgba(220, 38, 38, 0.1);
+      color: #b91c1c;
+      border: 1px solid rgba(220, 38, 38, 0.3);
+    }
+
+    .hot-card-flow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 8.5px;
+      color: var(--t2);
+      font-family: var(--mono);
+      border-top: 1px dashed var(--b);
+      padding-top: 3px;
+      margin-top: 1px;
+    }
+
     .sec-card-hdr {
       display: flex;
       align-items: center;
@@ -4994,6 +5124,29 @@
         padding: 4px 10px;
       }
 
+      /* ══ Mobile PremGain v1 (Responsive Vertical Split) ══ */
+      #premgainv1-panel {
+        flex-direction: column !important;
+        overflow-y: auto !important;
+      }
+
+      #premgainv1-table-pane {
+        width: 100% !important;
+        max-width: 100% !important;
+        flex: 1 0 auto !important;
+        min-height: 52vh;
+        border-right: none !important;
+        border-bottom: 1px solid var(--b);
+      }
+
+      #premgainv1-empty-space.hot-panel-wrap {
+        width: 100% !important;
+        max-width: 100% !important;
+        flex: 1 0 auto !important;
+        min-height: 40vh;
+        border-left: none !important;
+      }
+
       /* Mobile bottom nav */
       .mobile-col-nav {
         display: flex;
@@ -5131,6 +5284,7 @@
         <div class="board-main-wrap">
           <div class="fb">
             <button class="fbtn on" onclick="fil('all',this)">🔥 PremGain</button>
+            <button class="fbtn" id="fbtn-premgainv1" onclick="fil('premgainv1',this)">🔥 PremGain v1</button>
             <button class="fbtn" onclick="fil('futbld',this)">📈 Futures Buildup</button>
             <button class="fbtn" onclick="fil('heatmap',this)">🗺️ NSE Heatmap</button>
             <button class="fbtn" onclick="fil('bull',this)">🟢 Bullish ≥4</button>
@@ -5159,8 +5313,8 @@
               <span id="cf-spinner" style="display:none;font-size:10px;color:#f59e0b;">⟳ Loading…</span>
             </div>
             <!-- Results table -->
-            <div id="cf-table-wrap" style="overflow-y:auto;flex:1;min-height:0;">
-              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+            <div id="cf-table-wrap" style="overflow-x:auto;overflow-y:auto;flex:1;min-height:0;">
+              <table style="width:100%;border-collapse:collapse;font-size:11px;white-space:nowrap;">
                 <thead style="position:sticky;top:0;background:#0f172a;z-index:2;">
                   <tr id="cf-thead-row" style="color:#94a3b8;text-align:left;">
                     <th style="padding:4px 6px;">#</th>
@@ -5169,6 +5323,8 @@
                     <th class="cf-sortable" data-key="_oiSpurtPct" style="padding:4px 4px;cursor:pointer;">OI Spurt% ↕
                     </th>
                     <th class="cf-sortable" data-key="fut_buildup" style="padding:4px 4px;cursor:pointer;">Fut ↕</th>
+                    <th class="cf-sortable" data-key="mkt_bias" style="padding:4px 4px;cursor:pointer;">MKT BIAS ↕</th>
+                    <th class="cf-sortable" data-key="book_strength" style="padding:4px 4px;cursor:pointer;">BOOK DEPTH ↕</th>
                     <th style="padding:4px 4px;">CE≥ATM</th>
                     <th style="padding:4px 4px;">PE≤ATM</th>
                     <th class="cf-sortable" data-key="grade" style="padding:4px 4px;cursor:pointer;">Grade ↕</th>
@@ -5249,6 +5405,51 @@
               </div>
             </div>
           </div>
+          <!-- ══ 2.6 PREM GAIN V1 PANEL (70% TABLE / 30% EMPTY SPACE) ══ -->
+          <div id="premgainv1-panel" style="display:none;flex:1;min-height:0;overflow:hidden;flex-direction:row;">
+            <!-- Left 70% pane -->
+            <div id="premgainv1-table-pane" style="width:70%;max-width:70%;flex:0 0 70%;display:flex;flex-direction:column;min-width:0;overflow:hidden;border-right:1px solid var(--b);">
+              <div style="overflow-x:auto;overflow-y:auto;flex:1;min-height:0;">
+                <table class="tbl" id="premgainv1-tbl" style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:10px;">
+                  <colgroup>
+                    <col style="width:3.5%;">
+                    <col style="width:14.5%;">
+                    <col style="width:8.5%;">
+                    <col style="width:8.5%;">
+                    <col style="width:7%;">
+                    <col style="width:6.5%;">
+                    <col style="width:6.5%;">
+                    <col style="width:12.5%;">
+                    <col style="width:13.5%;">
+                    <col style="width:5%;">
+                    <col style="width:14%;">
+                  </colgroup>
+                  <thead>
+                    <tr id="premgainv1-thead-row"></tr>
+                  </thead>
+                  <tbody id="premgainv1-rows"></tbody>
+                </table>
+              </div>
+            </div>
+            <!-- Right 30% Hot Panel: Fastest Growing Premiums -->
+            <div id="premgainv1-empty-space" class="hot-panel-wrap">
+              <div class="hot-panel-hdr">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span style="font-size:12px;">🔥</span>
+                  <span class="hot-panel-title">HOT PANEL</span>
+                  <span class="hot-panel-cond-tag" title="Minimum surge condition">≥15% in 5m</span>
+                </div>
+                <div id="premgainv1-hot-count" style="font-size:9px;font-weight:700;color:var(--t2);font-family:var(--mono);">0 SURGING</div>
+              </div>
+              <div id="premgainv1-hot-list" style="flex:1;overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:5px;">
+                <div style="text-align:center;padding:28px 12px;color:var(--t2);">
+                  <div style="font-size:20px;margin-bottom:6px;">⚡</div>
+                  <div style="font-size:11px;font-weight:700;color:var(--t1);margin-bottom:3px;">No Surging Premiums</div>
+                  <div style="font-size:9.5px;color:var(--t2);">Waiting for contracts with ≥15% gain within 5 minutes.</div>
+                </div>
+              </div>
+            </div>
+          </div>
           <div id="conf-legend-bar" style="padding:4px 8px;font-size:8px;color:#cbd5e1;border-bottom:1px solid var(--b);
           display:flex;gap:10px;align-items:center;background:rgba(3,9,18,.5);flex-shrink:0;">
             <span style="color:#ffffff;font-weight:700;">Confluence Dots:</span>
@@ -5312,6 +5513,7 @@
         <div class="tab" onclick="aTab('bup',this)">📈 B/U Shift</div>
         <div class="tab" onclick="aTab('ema_conv',this)">📉 PreCross</div>
         <div class="tab" onclick="aTab('mkt_profiler',this)">📊 Mkt Profiler</div>
+        <div class="tab" onclick="aTab('premgainv1',this)">📈 Prem Gain</div>
       </div>
       <div class="cb" id="afeed" style="padding:6px;"></div>
       <div id="mp-profiler-wrap" style="display:none;height:100%;overflow:hidden;position:relative;"></div>
@@ -5459,6 +5661,9 @@
       }
       if (_activeChartStock && typeof initInlineChart === 'function') {
         initInlineChart(_activeChartStock);
+      }
+      if (activeFilter === 'premgainv1' && typeof renderPremGainV1Board === 'function') {
+        renderPremGainV1Board();
       }
     }
 
@@ -6201,14 +6406,400 @@
       return d;
     }
 
+    function renderPremGainV1Board() {
+      const theadRow = document.getElementById('premgainv1-thead-row');
+      const _sc = (key) => {
+        const asc = _sortDir > 0 ? 'sort-asc' : 'sort-desc';
+        return `sortable${_sortCol === key ? ' ' + asc : ''}`;
+      };
+      if (theadRow) {
+        theadRow.innerHTML = `
+          <th class="${_sc('rank')}" onclick="sortBoard('rank')" style="width:3.5%;text-align:center;padding:4px 2px;">#</th>
+          <th class="${_sc('prem')}" onclick="sortBoard('prem')" style="width:14.5%;text-align:left;padding:4px 4px;">PREM</th>
+          <th class="${_sc('start_prem')}" onclick="sortBoard('start_prem')" style="width:8.5%;text-align:right;padding:4px 3px;">START PREM</th>
+          <th class="${_sc('cur_prem')}" onclick="sortBoard('cur_prem')" style="width:8.5%;text-align:right;padding:4px 3px;">CURRENT PREM</th>
+          <th class="${_sc('spot')}" onclick="sortBoard('spot')" style="width:7%;text-align:center;padding:4px 2px;">SPOT%</th>
+          <th class="${_sc('fut')}" onclick="sortBoard('fut')" style="width:6.5%;text-align:center;padding:4px 2px;">FUT B/U</th>
+          <th class="${_sc('oiChg')}" onclick="sortBoard('oiChg')" style="width:6.5%;text-align:center;padding:4px 2px;">OI%</th>
+          <th class="${_sc('tf')}" onclick="sortBoard('tf')" style="width:12.5%;text-align:center;padding:4px 2px;">TF</th>
+          <th class="${_sc('gain')}" onclick="sortBoard('gain')" style="width:13.5%;text-align:center;padding:4px 2px;">GAIN%</th>
+          <th class="${_sc('score')}" onclick="sortBoard('score')" style="width:5%;text-align:center;padding:4px 2px;">SCORE</th>
+          <th class="${_sc('sym')}" onclick="sortBoard('sym')" style="width:14%;text-align:left;padding:4px 4px;">SYMBOL</th>
+        `;
+      }
+
+      const contractsList = [];
+      STOCKS.forEach(s => {
+        (s.contracts || []).forEach(c => {
+          const optType = c.opt_type || 'CE';
+          const strike = +c.strike;
+          const openPrem = c.open_prem != null ? +c.open_prem : 0;
+          const curLtp = c.ltp != null ? +c.ltp : 0;
+          const gainVal = c.gain_pct != null ? +c.gain_pct : (openPrem > 0 ? ((curLtp - openPrem) / openPrem) * 100 : 0);
+          contractsList.push({
+            origIdx: contractsList.length + 1,
+            symbol: s.sym,
+            strike: strike,
+            opt_type: optType,
+            open_prem: openPrem,
+            ltp: curLtp,
+            gain_pct: gainVal,
+            is_opening: !!c.is_opening,
+            token: c.token || c.instrument_token || 0,
+            stock: s,
+            spot: s.spot,
+            fut: s.fut,
+            oiChg: s.oiChg,
+            conf: s.conf,
+            score: calcScore(s)
+          });
+        });
+      });
+
+      // Also incorporate any alerts from PREM_ALERTS if not already present
+      PREM_ALERTS.forEach(a => {
+        const optType = a.opt_type || 'CE';
+        const strike = +a.strike;
+        const key = `${a.symbol}_${strike}_${optType}`;
+        if (!contractsList.some(x => `${x.symbol}_${x.strike}_${x.opt_type}` === key)) {
+          const _stk = STOCKS.find(s => s.sym === a.symbol);
+          const openPrem = a.open_prem != null ? +a.open_prem : (a.old_ltp != null ? +a.old_ltp : 0);
+          const curLtp = a.ltp != null ? +a.ltp : 0;
+          const rawGain = (a.board_gain_pct != null) ? +a.board_gain_pct : (openPrem > 0 ? ((curLtp - openPrem) / openPrem) * 100 : 0);
+          contractsList.push({
+            origIdx: contractsList.length + 1,
+            symbol: a.symbol,
+            strike: strike,
+            opt_type: optType,
+            open_prem: openPrem,
+            ltp: curLtp,
+            gain_pct: rawGain,
+            is_opening: a.layer === 'opening',
+            token: a.token || 0,
+            stock: _stk,
+            spot: _stk ? _stk.spot : (a.day_spot_change_pct != null ? a.day_spot_change_pct : (a.spot_spike_pct || 0)),
+            fut: _stk ? _stk.fut : '—',
+            oiChg: _stk ? _stk.oiChg : 0,
+            conf: _stk ? _stk.conf : ['n', 'n', 'n'],
+            score: _stk ? calcScore(_stk) : 0
+          });
+        }
+      });
+
+      // Sort across all 11 columns
+      if (_sortCol) {
+        const _futOrd = { LB: 4, SC: 3, LU: 2, SB: 1, FLAT: 0, '—': 0 };
+        const _sortFn = {
+          rank: x => x.origIdx,
+          prem: x => x.strike,
+          start_prem: x => x.open_prem,
+          cur_prem: x => x.ltp,
+          spot: x => x.spot,
+          fut: x => _futOrd[x.fut] != null ? _futOrd[x.fut] : -1,
+          oiChg: x => x.oiChg || 0,
+          tf: x => (x.conf || []).filter(c => c === 'b').length,
+          gain: x => x.gain_pct,
+          score: x => x.score,
+          sym: x => x.symbol
+        }[_sortCol];
+        if (_sortFn) {
+          if (_sortCol === 'sym') {
+            contractsList.sort((a, b) => _sortDir * a.symbol.localeCompare(b.symbol));
+          } else {
+            contractsList.sort((a, b) => _sortDir * (_sortFn(a) - _sortFn(b)));
+          }
+        }
+      } else {
+        // Default: order by gain descending
+        contractsList.sort((a, b) => b.gain_pct - a.gain_pct);
+      }
+
+      const mcEl = document.getElementById('mc');
+      if (mcEl) mcEl.textContent = contractsList.length;
+
+      const tbody = document.getElementById('premgainv1-rows');
+      if (!tbody) return;
+
+      if (contractsList.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;padding:48px 16px;color:var(--t2);">
+          <div style="font-size:24px;margin-bottom:8px;">⏳</div>
+          <div style="font-size:12px;font-weight:700;color:var(--t1);margin-bottom:4px;">No Premium Contracts Available</div>
+          <div style="font-size:10px;color:var(--t2);">Waiting for option gainers board data or check back during market hours.</div>
+        </td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = contractsList.map((item, idx) => {
+        const isOpening = item.is_opening;
+        const tag = isOpening ? '⭐' : '🏃';
+        const tagCls = isOpening ? 'gold' : 'run';
+        const optType = item.opt_type || 'CE';
+        const openPremStr = (+item.open_prem).toFixed(1);
+        const curLtpStr = (+item.ltp).toFixed(1);
+        const gainVal = +item.gain_pct;
+        const _stk = item.stock || STOCKS.find(s => s.sym === item.symbol);
+
+        // PREM column (Strike and CE/PE badge)
+        const premCell = `
+          <div class="opt-left" style="display:inline-flex;align-items:center;gap:4px;">
+            <span class="layer-tag ${tagCls}" style="font-size:9.5px;width:12px;text-align:center;" title="${isOpening ? 'Opening strike' : 'Running strike'}">${tag}</span>
+            <div class="opt-meta" style="gap:4px;">
+              <div class="strike-wrap" style="gap:3px;">
+                <span class="strike-price" style="font-size:10.5px;font-weight:700;">&#8377;${(+item.strike).toLocaleString('en-IN')}</span>
+                <span class="opt-badge ${optType}" style="font-size:7.5px;padding:1px 3px;">${optType}</span>
+              </div>
+            </div>
+          </div>`;
+
+        // START PREM column
+        const startPremCell = `<td class="mono" style="font-size:9.5px;color:var(--t2);text-align:right;padding:3px 6px;">&#8377;${openPremStr}</td>`;
+
+        // CURRENT PREM column (clickable to open milestone timeline)
+        const curPremCell = `
+          <td class="mono" style="font-size:9.5px;font-weight:700;color:var(--t1);text-align:right;padding:3px 6px;cursor:pointer;"
+              onclick="event.stopPropagation(); if (typeof openPremiumMilestones === 'function') openPremiumMilestones('${item.symbol}', ${item.strike}, '${optType}', ${item.token || 0}, ${openPremStr}, ${curLtpStr}, ${gainVal});"
+              title="Click to view 20% incremental milestone timeline">
+            &#8377;${curLtpStr}
+          </td>`;
+
+        // SPOT%
+        const spotVal = _stk ? _stk.spot : item.spot;
+        const spotCls = spotVal > 0 ? 'bull' : (spotVal < 0 ? 'bear' : '');
+        const spotStr = spotVal != null ? `${spotVal > 0 ? '+' : ''}${spotVal.toFixed(2)}%` : '—';
+
+        // FUT B/U
+        const futVal = _stk ? _stk.fut : item.fut;
+        const futBadgeHtml = typeof futBadge === 'function' ? futBadge(futVal) : (futVal || '—');
+
+        // OI%
+        const oiChgVal = _stk ? _stk.oiChg : item.oiChg;
+        const oiCls = oiChgVal > 0 ? 'bull' : (oiChgVal < 0 ? 'bear' : 'oi-zero');
+        const oiChgStr = oiChgVal != null ? `${oiChgVal > 0 ? '+' : ''}${oiChgVal}%` : '—';
+
+        // TF
+        const conf = (_stk && _stk.conf) ? _stk.conf : (item.conf || ['n', 'n', 'n']);
+        const tfHtml = typeof tfBadge === 'function'
+          ? `${tfBadge(conf[0], '15m')}${tfBadge(conf[1], '1H')}${tfBadge(conf[2], 'D')}`
+          : '—';
+
+        // GAIN%
+        const gainColor = gainVal >= 100 ? '#f59e0b' : (gainVal >= 50 ? 'var(--bull)' : (gainVal > 0 ? '#34d399' : 'var(--bear)'));
+
+        // SCORE
+        const sc = _stk ? calcScore(_stk) : item.score;
+        const gc = typeof gradeClass === 'function' ? gradeClass(sc) : 'sc-me';
+
+        // SYMBOL (last column)
+        const symHtml = `<span class="sym" style="font-size:10px;font-weight:800;cursor:pointer;" onclick="flashSymbolInBoard('${item.symbol}')">${item.symbol}</span>`;
+
+        return `<tr>
+          <td class="rank" style="text-align:center;padding:3px 2px;font-size:9px;">${idx + 1}</td>
+          <td style="white-space:nowrap;padding:3px 4px;overflow:hidden;text-overflow:ellipsis;">${premCell}</td>
+          ${startPremCell}
+          ${curPremCell}
+          <td class="mono ${spotCls}" style="font-size:9px;font-weight:700;text-align:center;padding:3px 2px;">${spotStr}</td>
+          <td style="text-align:center;padding:3px 2px;">${futBadgeHtml}</td>
+          <td class="mono ${oiCls}" style="font-size:9px;text-align:center;padding:3px 2px;">${oiChgStr}</td>
+          <td style="white-space:nowrap;text-align:center;padding:3px 2px;">${tfHtml}</td>
+          <td class="mono" style="font-size:10px;font-weight:800;color:${gainColor};text-align:center;padding:3px 2px;">+${gainVal.toFixed(1)}%</td>
+          <td style="text-align:center;padding:3px 2px;"><span class="${gc}" style="font-size:8px;padding:1px 4px;">${sc}</span></td>
+          <td style="padding:3px 4px;overflow:hidden;text-overflow:ellipsis;">${symHtml}</td>
+        </tr>`;
+      }).join('');
+
+      renderPremHotPanel(contractsList);
+    }
+
+    /* ── PremGain v1: Hot Panel (Fastest Growing Premiums: >= 15% in 5 min) ───── */
+    const _premTickRing = new Map(); // key -> [{ ltp, ts }]
+
+    function renderPremHotPanel(contractsList = []) {
+      const hotListEl = document.getElementById('premgainv1-hot-list');
+      const hotCountEl = document.getElementById('premgainv1-hot-count');
+      if (!hotListEl) return;
+
+      const now = Date.now();
+      const FIVE_MIN_MS = 5 * 60 * 1000;
+
+      // 1. Update rolling price ring buffer for contracts
+      contractsList.forEach(c => {
+        if (!c.ltp || c.ltp <= 0) return;
+        const key = `${c.symbol}_${c.strike}_${c.opt_type}`;
+        if (!_premTickRing.has(key)) {
+          _premTickRing.set(key, []);
+        }
+        const hist = _premTickRing.get(key);
+        // Only push new tick if price changed or last entry is older than 10s
+        const last = hist[hist.length - 1];
+        if (!last || Math.abs(last.ltp - c.ltp) > 0.05 || (now - last.ts) > 10000) {
+          hist.push({ ltp: c.ltp, ts: now });
+        }
+        // Purge points older than 10 minutes to save memory
+        while (hist.length > 1 && (now - hist[0].ts) > (10 * 60 * 1000)) {
+          hist.shift();
+        }
+      });
+
+      // 2. Identify contracts surging >= 15% within 5 minutes
+      const hotMap = new Map(); // key -> surge item
+
+      // A) Check rolling ring buffer (live ticks)
+      _premTickRing.forEach((hist, key) => {
+        if (hist.length < 2) return;
+        const cur = hist[hist.length - 1];
+        // Find baseline price at earliest point within 5m window
+        let base = null;
+        for (let i = 0; i < hist.length - 1; i++) {
+          const dt = cur.ts - hist[i].ts;
+          if (dt <= FIVE_MIN_MS && dt >= 15000) { // minimum 15s delta to avoid noise
+            base = hist[i];
+            break;
+          }
+        }
+        if (!base && hist.length >= 2) {
+          const dt = cur.ts - hist[0].ts;
+          if (dt <= FIVE_MIN_MS && dt >= 15000) base = hist[0];
+        }
+
+        if (base && base.ltp > 0) {
+          const gainPct = ((cur.ltp - base.ltp) / base.ltp) * 100;
+          const dtMins = Math.max(0.5, (cur.ts - base.ts) / 60000);
+          if (gainPct >= 15) {
+            const [sym, strk, opt] = key.split('_');
+            const matched = contractsList.find(x => `${x.symbol}_${x.strike}_${x.opt_type}` === key);
+            hotMap.set(key, {
+              key,
+              symbol: sym,
+              strike: +strk,
+              opt_type: opt,
+              start_price: base.ltp,
+              cur_price: cur.ltp,
+              gain_pct: gainPct,
+              duration_mins: dtMins,
+              velocity: gainPct / dtMins,
+              time_str: new Date(cur.ts).toLocaleTimeString('en-IN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+              token: matched ? matched.token : 0,
+              total_gain: matched ? matched.gain_pct : gainPct,
+              source: 'tick'
+            });
+          }
+        }
+      });
+
+      // B) Also check scanner alerts from PREM_ALERTS (which capture 1m/3m/5m spikes)
+      (PREM_ALERTS || []).forEach(a => {
+        const spikePct = +a.premium_spike_pct;
+        const alertTs = a.received_at || now;
+        const elapsedMs = now - alertTs;
+
+        // If alert occurred within last 5 minutes and spiked >= 15%
+        if (spikePct >= 15 && elapsedMs <= FIVE_MIN_MS) {
+          const key = `${a.symbol}_${a.strike}_${a.opt_type || 'CE'}`;
+          const dtMins = Math.max(0.5, elapsedMs / 60000);
+          const vel = spikePct / dtMins;
+          const existing = hotMap.get(key);
+
+          if (!existing || spikePct > existing.gain_pct) {
+            const matched = contractsList.find(x => `${x.symbol}_${x.strike}_${x.opt_type}` === key);
+            hotMap.set(key, {
+              key,
+              symbol: a.symbol,
+              strike: +a.strike,
+              opt_type: a.opt_type || 'CE',
+              start_price: a.old_ltp || (a.ltp / (1 + (spikePct / 100))),
+              cur_price: a.ltp,
+              gain_pct: spikePct,
+              duration_mins: dtMins,
+              velocity: vel,
+              time_str: a.time || new Date(alertTs).toLocaleTimeString('en-IN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+              token: a.token || (matched ? matched.token : 0),
+              total_gain: (a.board_gain_pct != null) ? +a.board_gain_pct : (matched ? matched.gain_pct : spikePct),
+              source: 'alert'
+            });
+          }
+        }
+      });
+
+      // Sort hot list: highest velocity and gain rate first
+      const hotCandidates = Array.from(hotMap.values()).sort((a, b) => {
+        // Order by gain_pct descending, weighted by velocity
+        return (b.gain_pct * b.velocity) - (a.gain_pct * a.velocity);
+      });
+
+      if (hotCountEl) hotCountEl.textContent = `${hotCandidates.length} SURGING`;
+
+      if (hotCandidates.length === 0) {
+        hotListEl.innerHTML = `
+          <div style="text-align:center;padding:32px 14px;color:var(--t2);">
+            <div style="font-size:22px;margin-bottom:8px;">⚡</div>
+            <div style="font-size:11px;font-weight:700;color:var(--t1);margin-bottom:4px;">No Surging Premiums</div>
+            <div style="font-size:9.5px;color:var(--t2);line-height:1.4;">
+              Waiting for live contracts surging <strong style="color:#f87171;">≥15% within 5m</strong>.
+            </div>
+            <div style="font-size:8.5px;color:rgba(255,255,255,0.3);margin-top:8px;">
+              Monitoring ${contractsList.length} active contracts & live alerts
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      hotListEl.innerHTML = hotCandidates.map((item, idx) => {
+        const isCE = item.opt_type === 'CE';
+        const badgeCls = isCE ? 'CE' : 'PE';
+        const minStr = item.duration_mins < 1 ? '<1m' : `${item.duration_mins.toFixed(0)}m`;
+        const velStr = `${item.velocity.toFixed(1)}%/m`;
+        const curLtpStr = (+item.cur_price).toFixed(1);
+        const startPriceStr = (+item.start_price).toFixed(1);
+
+        return `
+          <div class="hot-card"
+               onclick="event.stopPropagation(); flashSymbolInBoard('${item.symbol}'); if (typeof openPremiumMilestones === 'function') openPremiumMilestones('${item.symbol}', ${item.strike}, '${item.opt_type}', ${item.token || 0}, ${startPriceStr}, ${curLtpStr}, ${item.total_gain});"
+               title="Click to view timeline & milestone breakdown">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <div style="display:flex;align-items:center;gap:5px;">
+                <span style="font-size:9px;font-weight:800;color:var(--amb);background:rgba(245,158,11,0.15);padding:1px 4px;border-radius:3px;">#${idx + 1}</span>
+                <span class="sym" style="font-size:11px;font-weight:800;color:var(--t1);">${item.symbol}</span>
+                <span style="font-size:10px;font-weight:700;color:var(--t2);">${item.strike}</span>
+                <span class="opt-badge ${badgeCls}" style="font-size:7.5px;padding:1px 3px;">${item.opt_type}</span>
+              </div>
+              <div style="font-size:8.5px;color:var(--t2);font-family:var(--mono);">${item.time_str}</div>
+            </div>
+
+            <div style="display:flex;align-items:baseline;justify-content:space-between;margin-top:2px;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="hot-surge-pill">
+                  +${item.gain_pct.toFixed(1)}% <span style="font-size:8.5px;font-weight:600;opacity:0.85;">in ${minStr}</span>
+                </span>
+                <span style="font-size:9px;font-weight:700;color:var(--amb);font-family:var(--mono);" title="Velocity: % growth per minute">⚡ ${velStr}</span>
+              </div>
+              <div style="text-align:right;">
+                <div style="font-size:11px;font-weight:800;color:var(--t1);font-family:var(--mono);">&#8377;${curLtpStr}</div>
+              </div>
+            </div>
+
+            <div class="hot-card-flow">
+              <span>Flow: &#8377;${startPriceStr} → &#8377;${curLtpStr}</span>
+              <span style="color:var(--acc);font-weight:600;">Total Day: +${item.total_gain.toFixed(1)}%</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
     function renderBoard() {
       const _cfPanel = document.getElementById('oi-confluence-panel');
       const _viPanel = document.getElementById('volimbalance-panel');
+      const _pgPanel = document.getElementById('premgainv1-panel');
+
+      if (activeFilter !== 'premgainv1' && _pgPanel) {
+        _pgPanel.style.display = 'none';
+      }
 
       if (activeFilter === 'volimbalance') {
         // Hide all other panels/elements
         ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
-          'watchlist-container', 'heatmap-container', 'oi-confluence-panel'].forEach(id => {
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'premgainv1-panel'].forEach(id => {
             const el = document.getElementById(id); if (el) el.style.display = 'none';
           });
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
@@ -6224,7 +6815,7 @@
       if (activeFilter === 'confluence') {
         // Hide all other panels/elements
         ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
-          'watchlist-container', 'heatmap-container', 'volimbalance-panel'].forEach(id => {
+          'watchlist-container', 'heatmap-container', 'volimbalance-panel', 'premgainv1-panel'].forEach(id => {
             const el = document.getElementById(id); if (el) el.style.display = 'none';
           });
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
@@ -6236,6 +6827,19 @@
 
       // Hide confluence panel when switching away
       if (_cfPanel) _cfPanel.style.display = 'none';
+
+      if (activeFilter === 'premgainv1') {
+        ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel'].forEach(id => {
+            const el = document.getElementById(id); if (el) el.style.display = 'none';
+          });
+        const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
+        const _tbl = document.getElementById('board-tbl'); if (_tbl) _tbl.style.display = 'none';
+        if (_pgPanel) _pgPanel.style.display = 'flex';
+
+        renderPremGainV1Board();
+        return;
+      }
 
       if (activeFilter === 'watchlist') {
         const statsContainer = document.getElementById('futbld-stats-container');
@@ -7637,8 +8241,24 @@
 
       // Apply sort
       if (_cfSortCol) {
+        const _biasOrd = { STRONG_BULL: 2, MILD_BULL: 1, NEUTRAL: 0, MILD_BEAR: -1, STRONG_BEAR: -2, 'N/A': -99 };
+        const _bookOrd = { STRONG_BUY_PRESSURE: 2, BUY_PRESSURE: 1, BALANCED: 0, SELL_PRESSURE: -1, STRONG_SELL_PRESSURE: -2, 'N/A': -99 };
         filtered = [...filtered].sort((a, b) => {
           let av = a[_cfSortCol], bv = b[_cfSortCol];
+          if (_cfSortCol === 'mkt_bias') {
+            const aVal = av || (typeof STOCKS !== 'undefined' && STOCKS.find(x => x.sym === a.symbol)?.mktBias) || 'N/A';
+            const bVal = bv || (typeof STOCKS !== 'undefined' && STOCKS.find(x => x.sym === b.symbol)?.mktBias) || 'N/A';
+            const aOrd = _biasOrd[aVal] != null ? _biasOrd[aVal] : -99;
+            const bOrd = _biasOrd[bVal] != null ? _biasOrd[bVal] : -99;
+            return _cfSortDir * (aOrd - bOrd);
+          }
+          if (_cfSortCol === 'book_strength') {
+            const aVal = av || (typeof STOCKS !== 'undefined' && STOCKS.find(x => x.sym === a.symbol)?.bookStr) || 'N/A';
+            const bVal = bv || (typeof STOCKS !== 'undefined' && STOCKS.find(x => x.sym === b.symbol)?.bookStr) || 'N/A';
+            const aOrd = _bookOrd[aVal] != null ? _bookOrd[aVal] : -99;
+            const bOrd = _bookOrd[bVal] != null ? _bookOrd[bVal] : -99;
+            return _cfSortDir * (aOrd - bOrd);
+          }
           // Numeric compare
           if (typeof av === 'number' && typeof bv === 'number') {
             return _cfSortDir * (av - bv);
@@ -7675,6 +8295,8 @@
         const oiColor = oiPct > 0 ? '#22c55e' : (oiPct < 0 ? '#ef4444' : '#64748b');
         const oiSign = oiPct > 0 ? '+' : '';
         const futMap = builduMap[s.fut_buildup] || { short: s.fut_buildup, cls: '' };
+        const mktBiasVal = s.mkt_bias || (typeof STOCKS !== 'undefined' && STOCKS.find(x => x.sym === s.symbol)?.mktBias) || 'N/A';
+        const bookStrVal = s.book_strength || (typeof STOCKS !== 'undefined' && STOCKS.find(x => x.sym === s.symbol)?.bookStr) || 'N/A';
         const ceMap = builduMap[s.ce_above_atm] || { short: s.ce_above_atm, cls: '' };
         const peMap = builduMap[s.pe_below_atm] || { short: s.pe_below_atm, cls: '' };
         const gradeBadge = isGradeA
@@ -7689,6 +8311,8 @@
           <td style="padding:5px 4px;color:${chgColor};font-weight:600;">${chgSign}${s.spot_chg_pct.toFixed(2)}%</td>
           <td style="padding:5px 4px;color:${oiColor};font-weight:600;">${oiSign}${oiPct.toFixed(2)}%</td>
           <td style="padding:5px 4px;${futMap.cls}">${futMap.short}</td>
+          <td class="mono" style="padding:5px 4px;">${mktBiasBadge(mktBiasVal)}</td>
+          <td class="mono" style="padding:5px 4px;">${bookDepthBadge(bookStrVal)}</td>
           <td style="padding:5px 4px;${ceMap.cls}">${ceMap.short}</td>
           <td style="padding:5px 4px;${peMap.cls}">${peMap.short}</td>
           <td style="padding:5px 4px;font-size:10px;">${gradeBadge}</td>
@@ -7952,6 +8576,10 @@
       if (_activeAlertTab === 'prem') {
         feed.style.padding = '0';
         renderPremSpikesTable();
+        return;
+      } else if (_activeAlertTab === 'premgainv1') {
+        feed.style.padding = '0';
+        renderPremGainV1();
         return;
       } else {
         feed.style.padding = '6px';
@@ -8282,6 +8910,194 @@
 
     function clearAlerts() { ALERTS = []; PREM_ALERTS = []; BREAKOUT_ALERTS = []; _premExpanded.clear(); _lastPremSeq = 0; renderAlerts(); }
 
+    /* ═══════════════════════════════════════════════════════════════════════
+       PREM GAIN V1 — flat list, sorted by GAIN% desc
+       Columns: PREM (as in screenshot) | SPOT% | FUT B/U | OI% | TF | GAIN% | Score | Symbol
+    ════════════════════════════════════════════════════════════════════════ */
+    function renderPremGainV1() {
+      const container = document.getElementById('afeed');
+      if (!container) return;
+
+      const contractMap = new Map();
+
+      // 1. Collect from STOCKS (Master Option Gainers board)
+      STOCKS.forEach(s => {
+        (s.contracts || []).forEach(c => {
+          const optType = c.opt_type || 'CE';
+          const strike = +c.strike;
+          const key = `${s.sym}_${strike}_${optType}`;
+          const openPrem = c.open_prem != null ? +c.open_prem : 0;
+          const curLtp = c.ltp != null ? +c.ltp : 0;
+          const gainVal = c.gain_pct != null ? +c.gain_pct : (openPrem > 0 ? ((curLtp - openPrem) / openPrem) * 100 : 0);
+          contractMap.set(key, {
+            symbol: s.sym,
+            strike: strike,
+            opt_type: optType,
+            open_prem: openPrem,
+            ltp: curLtp,
+            gain_pct: gainVal,
+            is_opening: !!c.is_opening,
+            token: c.token || c.instrument_token || 0,
+            stock: s
+          });
+        });
+      });
+
+      // 2. Also incorporate PREM_ALERTS
+      PREM_ALERTS.forEach(a => {
+        const optType = a.opt_type || 'CE';
+        const strike = +a.strike;
+        const key = `${a.symbol}_${strike}_${optType}`;
+        const _stk = STOCKS.find(s => s.sym === a.symbol);
+        const openPrem = a.open_prem != null ? +a.open_prem : (a.old_ltp != null ? +a.old_ltp : 0);
+        const curLtp = a.ltp != null ? +a.ltp : 0;
+        const rawGain = (a.board_gain_pct != null) ? +a.board_gain_pct : (openPrem > 0 ? ((curLtp - openPrem) / openPrem) * 100 : 0);
+
+        if (!contractMap.has(key)) {
+          contractMap.set(key, {
+            symbol: a.symbol,
+            strike: strike,
+            opt_type: optType,
+            open_prem: openPrem,
+            ltp: curLtp,
+            gain_pct: rawGain,
+            is_opening: a.layer === 'opening',
+            token: a.token || 0,
+            stock: _stk,
+            day_spot_change_pct: a.day_spot_change_pct,
+            spot_spike_pct: a.spot_spike_pct
+          });
+        }
+      });
+
+      const sorted = Array.from(contractMap.values()).sort((a, b) => b.gain_pct - a.gain_pct);
+
+      if (!sorted.length) {
+        container.innerHTML = `<div class="ps-wrap"><div class="empty" style="flex:1;"><div class="ei">📈</div><div class="et">No Prem Gain Data</div><div class="es">Waiting for premium option contracts or alerts…</div></div></div>`;
+        return;
+      }
+
+      const rows = sorted.map(item => {
+        const isCE = item.opt_type === 'CE';
+        const tagCls = item.is_opening ? 'gold' : 'run';
+        const tag = item.is_opening ? '⭐' : '🏃';
+        const openPremStr = (+item.open_prem).toFixed(1);
+        const curLtpStr = (+item.ltp).toFixed(1);
+        const gainVal = +item.gain_pct;
+        const _stk = item.stock || STOCKS.find(s => s.sym === item.symbol);
+
+        // PREM column (Strike and CE/PE badge)
+        const premCell = `
+          <div style="display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);">
+            <span class="layer-tag ${tagCls}" style="font-size:10px;width:14px;text-align:center;">${tag}</span>
+            <span class="strike-price" style="font-size:11px;font-weight:700;color:var(--t1);">&#8377;${(+item.strike).toLocaleString('en-IN')}</span>
+            <span class="opt-badge ${item.opt_type}" style="font-size:8px;padding:1px 4px;border-radius:3px;">${item.opt_type}</span>
+          </div>`;
+
+        // START PREM
+        const startPremCell = `<td class="mono" style="font-size:9.5px;color:var(--t2);text-align:right;">&#8377;${openPremStr}</td>`;
+
+        // CURRENT PREM
+        const curPremCell = `
+          <td class="mono" style="font-size:10px;font-weight:700;color:var(--t1);text-align:right;cursor:pointer;"
+              onclick="event.stopPropagation(); if (typeof openPremiumMilestones === 'function') openPremiumMilestones('${item.symbol}', ${item.strike}, '${item.opt_type}', ${item.token || 0}, ${openPremStr}, ${curLtpStr}, ${gainVal});"
+              title="Click to view 20% incremental milestone timeline">
+            &#8377;${curLtpStr}
+          </td>`;
+
+        // SPOT%
+        const spotVal = _stk ? _stk.spot : (item.day_spot_change_pct != null ? item.day_spot_change_pct : item.spot_spike_pct);
+        const spotStr = spotVal != null ? `${spotVal >= 0 ? '+' : ''}${Number(spotVal).toFixed(2)}%` : '—';
+        const spotCls = spotVal != null ? (spotVal > 0 ? 'bull' : spotVal < 0 ? 'bear' : '') : '';
+
+        // FUT B/U
+        const futLabel = _stk ? (_stk.fut || '—') : '—';
+        const futHtml = futLabel !== '—'
+          ? `<span class="cbadge ${futLabel === 'LB' ? 'tag-green' : futLabel === 'SB' ? 'tag-red' : futLabel === 'SC' ? 'tag-blue' : futLabel === 'LU' ? 'tag-purple' : 'tag-muted'}">${futLabel}</span>`
+          : '<span style="color:var(--t3);">—</span>';
+
+        // OI%
+        const oiChgVal = _stk ? _stk.oiChg : null;
+        const oiChgStr = oiChgVal != null ? `${oiChgVal > 0 ? '+' : ''}${oiChgVal}%` : '—';
+        const oiCls = oiChgVal != null ? (oiChgVal > 0 ? 'bull' : oiChgVal < 0 ? 'bear' : '') : '';
+
+        // TF (15m 1H D)
+        let tfHtml = '<span style="color:var(--t3);">—</span>';
+        if (_stk && _stk.conf && typeof tfBadge === 'function') {
+          tfHtml = `${tfBadge(_stk.conf[0], '15m')}${tfBadge(_stk.conf[1], '1H')}${tfBadge(_stk.conf[2], 'D')}`;
+        }
+
+        // GAIN%
+        const gainStr = gainVal >= 0 ? `+${gainVal.toFixed(1)}%` : `${gainVal.toFixed(1)}%`;
+        const gainColor = gainVal >= 100 ? '#f59e0b' : gainVal >= 50 ? 'var(--bull)' : gainVal > 0 ? '#34d399' : 'var(--bear)';
+
+        // Score
+        let gradeHtml = '<span style="color:var(--t3);">—</span>';
+        if (_stk && typeof calcScore === 'function') {
+          const sc = calcScore(_stk);
+          const gl = gradeLetter(sc);
+          gradeHtml = `<span class="hz-score-badge ${gl}" style="font-size:8px;padding:1px 5px;">${gl}·${sc}</span>`;
+        }
+
+        // Symbol (last column, clickable)
+        const symHtml = `<span class="sym" style="cursor:pointer;font-weight:700;" onclick="flashSymbolInBoard('${item.symbol}')">${item.symbol}</span>`;
+
+        return `
+        <tr>
+          <td style="white-space:nowrap;padding:4px 6px;">${premCell}</td>
+          ${startPremCell}
+          ${curPremCell}
+          <td class="mono ${spotCls}" style="font-size:9px;">${spotStr}</td>
+          <td>${futHtml}</td>
+          <td class="mono ${oiCls}" style="font-size:9px;">${oiChgStr}</td>
+          <td style="white-space:nowrap;">${tfHtml}</td>
+          <td class="mono" style="color:${gainColor};font-weight:800;font-size:10.5px;">${gainStr}</td>
+          <td>${gradeHtml}</td>
+          <td>${symHtml}</td>
+        </tr>`;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="ps-wrap">
+          <div style="display:flex;align-items:center;gap:6px;padding:5px 8px;background:rgba(0,0,0,.25);border-bottom:1px solid var(--b);flex-shrink:0;">
+            <span style="font-size:9px;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.06em;">📈 Prem Gain</span>
+            <span class="cbadge" style="margin-left:2px;">${sorted.length}</span>
+            <span style="font-size:8px;color:var(--t3);margin-left:auto;">Ordered by Gain% ↓ · Flat (No Grouping)</span>
+          </div>
+          <div class="ps-table-shell">
+            <table class="ps-table" style="min-width:640px;">
+              <colgroup>
+                <col style="width:115px;">
+                <col style="width:70px;">
+                <col style="width:75px;">
+                <col style="width:50px;">
+                <col style="width:46px;">
+                <col style="width:46px;">
+                <col style="width:68px;">
+                <col style="width:58px;">
+                <col style="width:40px;">
+                <col style="width:70px;">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>PREM</th>
+                  <th style="text-align:right;">START PREM</th>
+                  <th style="text-align:right;">CURRENT PREM</th>
+                  <th>SPOT%</th>
+                  <th>FUT B/U</th>
+                  <th>OI%</th>
+                  <th>TF</th>
+                  <th>GAIN%</th>
+                  <th>SCORE</th>
+                  <th>SYMBOL</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
     /* TAB SWITCHING & BULLS/BEARS */
     let _bbFilterBulls = 'all';
     let _bbFilterBears = 'all';
@@ -8404,6 +9220,7 @@
       if (type === 'fut_spikes') { _fsRender(); _fsStartPoll(); return; }
       else { _fsStopPoll(); }
       if (type === 'prem' || type === 'brk_events') { renderAlerts(); return; }
+      if (type === 'premgainv1') { renderPremGainV1(); return; }
       if (type === 'bb') { renderBBView(); return; }
       if (type === 'ema_conv') { renderEMAConv(); return; }
       if (type === 'oi2') {

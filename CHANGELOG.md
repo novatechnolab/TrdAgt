@@ -1,4 +1,96 @@
 
+## 2026-10-27 — 🔥 360 Command Center: PremGain v1 Hot Panel (Velocity Surge Ranking)
+
+**Session Goal:** Utilize the 30% empty space in the `PremGain v1` tab to create a live **Hot Panel** displaying the fastest growing premiums in terms of % and time, ordered first by velocity and growth with a qualification threshold of $\ge 15\%$ gain within 5 minutes.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Summary:**
+- **Hot Panel Container (30% Space):** Replaced the empty right pane (`#premgainv1-empty-space`) with a styled, responsive Hot Panel featuring a sticky header, live surging count badge (`#premgainv1-hot-count`), threshold indicator (`≥15% in 5m`), and a scrollable card feed (`#premgainv1-hot-list`).
+- **Velocity & Rolling Window Engine (`renderPremHotPanel`):**
+  - Implemented an in-memory rolling price buffer `_premTickRing` capturing timestamped tick pairs (`{ ltp, ts }`) with automatic pruning beyond 10 minutes.
+  - Calculated time delta $\Delta t$ and percent surge $\Delta \text{Gain} = \frac{\text{LTP} - \text{Base}}{\text{Base}} \times 100$ across active board contracts within the 5-minute window.
+  - Merged real-time scanner alerts from `PREM_ALERTS` that recorded $\ge 15\%$ spike within the last 5 minutes.
+  - Ordered candidates descending by growth rate and velocity: $(\text{Gain} \% \times \text{Velocity})$.
+- **Interactive Card UI:**
+  - Displays rank badge (`#1`, `#2`), symbol, strike, `CE`/`PE` pill, timestamp, surge metric (`+X.X% in Ym`), velocity (`⚡ X.X%/m`), current LTP, price flow (`₹old → ₹ltp`), and total day gain.
+  - Hover highlights, symbol flash trigger on the main board, and click-to-open milestone timeline modal.
+- **Zero Mock / Zero Synthetic Data Discipline:** Explicit fallback state rendered when no contracts meet the $\ge 15\%$ in $\le 5$m surge threshold (`⚡ No Surging Premiums. Waiting for live contracts surging ≥15% within 5m. Monitoring N active contracts`).
+- **Light/Dark Theme System Alignment:**
+  - Integrated Hot Panel with 360 Command Center's global theme system via dedicated CSS classes (`.hot-panel-wrap`, `.hot-panel-hdr`, `.hot-card`, `.hot-surge-pill`, `.hot-card-flow`).
+  - Switched from hardcoded dark colors to dynamic CSS variables (`var(--card)`, `var(--card2)`, `var(--th-bg)`, `var(--b)`, `var(--t1)`, `var(--t2)`, `var(--acc)`).
+  - Added full light theme overrides under `[data-theme="light"]` for high-contrast visibility.
+  - Linked `setTheme()` to re-render `renderPremGainV1Board()` on theme toggle for instantaneous visual switching.
+- **Column Proportion Optimization (Fix TF & GAIN% Overlap):**
+  - Compressed unused empty space in `PREM` column from `20%` down to `14.5%`, `START PREM` from `10%` to `8.5%`, and `CURRENT PREM` from `10%` to `8.5%`.
+  - Reallocated freed width to `TF` (expanded from `9%` to `12.5%`) and `GAIN%` (expanded from `9%` to `13.5%`), completely eliminating badge clipping and number overlap even with 5-digit gain surges.
+  - Expanded `SYMBOL` column from `10%` to `14%` to prevent ticker truncation.
+- **PremGain v1 Mobile Ergonomics:**
+  - Added targeted mobile media query (`max-width: 767px`) specifically for `#premgainv1-panel`: on mobile devices, seamlessly switches from a rigid horizontal 70%/30% split to a vertical stack (`#premgainv1-table-pane` on top with horizontal scrolling, and `#premgainv1-empty-space.hot-panel-wrap` below with full width and touch ergonomics $\ge 40\text{px}$).
+  - Strictly isolated to `premgainv1`: zero impact on desktop layout or any other tabs.
+- **Universal Ultra-Lean Modern Scrollbars:**
+  - Implemented universal 4px slim scrollbars across all table containers, feeds, card lists, and modals via `* { scrollbar-width: thin; }` and `::-webkit-scrollbar { width: 4px; height: 4px; }`.
+  - Replaced opaque grey gutters with transparent tracks and floating subtle thumbs (`rgba(255, 255, 255, 0.16)` on Dark, `rgba(0, 0, 0, 0.18)` on Light) with interactive accent highlight on hover/drag.
+  - Eliminated default 14–17px desktop browser scrollbars, maximizing screen real estate for dense terminal data.
+- **Pure HTML/Client-Side Change:** Zero backend modification, 100% presentation-layer implementation utilizing existing cached and polled data.
+
+**Agent Reuse Decision:** Pure presentation layer addition; no agent code was modified.
+
+---
+
+## 2026-10-27 — 📈 360 Command Center: Added Prem Gain Tab (premgainv1)
+
+**Session Goal:** Add a new tab `premgainv1` in 360 Command Center to display option premium contracts in a flat, non-grouped list ordered by GAIN% descending, featuring columns: PREM (matching option contract card layout), SPOT%, FUT B/U, OI%, TF, GAIN%, Score, and Symbol.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Summary:**
+- **Tab Registration:** Added `🔥 PremGain v1` tab button directly to the **Unified Master Board** filter bar (`.fb`) right next to `🔥 PremGain` with `fil('premgainv1', this)` and `renderPremGainV1Board()`. Also added `📈 Prem Gain` tab in `#atabs`.
+- **Flat Aggregation & Ordering:** In `renderPremGainV1()`, aggregated option contracts from both `STOCKS` (option gainers board contracts across all symbols) and `PREM_ALERTS` without grouping by symbol, sorted strictly descending by `gain_pct`.
+- **Screenshot-Accurate Columns:**
+- **3-Way PREM Split & Full Column Sorting:**
+  - Split `PREM` into 3 separate sortable columns: `PREM` (layer tag, strike `₹2,340`, `[CE]`/`[PE]` pill), `START PREM` (`₹open_prem`), and `CURRENT PREM` (`₹ltp` with click-to-open milestone timeline modal).
+  - Wired interactive sorting across all 11 columns (`#`, `PREM`, `START PREM`, `CURRENT PREM`, `SPOT%`, `FUT B/U`, `OI%`, `TF`, `GAIN%`, `SCORE`, `SYMBOL`) with ascending/descending toggles.
+- **70% / 30% Screen Space Split (Exclusive to PremGain v1):**
+  - Integrated `#premgainv1-panel` with a dual-pane flex layout: left 70% width for the 11-column table with exact column proportions, and right 30% width preserved as clean empty space.
+  - Fully isolated: all other tabs (`PremGain`, `Futures Buildup`, `NSE Heatmap`, etc.) retain full 100% width.
+- **Pure HTML/Client-Side Change:** Zero backend modification, 100% presentation-layer implementation utilizing existing cached and polled data.
+
+**Agent Reuse Decision:** Pure presentation layer addition; no agent code was modified.
+
+---
+
+## 2026-10-27 — 🔬 360 Command Center OI Scanner & 📊 Quarterly Results Analyzer Fixes
+
+**Session Goal:** 
+1. Add Market Bias and Book Depth columns to the 360 Command Center OI Scanner tab matching their presentation in Futures Buildup, with full sorting support and responsive horizontal scrolling.
+2. Fix `SyntaxError: Unexpected token '<'` in Quarterly Results Analyzer (`fno-res-analyzer`) caused by missing `beautifulsoup4` dependency in `.venv`.
+
+**Files Changed:**
+- `app/backend/confluence_scanner.py`
+- `app/360-command-center.html`
+- `app/backend/server.py`
+- `app/fno-res-analyzer.html`
+- `requirements.txt`
+- `CHANGELOG.md`
+
+**Summary:**
+- **OI Scanner (360 Command Center):**
+  - **Backend (`confluence_scanner.py`):** Added in-memory pass-through of `mkt_bias` and `book_strength` from existing `fut_cache_stocks` into the `results` payload in `scan_all_stocks()`. Zero additional Kite API calls incurred.
+  - **Frontend (`360-command-center.html`):** Added sortable column headers `MKT BIAS ↕` and `BOOK DEPTH ↕` right after `Fut ↕`, responsive horizontal scroll on `#cf-table-wrap`, sort rankings (`_biasOrd`, `_bookOrd`), and badge rendering with `STOCKS` fallback.
+- **Quarterly Results Analyzer (`fno-res-analyzer`):**
+  - **Dependency Fix:** Installed `beautifulsoup4==4.15.0` and `lxml==6.1.3` in `.venv` and updated `requirements.txt`.
+  - **Backend Hardening (`server.py`):** Added safe exception handling and `html.parser` fallback in `_fetch_screener_quarterly()` to guarantee structured failure responses instead of unhandled 500 HTML error pages.
+  - **Frontend Hardening (`fno-res-analyzer.html`):** Added `if (!resp.ok)` validation in `runAnalysis()` before `resp.json()` to display human-readable HTTP errors rather than JSON syntax crashes.
+
+**Agent Reuse Decision:** Extended existing isolated functions and presentation layers; zero agent code modified.
+
+---
+
 ## 2026-10-20 — 🏹 OI Heatmap & Layer 1: Implemented Option B Directional Delta Badges (No Background Flash)
 
 **Session Goal:** Replace cell background color flashing with Option B live directional delta arrows (`▲`/`▼`) to prevent visual conflict with the permanent Call (green) / Put (red) heatmap concentration backgrounds.

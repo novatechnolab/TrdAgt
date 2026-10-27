@@ -557,6 +557,12 @@ async function runAnalysis(forceRefresh){
   resultsBody.innerHTML=`<tr><td colspan="19" class="empty"><span class="spinner"></span> Working...</td></tr>`;
   try{
     const resp=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbols,force_refresh:forceRefresh})});
+    if(!resp.ok){
+      const errText = await resp.text();
+      let errMsg = `Server error (HTTP ${resp.status})`;
+      try { const errJson = JSON.parse(errText); if (errJson.error) errMsg = errJson.error; } catch(_) {}
+      throw new Error(errMsg);
+    }
     const data=await resp.json();
     if(!Array.isArray(data)||data.length===0){
       resultsBody.innerHTML=`<tr><td colspan="19" class="empty">No results returned.</td></tr>`;

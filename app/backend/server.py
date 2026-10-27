@@ -11367,7 +11367,11 @@ def _fetch_screener_quarterly(symbol):
     """Fetch quarterly P&L rows from screener.in.
     Returns all rows needed for Tier 1-4 institutional analysis."""
     import requests
-    from bs4 import BeautifulSoup
+    try:
+        from bs4 import BeautifulSoup
+    except Exception as e:
+        logging.warning(f"[_fetch_screener_quarterly] bs4 import failed: {e}")
+        return None
     for variant in ("consolidated", ""):
         url = f"https://www.screener.in/company/{symbol}/{variant}/".rstrip("/") + "/"
         try:
@@ -11375,7 +11379,14 @@ def _fetch_screener_quarterly(symbol):
         except Exception:
             continue
         if resp.status_code != 200: continue
-        soup = BeautifulSoup(resp.text, "lxml")
+        try:
+            soup = BeautifulSoup(resp.text, "lxml")
+        except Exception:
+            try:
+                soup = BeautifulSoup(resp.text, "html.parser")
+            except Exception as pe:
+                logging.warning(f"[_fetch_screener_quarterly] HTML parsing failed for {symbol}: {pe}")
+                continue
         section = soup.find("section", {"id": "quarters"})
         if not section: continue
         table = section.find("table")
