@@ -11941,6 +11941,72 @@ def api_res_lookup():
     d["guidance"]      = ann[1] if ann else None
     return jsonify(d)
 
+@app.route("/api/res-report", methods=["GET"])
+def api_res_report():
+    """Returns stored quarterly results report filtered by quarter/year.
+    Columns returned: symbol, quarter, verdict, why (reasons).
+    Query params:
+      quarter - exact quarter label (e.g. 'Sep 2026', 'Jun 2026')
+      q       - Q1/Q2/Q3/Q4
+      fy      - 2-digit FY (e.g. '26', '27')
+    """
+    quarter = (request.args.get("quarter") or "").strip()
+    q_code  = (request.args.get("q") or "").strip().upper()
+    fy_raw  = (request.args.get("fy") or "").strip()
+
+    conn = sqlite3.connect(RES_DB_PATH)
+    try:
+        distinct_quarters = [
+            r[0] for r in conn.execute(
+                "SELECT DISTINCT quarter_label FROM results_cache WHERE quarter_label IS NOT NULL AND quarter_label != '' ORDER BY quarter_label DESC"
+            ).fetchall()
+        ]
+
+        if quarter and quarter != "ALL":
+            rows = conn.execute(
+                "SELECT symbol, quarter_label, verdict, reasons, fetched_at FROM results_cache WHERE quarter_label=? ORDER BY symbol ASC",
+                (quarter,)
+            ).fetchall()
+        elif q_code in _RES_Q_MAP and fy_raw:
+            month_prefix, yr_offset = _RES_Q_MAP[q_code]
+            try:
+                fy = int(fy_raw)
+                full_fy = (2000 + fy) if fy < 100 else fy
+                cal_year = full_fy + yr_offset
+                pattern = f"{month_prefix} {cal_year}%"
+                rows = conn.execute(
+                    "SELECT symbol, quarter_label, verdict, reasons, fetched_at FROM results_cache WHERE quarter_label LIKE ? ORDER BY symbol ASC",
+                    (pattern,)
+                ).fetchall()
+            except ValueError:
+                rows = []
+        else:
+            rows = conn.execute(
+                "SELECT symbol, quarter_label, verdict, reasons, fetched_at FROM results_cache ORDER BY quarter_label DESC, symbol ASC"
+            ).fetchall()
+
+        out = []
+        for r in rows:
+            reasons_list = []
+            if r[3]:
+                try:
+                    reasons_list = json.loads(r[3])
+                except Exception:
+                    reasons_list = [str(r[3])]
+            out.append({
+                "symbol": r[0],
+                "quarter": r[1],
+                "verdict": r[2] or "N/A",
+                "why": reasons_list,
+                "fetched_at": r[4],
+            })
+        return jsonify({"quarters": distinct_quarters, "results": out})
+    except Exception as e:
+        logging.warning(f"[/api/res-report] Error: {e}")
+        return jsonify({"quarters": [], "results": [], "error": str(e)}), 500
+    finally:
+        conn.close()
+
 @app.route("/api/analyze", methods=["POST"])
 def api_res_analyze():
     body          = request.get_json(force=True) or {}

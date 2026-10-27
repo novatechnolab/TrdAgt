@@ -127,6 +127,21 @@
   .srch-card-hdr { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:var(--panel-2); border-bottom:1px solid var(--border); flex-wrap:wrap; gap:8px; }
   .srch-not-found { padding:16px 14px; color:var(--amber); font-size:12px; display:flex; align-items:center; gap:10px; background:#fffbeb; border-top:2px solid #fde68a; }
   .srch-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px; padding:14px; background:#f8fafc; }
+
+  /* ─── Top Tabs ─── */
+  .res-tabs { display:flex; gap:8px; margin-bottom:16px; border-bottom:2px solid var(--border); padding-bottom:10px; }
+  .res-tab-btn { font-family:var(--mono); font-size:12px; font-weight:700; padding:8px 16px; border-radius:6px; border:1px solid var(--border); background:var(--panel-2); color:var(--dim); cursor:pointer; transition:all .15s ease; }
+  .res-tab-btn:hover { color:var(--text); border-color:var(--border-strong); }
+  .res-tab-btn.active { background:var(--cyan); color:#ffffff; border-color:var(--cyan); box-shadow:0 1px 3px rgba(2,132,199,.25); }
+
+  /* ─── Executive Report Table ─── */
+  .report-table { width:100%; min-width:800px; border-collapse:collapse; font-size:12px; }
+  .report-table thead th { background:#f8fafc; color:var(--dim); font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; padding:10px 14px; border-bottom:2px solid var(--border-strong); position:sticky; top:0; z-index:5; }
+  .report-table tbody td { padding:10px 14px; border-bottom:1px solid var(--border); vertical-align:top; }
+  .report-table tbody tr:hover { background:#f8fafc; }
+  .report-why-list { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:4px; font-size:11.5px; line-height:1.45; }
+  .report-why-item { display:flex; align-items:flex-start; gap:6px; color:var(--text); }
+  .report-why-bullet { color:var(--cyan); font-weight:700; flex-shrink:0; }
 </style>
 </head>
 <body>
@@ -142,92 +157,148 @@
 </header>
 
 <main>
-  <div class="panel">
-    <h2>Stock List</h2>
-    <div class="input-row">
-      <textarea id="symbolInput" placeholder="Paste NSE symbols, comma or newline separated&#10;e.g. COALINDIA, BEL, TATAPOWER, HUDCO, COFORGE, CANBK"></textarea>
-      <div class="btn-col">
-        <button class="primary" id="analyzeBtn">&#9654; Analyze</button>
-        <button id="refreshBtn" title="Ignore cache, force re-fetch">&#8635; Force Refresh</button>
-        <button id="fnoOnlyBtn" title="Load full tracked F&O universe">Load F&amp;O List</button>
+  <!-- ══ Top Tab Switcher ══ -->
+  <div class="res-tabs">
+    <button class="res-tab-btn active" id="tabBtnDetailed" onclick="switchMainTab('detailed')">📊 Detailed Analysis (19 Cols)</button>
+    <button class="res-tab-btn" id="tabBtnReport" onclick="switchMainTab('report')">📋 Executive Quarterly Report (Symbol, Quarter, Verdict, Why)</button>
+  </div>
+
+  <!-- ═════════ TAB 1: DETAILED VIEW (EXISTING) ═════════ -->
+  <div id="detailedView">
+    <div class="panel">
+      <h2>Stock List</h2>
+      <div class="input-row">
+        <textarea id="symbolInput" placeholder="Paste NSE symbols, comma or newline separated&#10;e.g. COALINDIA, BEL, TATAPOWER, HUDCO, COFORGE, CANBK"></textarea>
+        <div class="btn-col">
+          <button class="primary" id="analyzeBtn">&#9654; Analyze</button>
+          <button id="refreshBtn" title="Ignore cache, force re-fetch">&#8635; Force Refresh</button>
+          <button id="fnoOnlyBtn" title="Load full tracked F&O universe">Load F&amp;O List</button>
+        </div>
+      </div>
+      <div class="hint">Works for any quarter &mdash; always shows screener.in's <b>latest reported column</b>. Cached results reused if fetched within 6h. <b>Click any row</b> to expand full tier breakdown. Enter Est. PAT for Beat/Miss badge. Click Guidance to toggle and save.</div>
+      <div class="progress" id="progressLine"></div>
+    </div>
+
+    <div class="panel" style="padding:10px 16px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;background:var(--panel-2);">
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <label style="font-weight:600;color:var(--cyan);font-size:11px;text-transform:uppercase;">Filter Quarter:</label>
+          <select id="quarterFilter" onchange="applyFilters()" style="background:var(--panel);border:1px solid var(--border);color:var(--cyan);font-family:var(--mono);font-size:12px;padding:5px 10px;border-radius:4px;outline:none;cursor:pointer;font-weight:600;">
+            <option value="ALL">All Quarters</option>
+            <option value="Q1">Q1 (June Quarter)</option>
+            <option value="Q2">Q2 (September Quarter)</option>
+            <option value="Q3">Q3 (December Quarter)</option>
+            <option value="Q4">Q4 (March Quarter)</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <label style="font-weight:600;color:var(--dim);font-size:11px;text-transform:uppercase;">Filter Verdict:</label>
+          <select id="verdictFilter" onchange="applyFilters()" style="background:var(--panel);border:1px solid var(--border);color:var(--text);font-family:var(--mono);font-size:12px;padding:5px 10px;border-radius:4px;outline:none;cursor:pointer;">
+            <option value="ALL">All Verdicts</option>
+            <option value="Strong Positive">Strong Positive</option>
+            <option value="Positive">Positive</option>
+            <option value="Neutral">Neutral</option>
+            <option value="Negative">Negative</option>
+            <option value="Strong Negative">Strong Negative</option>
+          </select>
+        </div>
+      </div>
+      <div id="filterCount" style="font-size:11px;color:var(--dim);">Idle</div>
+    </div>
+
+    <div class="table-container">
+      <table id="resultsTable">
+        <thead>
+           <tr>
+            <th class="sortable" onclick="sortBy('symbol')">Symbol <span class="sort-icon" id="sort-symbol">&#8597;</span></th>
+            <th class="sortable" onclick="sortBy('quarter')">Quarter <span class="sort-icon" id="sort-quarter">&#8597;</span></th>
+            <!-- Tier 1: Margin/Estimates — primary sentiment drivers -->
+            <th class="t1 sortable" onclick="sortBy('opm')" title="EBITDA Margin % (OPM) — T1: first ratio institutions check">EBITDA Mgn% <span class="sort-icon" id="sort-opm">&#8597;</span></th>
+            <th class="t1 sortable" onclick="sortBy('opm_yoy_delta')" title="EBITDA Margin expansion/contraction YoY in percentage points — highest scoring weight">EBITDA&#916; pts <span class="sort-icon" id="sort-opm_yoy_delta">&#8597;</span></th>
+            <th class="t1 sortable" onclick="sortBy('pat_margin')" title="PAT Margin % — bottom-line quality, T1">PAT Mgn% <span class="sort-icon" id="sort-pat_margin">&#8597;</span></th>
+            <th class="t1 sortable" onclick="sortBy('pat_margin_yoy')" title="PAT Margin delta YoY in percentage points (not PAT growth %) — T1">PATMgn&#916; pts <span class="sort-icon" id="sort-pat_margin_yoy">&#8597;</span></th>
+            <th class="t1" title="Enter consensus estimate PAT (Cr) — Beat/Miss % auto-computed vs Actual PAT">Est. PAT (Cr)</th>
+            <th class="t1" title="Management guidance revision — ↑ Upgrade / → Maintain / ↓ Cut — click to cycle, saved to DB">Mgmt Guidance</th>
+            <!-- Tier 2: Revenue & PAT — core quality validation -->
+            <th class="t2 sortable" onclick="sortBy('revenue')" title="Net Sales / Revenue (Cr) — T2">Revenue (Cr) <span class="sort-icon" id="sort-revenue">&#8597;</span></th>
+            <th class="t2 sortable" onclick="sortBy('revenue_yoy')" title="Revenue YoY growth % — T2 (preferred over QoQ, strips seasonality)">Rev YoY% <span class="sort-icon" id="sort-revenue_yoy">&#8597;</span></th>
+            <th class="t2 sortable" onclick="sortBy('net_profit')" title="Reported PAT (Cr) — cross-check against Other Income before trusting">PAT (Cr) <span class="sort-icon" id="sort-net_profit">&#8597;</span></th>
+            <th class="t2 sortable" onclick="sortBy('profit_yoy')" title="PAT YoY growth % — T2 (distinct from PAT Margin delta in T1)">PAT YoY% <span class="sort-icon" id="sort-profit_yoy">&#8597;</span></th>
+            <!-- Tier 3: Quality filter — catch low-quality beats -->
+            <th class="t3 sortable" onclick="sortBy('other_income_pct')" title="Other Income as % of Revenue — T3: institutions strip this to get normalized PAT">OtherInc/Rev% <span class="sort-icon" id="sort-other_income_pct">&#8597;</span></th>
+            <th class="t3 sortable" onclick="sortBy('finance_cost_yoy')" title="Finance Cost YoY change % — T3: rising = leverage eating into PAT">FinCost YoY% <span class="sort-icon" id="sort-finance_cost_yoy">&#8597;</span></th>
+            <!-- Tier 4: Context — derived/modelling inputs, lower institutional weight -->
+            <th class="t4 sortable" onclick="sortBy('eps')" title="EPS (Rs) — derived from PAT; institutions look at drivers behind it, not EPS in isolation">EPS (Rs) <span class="sort-icon" id="sort-eps">&#8597;</span></th>
+            <th class="t4 sortable" onclick="sortBy('eps_yoy')" title="EPS YoY growth % — T4">EPS YoY% <span class="sort-icon" id="sort-eps_yoy">&#8597;</span></th>
+            <th class="t4 sortable" onclick="sortBy('depreciation')" title="Depreciation (Cr) — T4: modelling input; relevant if sudden spike signals major capex cycle">Dep'n (Cr) <span class="sort-icon" id="sort-depreciation">&#8597;</span></th>
+            <!-- Verdict -->
+            <th class="sortable" onclick="sortBy('verdict')">Verdict <span class="sort-icon" id="sort-verdict">&#8597;</span></th>
+            <th>Why</th>
+          </tr>
+        </thead>
+        <tbody id="resultsBody">
+          <tr><td colspan="19" class="empty">Paste symbols above and click Analyze, or click "Load F&amp;O List".</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="legend">
+      <span><span class="swatch" style="background:var(--cyan)"></span> T1: Margin + Estimates</span>
+      <span><span class="swatch" style="background:var(--green)"></span> T2: Revenue / PAT</span>
+      <span><span class="swatch" style="background:var(--amber)"></span> T3: Quality Filter</span>
+      <span><span class="swatch" style="background:var(--purple)"></span> T4: Context</span>
+      <span>&#9888; = Low-quality beat flag &nbsp;|&nbsp; &#8593; Upgrade / &#8594; Maintain / &#8595; Cut = Guidance</span>
+      <span><span class="swatch" style="background:var(--green)"></span> Strong Positive / Positive</span>
+      <span><span class="swatch" style="background:var(--red)"></span> Negative / Strong Negative</span>
+      <span><span class="swatch" style="background:var(--dim)"></span> Not yet reported / fetch failed</span>
+    </div>
+  </div>
+
+  <!-- ═════════ TAB 2: EXECUTIVE REPORT VIEW (STORED DB DATA) ═════════ -->
+  <div id="reportView" style="display:none;">
+    <div class="panel" style="padding:14px 18px;margin-bottom:14px;background:var(--panel-2);">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <!-- Filter by Stored Quarter -->
+          <div style="display:flex;align-items:center;gap:6px;">
+            <label style="font-weight:700;color:var(--cyan);font-size:11px;text-transform:uppercase;">Stored Quarter:</label>
+            <select id="reportQuarterSel" onchange="fetchReportData()" style="background:var(--panel);border:1px solid var(--border);color:var(--cyan);font-family:var(--mono);font-size:12px;padding:6px 12px;border-radius:4px;outline:none;cursor:pointer;font-weight:700;">
+              <option value="ALL">Loading Quarters...</option>
+            </select>
+          </div>
+          <!-- Filter by Verdict -->
+          <div style="display:flex;align-items:center;gap:6px;">
+            <label style="font-weight:700;color:var(--dim);font-size:11px;text-transform:uppercase;">Verdict:</label>
+            <select id="reportVerdictSel" onchange="applyReportFilters()" style="background:var(--panel);border:1px solid var(--border);color:var(--text);font-family:var(--mono);font-size:12px;padding:6px 10px;border-radius:4px;outline:none;cursor:pointer;">
+              <option value="ALL">All Verdicts</option>
+              <option value="Strong Positive">Strong Positive</option>
+              <option value="Positive">Positive</option>
+              <option value="Neutral">Neutral</option>
+              <option value="Negative">Negative</option>
+              <option value="Strong Negative">Strong Negative</option>
+            </select>
+          </div>
+          <button class="primary" onclick="fetchReportData()" style="padding:6px 14px;">&#8635; Refresh Report</button>
+        </div>
+        <div id="reportCount" style="font-size:12px;color:var(--dim);font-weight:600;">Loading...</div>
       </div>
     </div>
-    <div class="hint">Works for any quarter &mdash; always shows screener.in's <b>latest reported column</b>. Cached results reused if fetched within 6h. <b>Click any row</b> to expand full tier breakdown. Enter Est. PAT for Beat/Miss badge. Click Guidance to toggle and save.</div>
-    <div class="progress" id="progressLine"></div>
-  </div>
 
-  <div class="panel" style="padding:10px 16px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;background:var(--panel-2);">
-    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-      <div style="display:flex;align-items:center;gap:6px;">
-        <label style="font-weight:600;color:var(--cyan);font-size:11px;text-transform:uppercase;">Filter Quarter:</label>
-        <select id="quarterFilter" onchange="applyFilters()" style="background:var(--panel);border:1px solid var(--border);color:var(--cyan);font-family:var(--mono);font-size:12px;padding:5px 10px;border-radius:4px;outline:none;cursor:pointer;font-weight:600;">
-          <option value="ALL">All Quarters</option>
-          <option value="Q1">Q1 (June Quarter)</option>
-          <option value="Q2">Q2 (September Quarter)</option>
-          <option value="Q3">Q3 (December Quarter)</option>
-          <option value="Q4">Q4 (March Quarter)</option>
-        </select>
-      </div>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <label style="font-weight:600;color:var(--dim);font-size:11px;text-transform:uppercase;">Filter Verdict:</label>
-        <select id="verdictFilter" onchange="applyFilters()" style="background:var(--panel);border:1px solid var(--border);color:var(--text);font-family:var(--mono);font-size:12px;padding:5px 10px;border-radius:4px;outline:none;cursor:pointer;">
-          <option value="ALL">All Verdicts</option>
-          <option value="Strong Positive">Strong Positive</option>
-          <option value="Positive">Positive</option>
-          <option value="Neutral">Neutral</option>
-          <option value="Negative">Negative</option>
-          <option value="Strong Negative">Strong Negative</option>
-        </select>
-      </div>
+    <div class="table-container">
+      <table class="report-table" id="reportTable">
+        <thead>
+          <tr>
+            <th class="sortable" onclick="sortReportBy('symbol')" style="width:14%;">Symbol <span class="sort-icon" id="rsort-symbol">&#8597;</span></th>
+            <th class="sortable" onclick="sortReportBy('quarter')" style="width:16%;">Quarter <span class="sort-icon" id="rsort-quarter">&#8597;</span></th>
+            <th class="sortable" onclick="sortReportBy('verdict')" style="width:18%;">Verdict <span class="sort-icon" id="rsort-verdict">&#8597;</span></th>
+            <th style="width:52%;">Why (Scoring Rationale)</th>
+          </tr>
+        </thead>
+        <tbody id="reportBody">
+          <tr><td colspan="4" class="empty"><span class="spinner"></span> Loading stored quarterly report...</td></tr>
+        </tbody>
+      </table>
     </div>
-    <div id="filterCount" style="font-size:11px;color:var(--dim);">Idle</div>
-  </div>
-
-  <div class="table-container">
-    <table id="resultsTable">
-      <thead>
-         <tr>
-          <th class="sortable" onclick="sortBy('symbol')">Symbol <span class="sort-icon" id="sort-symbol">&#8597;</span></th>
-          <th class="sortable" onclick="sortBy('quarter')">Quarter <span class="sort-icon" id="sort-quarter">&#8597;</span></th>
-          <!-- Tier 1: Margin/Estimates — primary sentiment drivers -->
-          <th class="t1 sortable" onclick="sortBy('opm')" title="EBITDA Margin % (OPM) — T1: first ratio institutions check">EBITDA Mgn% <span class="sort-icon" id="sort-opm">&#8597;</span></th>
-          <th class="t1 sortable" onclick="sortBy('opm_yoy_delta')" title="EBITDA Margin expansion/contraction YoY in percentage points — highest scoring weight">EBITDA&#916; pts <span class="sort-icon" id="sort-opm_yoy_delta">&#8597;</span></th>
-          <th class="t1 sortable" onclick="sortBy('pat_margin')" title="PAT Margin % — bottom-line quality, T1">PAT Mgn% <span class="sort-icon" id="sort-pat_margin">&#8597;</span></th>
-          <th class="t1 sortable" onclick="sortBy('pat_margin_yoy')" title="PAT Margin delta YoY in percentage points (not PAT growth %) — T1">PATMgn&#916; pts <span class="sort-icon" id="sort-pat_margin_yoy">&#8597;</span></th>
-          <th class="t1" title="Enter consensus estimate PAT (Cr) — Beat/Miss % auto-computed vs Actual PAT">Est. PAT (Cr)</th>
-          <th class="t1" title="Management guidance revision — ↑ Upgrade / → Maintain / ↓ Cut — click to cycle, saved to DB">Mgmt Guidance</th>
-          <!-- Tier 2: Revenue & PAT — core quality validation -->
-          <th class="t2 sortable" onclick="sortBy('revenue')" title="Net Sales / Revenue (Cr) — T2">Revenue (Cr) <span class="sort-icon" id="sort-revenue">&#8597;</span></th>
-          <th class="t2 sortable" onclick="sortBy('revenue_yoy')" title="Revenue YoY growth % — T2 (preferred over QoQ, strips seasonality)">Rev YoY% <span class="sort-icon" id="sort-revenue_yoy">&#8597;</span></th>
-          <th class="t2 sortable" onclick="sortBy('net_profit')" title="Reported PAT (Cr) — cross-check against Other Income before trusting">PAT (Cr) <span class="sort-icon" id="sort-net_profit">&#8597;</span></th>
-          <th class="t2 sortable" onclick="sortBy('profit_yoy')" title="PAT YoY growth % — T2 (distinct from PAT Margin delta in T1)">PAT YoY% <span class="sort-icon" id="sort-profit_yoy">&#8597;</span></th>
-          <!-- Tier 3: Quality filter — catch low-quality beats -->
-          <th class="t3 sortable" onclick="sortBy('other_income_pct')" title="Other Income as % of Revenue — T3: institutions strip this to get normalized PAT">OtherInc/Rev% <span class="sort-icon" id="sort-other_income_pct">&#8597;</span></th>
-          <th class="t3 sortable" onclick="sortBy('finance_cost_yoy')" title="Finance Cost YoY change % — T3: rising = leverage eating into PAT">FinCost YoY% <span class="sort-icon" id="sort-finance_cost_yoy">&#8597;</span></th>
-          <!-- Tier 4: Context — derived/modelling inputs, lower institutional weight -->
-          <th class="t4 sortable" onclick="sortBy('eps')" title="EPS (Rs) — derived from PAT; institutions look at drivers behind it, not EPS in isolation">EPS (Rs) <span class="sort-icon" id="sort-eps">&#8597;</span></th>
-          <th class="t4 sortable" onclick="sortBy('eps_yoy')" title="EPS YoY growth % — T4">EPS YoY% <span class="sort-icon" id="sort-eps_yoy">&#8597;</span></th>
-          <th class="t4 sortable" onclick="sortBy('depreciation')" title="Depreciation (Cr) — T4: modelling input; relevant if sudden spike signals major capex cycle">Dep'n (Cr) <span class="sort-icon" id="sort-depreciation">&#8597;</span></th>
-          <!-- Verdict -->
-          <th class="sortable" onclick="sortBy('verdict')">Verdict <span class="sort-icon" id="sort-verdict">&#8597;</span></th>
-          <th>Why</th>
-        </tr>
-      </thead>
-      <tbody id="resultsBody">
-        <tr><td colspan="19" class="empty">Paste symbols above and click Analyze, or click "Load F&amp;O List".</td></tr>
-      </tbody>
-    </table>
-  </div>
-
-  <div class="legend">
-    <span><span class="swatch" style="background:var(--cyan)"></span> T1: Margin + Estimates</span>
-    <span><span class="swatch" style="background:var(--green)"></span> T2: Revenue / PAT</span>
-    <span><span class="swatch" style="background:var(--amber)"></span> T3: Quality Filter</span>
-    <span><span class="swatch" style="background:var(--purple)"></span> T4: Context</span>
-    <span>&#9888; = Low-quality beat flag &nbsp;|&nbsp; &#8593; Upgrade / &#8594; Maintain / &#8595; Cut = Guidance</span>
-    <span><span class="swatch" style="background:var(--green)"></span> Strong Positive / Positive</span>
-    <span><span class="swatch" style="background:var(--red)"></span> Negative / Strong Negative</span>
-    <span><span class="swatch" style="background:var(--dim)"></span> Not yet reported / fetch failed</span>
   </div>
 
   <!-- ─── DB Search Panel ──────────────────────────────────────────────── -->
@@ -713,6 +784,154 @@ function clearDbSearch(){
   srchStatus.textContent='';
   srchStatus.style.color='var(--dim)';
   document.getElementById('srchSym').focus();
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// ─── TAB 2: EXECUTIVE QUARTERLY REPORT (STORED DB DATA) ───────────────────
+// ═════════════════════════════════════════════════════════════════════════
+
+let _activeMainTab = 'detailed';
+let _reportData = [];
+let _reportQuarters = [];
+let _reportSortCol = 'symbol';
+let _reportSortDir = 'asc';
+
+function switchMainTab(tab){
+  _activeMainTab = tab;
+  const btnDet = document.getElementById('tabBtnDetailed');
+  const btnRep = document.getElementById('tabBtnReport');
+  const viewDet = document.getElementById('detailedView');
+  const viewRep = document.getElementById('reportView');
+
+  if(tab === 'detailed'){
+    btnDet.classList.add('active');
+    btnRep.classList.remove('active');
+    viewDet.style.display = 'block';
+    viewRep.style.display = 'none';
+  } else {
+    btnRep.classList.add('active');
+    btnDet.classList.remove('active');
+    viewDet.style.display = 'none';
+    viewRep.style.display = 'block';
+    if(!_reportData.length){
+      fetchReportData();
+    }
+  }
+}
+
+async function fetchReportData(){
+  const qSel = document.getElementById('reportQuarterSel');
+  const selectedQuarter = qSel ? qSel.value : 'ALL';
+  const countEl = document.getElementById('reportCount');
+  const bodyEl = document.getElementById('reportBody');
+
+  if(bodyEl) bodyEl.innerHTML = `<tr><td colspan="4" class="empty"><span class="spinner"></span> Fetching quarterly report from database...</td></tr>`;
+  if(countEl) countEl.textContent = 'Querying database...';
+
+  try {
+    const url = `/api/res-report?quarter=${encodeURIComponent(selectedQuarter)}`;
+    const resp = await fetch(url);
+    if(!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+
+    _reportData = data.results || [];
+    _reportQuarters = data.quarters || [];
+
+    // Populate dropdown with distinct quarters from DB if not yet done
+    if(qSel && (qSel.children.length <= 1 || qSel.children[0].value === 'ALL')){
+      qSel.innerHTML = `<option value="ALL">All Quarters (${_reportQuarters.length})</option>` +
+        _reportQuarters.map(q => `<option value="${q}">${q}</option>`).join('');
+      if(selectedQuarter && selectedQuarter !== 'ALL'){
+        qSel.value = selectedQuarter;
+      }
+    }
+
+    applyReportFilters();
+  } catch(e) {
+    if(bodyEl) bodyEl.innerHTML = `<tr><td colspan="4" class="empty" style="color:var(--red);">Failed to load report: ${e.message}</td></tr>`;
+    if(countEl) countEl.textContent = 'Error';
+  }
+}
+
+function applyReportFilters(){
+  const vSel = document.getElementById('reportVerdictSel');
+  const vFilter = vSel ? vSel.value : 'ALL';
+  const countEl = document.getElementById('reportCount');
+
+  let filtered = _reportData.filter(r => {
+    if(vFilter !== 'ALL' && r.verdict !== vFilter) return false;
+    return true;
+  });
+
+  // Sort
+  filtered.sort((a, b) => {
+    let vA = a[_reportSortCol];
+    let vB = b[_reportSortCol];
+    if(typeof vA === 'string') vA = vA.toLowerCase();
+    if(typeof vB === 'string') vB = vB.toLowerCase();
+    if(vA < vB) return _reportSortDir === 'asc' ? -1 : 1;
+    if(vA > vB) return _reportSortDir === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  if(countEl) countEl.textContent = `Showing ${filtered.length} stock(s)`;
+  renderReportTable(filtered);
+}
+
+function renderReportTable(rows){
+  const bodyEl = document.getElementById('reportBody');
+  if(!bodyEl) return;
+
+  if(!rows.length){
+    bodyEl.innerHTML = `<tr><td colspan="4" class="empty">No matching records found for the selected filter.</td></tr>`;
+    return;
+  }
+
+  bodyEl.innerHTML = rows.map(r => {
+    const fnoTag = '<span class="fno-tag">F&amp;O</span>';
+    const whyList = (r.why && r.why.length)
+      ? `<ul class="report-why-list">` + r.why.map(w => `<li class="report-why-item"><span class="report-why-bullet">▪</span><span>${w}</span></li>`).join('') + `</ul>`
+      : '<span class="num-flat">No specific scoring reasons recorded</span>';
+
+    return `<tr>
+      <td>
+        <span class="sym" style="font-size:13px;">${r.symbol}</span>
+        ${fnoTag}
+      </td>
+      <td class="quarter" style="font-size:12px;">${formatQuarterLabel(r.quarter)}</td>
+      <td>
+        <span class="verdict ${verdictClass(r.verdict)}">${r.verdict}</span>
+      </td>
+      <td>${whyList}</td>
+    </tr>`;
+  }).join('');
+}
+
+function sortReportBy(col){
+  if(_reportSortCol === col){
+    _reportSortDir = _reportSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    _reportSortCol = col;
+    _reportSortDir = 'asc';
+  }
+
+  // Update icons
+  ['symbol', 'quarter', 'verdict'].forEach(c => {
+    const icon = document.getElementById(`rsort-${c}`);
+    if(icon){
+      if(c === col){
+        icon.innerHTML = _reportSortDir === 'asc' ? '&#9650;' : '&#9660;';
+        icon.style.opacity = '1';
+        icon.style.color = 'var(--cyan)';
+      } else {
+        icon.innerHTML = '&#8597;';
+        icon.style.opacity = '0.5';
+        icon.style.color = 'inherit';
+      }
+    }
+  });
+
+  applyReportFilters();
 }
 </script>
 </body>

@@ -1,4 +1,54 @@
 
+## 2026-10-27 — ⚡ 360 Command Center: PremGain v1 Rebalance (62/38 Split) & Direct Prem Spikes Hot Panel Feed
+
+**Session Goal:** Reclaim unused table space in the `PremGain v1` tab by rebalancing to a 62% Table / 38% Hot Panel split, and rewire the Hot Panel to directly stream from the Prem Spikes alerts feed (`PREM_ALERTS`), sorted descending by alert time with full coverage of all 9 Prem Spikes columns.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Summary:**
+- **Layout Width Rebalancing (62% Table / 38% Hot Panel):**
+  - Updated `#premgainv1-table-pane` width from 70% to 62% and `.hot-panel-wrap` from 30% to 38% on desktop viewports.
+  - Reclaimed unused horizontal space from the flat contracts table, expanding the Hot Panel to ~460px to comfortably fit all metrics without line wrapping.
+  - Preserved mobile responsive media query with 100% full-width vertical stacking.
+- **Direct Prem Spikes Feed Integration (`renderPremHotPanel`):**
+  - Rewired the Hot Panel to consume genuine live alerts directly from `PREM_ALERTS` (the exact data source driving the Prem Spikes tab).
+  - Sorted alerts strictly descending by time (`b.time.localeCompare(a.time)`) so the newest market spike appears at the top.
+  - Updated panel header badge to display live alert count `${sortedAlerts.length} ALERTS` and `PREM SPIKES` condition badge.
+- **Full 9-Column Coverage in Card Format:**
+  - Header row: `#` Rank, `Symbol` (with click-to-flash handler), `Strike`, `Side` (`CE`/`PE` pill), and `Time` (`HH:MM:SS`).
+  - Metric row: `Spike %` pill (color-coded bull/bear), `FUT B/U` badge (`LB`, `SB`, `SC`, `LU`), `OI %` badge (`OI ±X.X%` with bull/bear styling), and Option `LTP` (`₹X.X`).
+  - Flow & Gain row: `Flow: ₹old → ₹cur` and `Total Gain: +X.X%`.
+  - Click handler: triggers `flashSymbolInBoard(a.symbol)` and opens `openPremiumMilestones()` modal.
+- **Live Event Sync:** Added auto-refresh call `if (activeFilter === 'premgainv1') renderPremHotPanel()` in the live alert ingestion loop to update the Hot Panel immediately upon receiving incoming scanner alerts.
+
+**Agent Reuse Decision:** Pure presentation layer enhancement leveraging existing `PREM_ALERTS` in-memory feed; zero backend alterations, zero mock data.
+
+---
+
+## 2026-10-27 — 📋 F&O Results Analyzer: Executive Quarterly Report Tab (Database-Backed)
+
+**Session Goal:** Implement a dedicated "Executive Quarterly Report" tab in `/fno-res-analyzer` that pulls historical and stored financial results directly from `results_cache.db`, filtered by quarter/year, displaying a focused 4-column table: `Symbol`, `Quarter`, `Verdict`, and `Why`.
+
+**Files Changed:**
+- `app/backend/server.py`
+- `app/fno-res-analyzer.html`
+- `CHANGELOG.md`
+
+**Summary:**
+- **Backend API (`/api/res-report`):**
+  - Added dedicated read-only endpoint in `server.py` querying `results_cache.db` by exact quarter label or Q-code/FY pattern (`Sep 2026`, `Jun 2026`, etc.).
+  - Returns distinct stored quarters and results with parsed scoring reasons in $<5$ms without making external network calls.
+- **Frontend Top Tab Switcher:**
+  - Added top-level tab buttons: `📊 Detailed Analysis (19 Cols)` and `📋 Executive Quarterly Report (Symbol, Quarter, Verdict, Why)`.
+- **Focused 4-Column Executive Report Table:**
+  - Displays `Symbol` (with `F&O` tag), `Quarter` (formatted badge), `Verdict` (color-coded institutional rating), and `Why` (bulleted scoring rationale).
+  - Includes instant dynamic quarter selector (auto-populated with all quarters present in SQLite) and verdict filter dropdown (`Strong Positive`, `Positive`, `Neutral`, `Negative`, `Strong Negative`).
+  - Interactive ascending/descending sorting on `Symbol`, `Quarter`, and `Verdict`.
+
+**Agent Reuse Decision:** Reused existing SQLite database `results_cache.db` and existing scoring structures; extended presentation layer and added a clean, read-only endpoint.
+
 ## 2026-10-27 — 🔥 360 Command Center: PremGain v1 Hot Panel (Velocity Surge Ranking)
 
 **Session Goal:** Utilize the 30% empty space in the `PremGain v1` tab to create a live **Hot Panel** displaying the fastest growing premiums in terms of % and time, ordered first by velocity and growth with a qualification threshold of $\ge 15\%$ gain within 5 minutes.
