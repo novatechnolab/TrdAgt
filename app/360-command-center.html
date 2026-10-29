@@ -13812,16 +13812,34 @@
     .noi-layer-card { background:rgba(16, 32, 65, 0.65); border:1px solid #1e335d; border-radius:6px; padding:8px 10px; margin-bottom:6px; }
     .noi-layer-title { font-size:8.5px; font-weight:700; color:#cbd5e1; text-transform:uppercase; letter-spacing:.06em; margin-bottom:5px; }
     .noi-sec-head { font-size:9px; font-weight:700; color:#cbd5e1; text-transform:uppercase; letter-spacing:.05em; margin:8px 0 4px; border-bottom:1px solid #1e335d; padding-bottom:3px; }
-    .noi-hm-table { width:100%; border-collapse:collapse; font-size:9px; }
-    .noi-hm-table th { color:#94a3b8; font-size:7.5px; font-weight:600; padding:3px 4px; text-transform:uppercase; }
-    .noi-hm-table td { padding:3px 4px; vertical-align:middle; }
-    .noi-hm-table .noi-atm-row td { background:rgba(56,189,248,.1); font-weight:700; }
-    .noi-hm-table .noi-mp-row td { background:rgba(250,204,21,.1); }
+    /* ── OI Chain Heatmap Rich Styles (parity with oi-spurt-scanner) ── */
+    .noi-heatmap-wrap { background:rgba(16, 32, 65, 0.65); border:1px solid #1e335d; border-radius:8px; overflow:hidden; margin-bottom:8px; }
+    .noi-heatmap-header { display:flex; align-items:center; justify-content:space-between; padding:8px 12px; border-bottom:1px solid #1e335d; flex-wrap:wrap; gap:6px; }
+    .noi-hm-title { font-size:10px; font-weight:700; color:#38bdf8; letter-spacing:1px; text-transform:uppercase; }
+    .noi-hm-meta { display:flex; align-items:center; gap:12px; font-size:10px; flex-wrap:wrap; }
+    .noi-hm-meta span { color:#94a3b8; }
+    .noi-hm-meta b { color:#ffffff; font-weight:700; }
+    .noi-hm-legend { display:flex; gap:10px; font-size:9px; padding:4px 12px; border-bottom:1px solid rgba(30, 51, 93, 0.7); flex-wrap:wrap; background:rgba(10, 22, 45, 0.5); }
+    .noi-leg-dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:3px; vertical-align:middle; }
+    .noi-hm-table { width:100%; min-width:840px; border-collapse:collapse; font-size:9.5px; table-layout:auto; }
+    .noi-hm-table th { font-size:7.5px; letter-spacing:.5px; text-transform:uppercase; color:#94a3b8; padding:4px 6px; background:rgba(13, 26, 53, 0.85); border-bottom:1px solid #1e335d; text-align:right; white-space:nowrap; }
+    .noi-hm-table th.noi-strike-th { text-align:center; color:#38bdf8; }
+    .noi-hm-table th.noi-action-th { text-align:left; }
+    .noi-hm-table td { padding:3px 6px; border-bottom:1px solid rgba(30, 51, 93, .35); text-align:right; font-variant-numeric:tabular-nums; transition:background .15s; white-space:nowrap; }
+    .noi-hm-table tr:hover td { background:rgba(56, 189, 248, .04); }
+    .noi-hm-table tr.noi-atm-row td { background:rgba(2, 132, 199, .09); }
+    .noi-hm-table tr.noi-atm-row td.noi-strike-td { color:#38bdf8; }
+    .noi-hm-table tr.noi-mp-row td { background:rgba(217, 119, 6, .09); }
+    .noi-hm-table tr.noi-mp-row td.noi-strike-td { color:#f59e0b; }
+    .noi-hm-table .noi-strike-td { text-align:center; font-weight:700; font-size:10px; color:#ffffff; position:relative; min-width:70px; }
+    .noi-hm-table .noi-action-td { text-align:left; }
     .noi-hm-table .noi-ce-cell { text-align:right; color:#4ade80; }
-    .noi-hm-table .noi-pe-cell { text-align:left; color:#f87171; }
-    .noi-hm-table .noi-strike-td { text-align:center; font-weight:700; color:#ffffff; font-size:9px; padding:0 5px; }
-    .noi-atm-badge { font-size:7px; background:#0284c7; color:#fff; padding:1px 3px; border-radius:2px; margin-right:2px; }
-    .noi-mp-badge-tbl { font-size:7px; background:#ca8a04; color:#fff; padding:1px 3px; border-radius:2px; margin-right:2px; }
+    .noi-hm-table .noi-pe-cell { text-align:right; color:#f87171; }
+    .noi-atm-badge { display:block; font-size:7px; font-weight:700; color:#38bdf8; letter-spacing:.5px; line-height:1; }
+    .noi-mp-badge-tbl { display:block; font-size:7px; font-weight:700; color:#f59e0b; letter-spacing:.5px; line-height:1; }
+    .noi-hm-tfoot tr { background:rgba(13, 26, 53, 0.95); border-top:2px solid rgba(56, 189, 248, .35); position:sticky; bottom:0; z-index:2; }
+    .noi-hm-tfoot td { padding:5px 6px; font-variant-numeric:tabular-nums; border-bottom:none; }
+    .noi-dual-side-alert { margin:10px 10px 12px; padding:10px 14px; border-radius:6px; background:rgba(255,255,255,0.02); border:1px dashed rgba(255,255,255,0.1); display:flex; flex-direction:column; gap:6px; }
     .noi-mt { width:100%; border-collapse:collapse; font-size:9px; }
     .noi-mt th { color:#94a3b8; font-size:7.5px; padding:2px 4px; border-bottom:1px solid #1e335d; }
     .noi-mt td { padding:2px 4px; border-bottom:1px solid rgba(30, 51, 93, 0.4); }
@@ -13910,13 +13928,23 @@
     [data-theme="light"] .noi-layer-card { background: #ffffff !important; border: 1px solid #cbd5e1 !important; box-shadow: 0 1px 3px rgba(0,0,0,.04) !important; }
     [data-theme="light"] .noi-layer-title { color: #334155 !important; font-weight: 800 !important; }
     [data-theme="light"] .noi-sec-head { color: #1e293b !important; border-bottom: 1px solid #cbd5e1 !important; font-weight: 800 !important; }
-    [data-theme="light"] .noi-hm-table th { color: #475569 !important; font-weight: 700 !important; }
-    [data-theme="light"] .noi-hm-table td { color: #0f172a !important; }
+    [data-theme="light"] .noi-heatmap-wrap { background: #ffffff !important; border: 1px solid #cbd5e1 !important; box-shadow: 0 1px 3px rgba(0,0,0,.04) !important; }
+    [data-theme="light"] .noi-heatmap-header { border-bottom: 1px solid #cbd5e1 !important; }
+    [data-theme="light"] .noi-hm-title { color: #0284c7 !important; }
+    [data-theme="light"] .noi-hm-meta span { color: #475569 !important; }
+    [data-theme="light"] .noi-hm-meta b { color: #0f172a !important; }
+    [data-theme="light"] .noi-hm-legend { border-bottom: 1px solid #e2e8f0 !important; background: #f8fafc !important; color: #475569 !important; }
+    [data-theme="light"] .noi-hm-table th { color: #475569 !important; font-weight: 700 !important; background: #f1f5f9 !important; border-bottom: 1px solid #cbd5e1 !important; }
+    [data-theme="light"] .noi-hm-table th.noi-strike-th { color: #0284c7 !important; }
+    [data-theme="light"] .noi-hm-table td { color: #0f172a !important; border-bottom: 1px solid #f1f5f9 !important; }
     [data-theme="light"] .noi-hm-table .noi-atm-row td { background: rgba(2,132,199,.08) !important; font-weight: 700 !important; }
     [data-theme="light"] .noi-hm-table .noi-mp-row td { background: rgba(217,119,6,.08) !important; }
     [data-theme="light"] .noi-hm-table .noi-strike-td { color: #0f172a !important; font-weight: 800 !important; }
     [data-theme="light"] .noi-hm-table .noi-ce-cell { color: #15803d !important; font-weight: 700 !important; }
     [data-theme="light"] .noi-hm-table .noi-pe-cell { color: #b91c1c !important; font-weight: 700 !important; }
+    [data-theme="light"] .noi-hm-tfoot tr { background: #f8fafc !important; border-top: 2px solid rgba(2,132,199,.35) !important; }
+    [data-theme="light"] .noi-hm-tfoot td { color: #0f172a !important; }
+    [data-theme="light"] .noi-dual-side-alert { background: #f8fafc !important; border: 1px dashed #cbd5e1 !important; }
     [data-theme="light"] .noi-mt th { color: #475569 !important; border-bottom: 1px solid #cbd5e1 !important; font-weight: 700 !important; }
     [data-theme="light"] .noi-mt td { border-bottom: 1px solid #f1f5f9 !important; color: #0f172a !important; }
     [data-theme="light"] .noi-mp-panel { background: #ffffff !important; border: 1px solid #cbd5e1 !important; box-shadow: 0 1px 3px rgba(0,0,0,.04) !important; }
@@ -13998,14 +14026,18 @@
       .noi-layer-title { font-size: 9.5px; margin-bottom: 7px; }
       .noi-sec-head { font-size: 10px; margin: 10px 0 5px; }
 
-      /* ── ATM±5 + OI Chain: force horizontal scroll, don't squish ── */
+      /* ── ATM±5 + OI Chain: force smooth touch horizontal scroll, don't squish columns ── */
+      .noi-heatmap-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      .noi-heatmap-header { padding: 6px 10px; gap: 4px; }
+      .noi-hm-meta { gap: 8px; font-size: 9px; }
+      .noi-hm-legend { padding: 4px 10px; gap: 8px; font-size: 8.5px; }
       .noi-hm-table {
-        font-size: 8.5px;
-        min-width: 520px;
+        font-size: 9px;
+        min-width: 840px;
       }
-      .noi-hm-table th { font-size: 7px; padding: 4px 3px; }
-      .noi-hm-table td { padding: 4px 3px; }
-      .noi-hm-table .noi-strike-td { min-width: 60px; font-size: 8.5px; }
+      .noi-hm-table th { font-size: 7px; padding: 4px 4px; }
+      .noi-hm-table td { padding: 3px 4px; }
+      .noi-hm-table .noi-strike-td { min-width: 65px; font-size: 9px; }
 
       /* ── Strike tables: single column stack */
       .noi-mt { font-size: 9px; }
@@ -14348,15 +14380,179 @@
         </div>
       </div>`;
 
-      // OI Chain
-      const maxPEOI=chainRows.length?Math.max(...chainRows.map(r=>r.pe_oi),1):1;
-      const maxCEOI=chainRows.length?Math.max(...chainRows.map(r=>r.ce_oi),1):1;
-      const sortedChain=[...chainRows].sort((a,b)=>b.strike-a.strike);
-      const chainHtml=chainRows.length?`<div class="noi-sec-head">OI Chain Heatmap</div>
-        <div class="noi-scroll-x"><table class="noi-hm-table">
-          <thead><tr><th>CE OI</th><th>BU</th><th>ΔCOI</th><th>CE₹</th><th class="noi-strike-td" style="min-width:70px;">STRIKE</th><th>PE₹</th><th>ΔPOI</th><th>BU</th><th>PE OI</th><th>PCR</th></tr></thead>
-          <tbody>${sortedChain.map(r=>{const isA=r.strike===atmStrike,isM=r.strike===d.max_pain;const ceP=r.ce_oi/maxCEOI,peP=r.pe_oi/maxPEOI;const sP=r.strike_pcr!=null?r.strike_pcr:(r.ce_oi>0?r.pe_oi/r.ce_oi:null);const pS=sP!=null?noiFmt(sP,2):'–',pC=sP!=null?(sP>=1?'#22c55e':'#f43f5e'):'#64748b';const sL=`${isM?'<span class="noi-mp-badge-tbl">MP</span>':''}${isA?'<span class="noi-atm-badge">ATM</span>':''}${noiFmt(r.strike,0)}`;return`<tr class="${isA?'noi-atm-row':isM?'noi-mp-row':''}"><td class="noi-ce-cell" style="background:rgba(0,230,118,${(ceP*.3).toFixed(2)})">${noiFmtOI(r.ce_oi)}</td><td><span class="${noiBuCls(r.ce_buildup)}">${noiBuAbbr(r.ce_buildup)}</span></td><td class="${r.ce_oi_chg>=0?'noi-pos':'noi-neg'}">${r.ce_oi_chg>=0?'+':''}${noiFmtOI(r.ce_oi_chg)}</td><td>₹${noiFmt(r.ce_ltp,1)}</td><td class="noi-strike-td">${sL}</td><td>₹${noiFmt(r.pe_ltp,1)}</td><td class="${r.pe_oi_chg>=0?'noi-pos':'noi-neg'}">${r.pe_oi_chg>=0?'+':''}${noiFmtOI(r.pe_oi_chg)}</td><td><span class="${noiBuCls(r.pe_buildup)}">${noiBuAbbr(r.pe_buildup)}</span></td><td class="noi-pe-cell" style="background:rgba(255,61,113,${(peP*.3).toFixed(2)})">${noiFmtOI(r.pe_oi)}</td><td style="color:${pC};font-weight:600;">${pS}</td></tr>`;}).join('')}</tbody>
-        </table></div>`:`<div class="noi-sec-head">OI Chain Heatmap</div><div class="noi-error-msg">⚠️ No chain data — connect Kite.</div>`;
+      // ── OI Chain Heatmap (100% parity with oi-spurt-scanner) ──
+      let chainHtml = '';
+      if (chainRows.length) {
+        const maxPEOI = Math.max(...chainRows.map(r => r.pe_oi || 0), 1);
+        const maxCEOI = Math.max(...chainRows.map(r => r.ce_oi || 0), 1);
+
+        // Previous strike lookup for directional delta arrows
+        const prevRows = prev?.chain_data || [];
+        const prevMap = {};
+        prevRows.forEach(pr => { if (pr && pr.strike != null) prevMap[pr.strike] = pr; });
+
+        // Totals for sticky summary footer
+        let totCeOi = 0, totPeOi = 0, totCeDelta = 0, totPeDelta = 0;
+        chainRows.forEach(r => {
+          totCeOi += (r.ce_oi || 0);
+          totPeOi += (r.pe_oi || 0);
+          totCeDelta += (r.ce_oi_chg || 0);
+          totPeDelta += (r.pe_oi_chg || 0);
+        });
+        const totCeBase = Math.max(0, totCeOi - totCeDelta);
+        const totPeBase = Math.max(0, totPeOi - totPeDelta);
+        const totCePct = totCeBase > 0 ? (totCeDelta / totCeBase) * 100 : 0;
+        const totPePct = totPeBase > 0 ? (totPeDelta / totPeBase) * 100 : 0;
+        const totBasePcr = totCeBase > 0 ? (totPeBase / totCeBase) : 0;
+        const totLivePcr = totCeOi > 0 ? (totPeOi / totCeOi) : 0;
+        const fmtTotDelta = n => n === 0 ? '0' : (n > 0 ? '+' : '-') + noiFmtOI(Math.abs(n));
+
+        const sortedChain = [...chainRows].sort((a, b) => b.strike - a.strike);
+        const rowsHtml = sortedChain.map(r => {
+          const isA = r.strike === atmStrike;
+          const isM = r.strike === d.max_pain;
+          const cePct = (r.ce_oi || 0) / maxCEOI;
+          const pePct = (r.pe_oi || 0) / maxPEOI;
+          const rowCls = isM ? 'noi-mp-row' : isA ? 'noi-atm-row' : '';
+
+          const sP = r.strike_pcr != null ? r.strike_pcr : (r.ce_oi > 0 ? (r.pe_oi / r.ce_oi) : null);
+          const pS = sP != null ? noiFmt(sP, 2) : '–';
+          const pC = sP != null ? (sP >= 1 ? '#22c55e' : '#f43f5e') : '#94a3b8';
+
+          const strikeLbl = `${isM ? '<span class="noi-mp-badge-tbl">MAX PAIN</span>' : ''}${isA ? '<span class="noi-atm-badge">ATM</span>' : ''}${noiFmt(r.strike, 0)}`;
+
+          // EOD baseline % change badge
+          const ceEodPct = r.ce_oi_eod_chg_pct || 0;
+          const peEodPct = r.pe_oi_eod_chg_pct || 0;
+          const ceEodStr = ceEodPct !== 0
+            ? ` <span class="${ceEodPct > 0 ? 'noi-pos' : 'noi-neg'}" style="font-size:8.5px; font-weight:600; margin-left:3px;">(${ceEodPct > 0 ? '+' : ''}${ceEodPct.toFixed(1)}%)</span>`
+            : '';
+          const peEodStr = peEodPct !== 0
+            ? ` <span class="${peEodPct > 0 ? 'noi-pos' : 'noi-neg'}" style="font-size:8.5px; font-weight:600; margin-left:3px;">(${peEodPct > 0 ? '+' : ''}${peEodPct.toFixed(1)}%)</span>`
+            : '';
+
+          // Directional delta arrows vs previous refresh
+          const prevS = prevMap[r.strike];
+          const cDiff = prevS ? ((r.ce_oi || 0) - (prevS.ce_oi || 0)) : 0;
+          const pDiff = prevS ? ((r.pe_oi || 0) - (prevS.pe_oi || 0)) : 0;
+          let ceArrowStr = '';
+          if (cDiff > 0) ceArrowStr = ` <span style="color:#22c55e; font-weight:bold; font-size:8.5px; margin-left:3px;" title="OI +${cDiff.toLocaleString('en-IN')}">▲(+${noiFmtOI(cDiff)})</span>`;
+          else if (cDiff < 0) ceArrowStr = ` <span style="color:#f43f5e; font-weight:bold; font-size:8.5px; margin-left:3px;" title="OI -${Math.abs(cDiff).toLocaleString('en-IN')}">▼(-${noiFmtOI(Math.abs(cDiff))})</span>`;
+
+          let peArrowStr = '';
+          if (pDiff > 0) peArrowStr = ` <span style="color:#22c55e; font-weight:bold; font-size:8.5px; margin-left:3px;" title="OI +${pDiff.toLocaleString('en-IN')}">▲(+${noiFmtOI(pDiff)})</span>`;
+          else if (pDiff < 0) peArrowStr = ` <span style="color:#f43f5e; font-weight:bold; font-size:8.5px; margin-left:3px;" title="OI -${Math.abs(pDiff).toLocaleString('en-IN')}">▼(-${noiFmtOI(Math.abs(pDiff))})</span>`;
+
+          // Action cell
+          const ceAct = r.ce_action || '';
+          const peAct = r.pe_action || '';
+          const actPri = a => a.includes('BUY') ? 2 : (a.includes('WAIT') || a.includes('PREPARE')) ? 1 : 0;
+          const actText = (ceAct && peAct && ceAct !== peAct)
+            ? (actPri(ceAct) >= actPri(peAct) ? `${ceAct} / ${peAct}` : `${peAct} / ${ceAct}`)
+            : (ceAct || peAct || '');
+          const topAct = actPri(ceAct) >= actPri(peAct) ? (ceAct || peAct) : (peAct || ceAct);
+          const actColor = topAct.includes('BUY') ? '#22c55e' : topAct.includes('WAIT') ? '#f59e0b' : '#94a3b8';
+
+          return `<tr class="${rowCls}">
+            <td class="noi-ce-cell" style="background:rgba(0,230,118,${(cePct * .35).toFixed(2)})">${noiFmtOI(r.ce_oi)}${ceEodStr}${ceArrowStr}</td>
+            <td><span class="${noiBuCls(r.ce_buildup)}" style="font-size:9px; font-weight:600">${noiBuAbbr(r.ce_buildup)}</span></td>
+            <td class="${r.ce_oi_chg >= 0 ? 'noi-pos' : 'noi-neg'}">${r.ce_oi_chg >= 0 ? '+' : ''}${noiFmtOI(r.ce_oi_chg)}${ceEodStr}</td>
+            <td>₹${noiFmt(r.ce_ltp, 1)}</td>
+            <td class="noi-strike-td">${strikeLbl}</td>
+            <td>₹${noiFmt(r.pe_ltp, 1)}</td>
+            <td class="${r.pe_oi_chg >= 0 ? 'noi-pos' : 'noi-neg'}">${r.pe_oi_chg >= 0 ? '+' : ''}${noiFmtOI(r.pe_oi_chg)}${peEodStr}</td>
+            <td><span class="${noiBuCls(r.pe_buildup)}" style="font-size:9px; font-weight:600">${noiBuAbbr(r.pe_buildup)}</span></td>
+            <td class="noi-pe-cell" style="background:rgba(255,61,113,${(pePct * .35).toFixed(2)})">${noiFmtOI(r.pe_oi)}${peEodStr}${peArrowStr}</td>
+            <td style="color:${pC}; font-weight:600;">${pS}</td>
+            <td class="noi-action-td" style="color:${actColor}; font-weight:600; font-size:9px; white-space:nowrap">${actText || '–'}</td>
+          </tr>`;
+        }).join('');
+
+        // Dual-Side Analysis Card
+        const ds = d.dual_side_analysis || {};
+        const dsState = ds.state || 'Not live';
+        const dsSignal = ds.signal || 'Not live';
+        const dsBias = ds.bias || 'Not live';
+        const stateColor = dsState === 'RANGE_PINNING' ? '#f59e0b' : dsState === 'VOL_COILING' ? '#38bdf8' : dsState === 'TRENDING' ? '#22c55e' : '#94a3b8';
+        const biasBg = (dsBias === 'NEUTRAL_THETA_FAVORABLE' || dsBias === 'BULLISH_BREAKOUT') ? 'rgba(34, 197, 94, 0.2)' : dsBias === 'NEUTRAL_BREAKOUT_WATCH' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(255, 255, 255, 0.08)';
+        const biasColor = (dsBias === 'NEUTRAL_THETA_FAVORABLE' || dsBias === 'BULLISH_BREAKOUT') ? '#22c55e' : dsBias === 'NEUTRAL_BREAKOUT_WATCH' ? '#f59e0b' : '#cbd5e1';
+
+        const dualSideHtml = `
+          <div class="noi-dual-side-alert">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(255,255,255,0.06); padding-bottom:5px; flex-wrap:wrap; gap:6px;">
+              <span style="font-size:10px; font-weight:700; color:${stateColor}">🔄 STATE: ${dsState}</span>
+              <span style="background:${biasBg}; color:${biasColor}; font-weight:700; font-size:8.5px; padding:2px 7px; border-radius:4px; text-transform:uppercase; border:1px solid ${biasColor}40;">BIAS: ${dsBias}</span>
+            </div>
+            <div style="font-size:9.5px; color:#94a3b8; line-height:1.6;">
+              <div><strong style="color:#64748b;">State:</strong> <span style="color:#ffffff; font-weight:500;">${dsState}</span></div>
+              <div><strong style="color:#64748b;">Signal:</strong> <span style="color:#ffffff; font-weight:500;">${dsSignal}</span></div>
+              <div><strong style="color:#64748b;">Bias:</strong> <span style="color:#ffffff; font-weight:500;">${dsBias}</span></div>
+            </div>
+          </div>`;
+
+        chainHtml = `
+          <div class="noi-sec-head">OI Chain Heatmap</div>
+          <div class="noi-heatmap-wrap">
+            <div class="noi-heatmap-header">
+              <span class="noi-hm-title">📊 OI CHAIN &nbsp;·&nbsp; ${d.expiry || '–'}</span>
+              <div class="noi-hm-meta">
+                <span>Max Pain: <b>${d.max_pain ? noiFmt(d.max_pain, 0) : '–'}</b></span>
+                <span>Spot: <b>₹${noiFmt(ltp)}</b></span>
+                <span>Straddle: <b>₹${d.straddle ? noiFmt(d.straddle, 1) : '–'}</b></span>
+                <span>PCR: <b style="color:${pcrVal >= 1 ? '#22c55e' : '#f43f5e'}">${pcr != null ? noiFmt(pcr, 2) : '–'}</b></span>
+              </div>
+            </div>
+            <div class="noi-hm-legend">
+              <span><span class="noi-leg-dot" style="background:#22c55e"></span>Call OI</span>
+              <span><span class="noi-leg-dot" style="background:#f43f5e"></span>Put OI</span>
+              <span><span class="noi-leg-dot" style="background:#f59e0b"></span>Max Pain</span>
+              <span><span class="noi-leg-dot" style="background:#38bdf8"></span>ATM</span>
+            </div>
+            <div class="noi-scroll-x">
+              <table class="noi-hm-table">
+                <thead><tr>
+                  <th>CE OI</th><th>CE Buildup</th><th>ΔOI</th><th>CE LTP</th>
+                  <th class="noi-strike-th">STRIKE</th>
+                  <th>PE LTP</th><th>ΔOI</th><th>PE Buildup</th><th>PE OI</th>
+                  <th>PCR</th><th class="noi-action-th">Action</th>
+                </tr></thead>
+                <tbody>${rowsHtml}</tbody>
+                <tfoot class="noi-hm-tfoot">
+                  <tr>
+                    <td class="noi-ce-cell" style="font-size:9.5px; font-weight:700; line-height:1.25;">
+                      <span style="font-size:7.5px; color:#64748b; font-weight:600;">Base </span>${noiFmtOI(totCeBase)}<br>
+                      <span style="font-size:7.5px; color:#64748b; font-weight:600;">Live </span>${noiFmtOI(totCeOi)}
+                    </td>
+                    <td></td>
+                    <td class="${totCeDelta >= 0 ? 'noi-pos' : 'noi-neg'}" style="font-weight:700; font-size:9.5px; line-height:1.25;">
+                      ${fmtTotDelta(totCeDelta)}<br>
+                      <span style="font-size:8px;">(${totCePct >= 0 ? '+' : ''}${totCePct.toFixed(1)}%)</span>
+                    </td>
+                    <td></td>
+                    <td class="noi-strike-td" style="color:#38bdf8; font-weight:800; letter-spacing:1px; vertical-align:middle;">TOTAL</td>
+                    <td></td>
+                    <td class="${totPeDelta >= 0 ? 'noi-pos' : 'noi-neg'}" style="font-weight:700; font-size:9.5px; line-height:1.25;">
+                      ${fmtTotDelta(totPeDelta)}<br>
+                      <span style="font-size:8px;">(${totPePct >= 0 ? '+' : ''}${totPePct.toFixed(1)}%)</span>
+                    </td>
+                    <td></td>
+                    <td class="noi-pe-cell" style="font-size:9.5px; font-weight:700; line-height:1.25;">
+                      <span style="font-size:7.5px; color:#64748b; font-weight:600;">Base </span>${noiFmtOI(totPeBase)}<br>
+                      <span style="font-size:7.5px; color:#64748b; font-weight:600;">Live </span>${noiFmtOI(totPeOi)}
+                    </td>
+                    <td style="font-weight:700; font-size:9.5px; vertical-align:middle;">
+                      <span style="font-size:7.5px; color:#64748b;">${totBasePcr ? totBasePcr.toFixed(2) : '–'} → </span><span style="color:${totLivePcr >= 1 ? '#22c55e' : '#f43f5e'}; font-weight:800;">${totLivePcr ? totLivePcr.toFixed(2) : '–'}</span>
+                    </td>
+                    <td class="noi-action-td"></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            ${dualSideHtml}
+          </div>`;
+      } else {
+        chainHtml = `<div class="noi-sec-head">OI Chain Heatmap</div><div class="noi-error-msg">⚠️ No chain data — connect Kite.</div>`;
+      }
 
       function noiStT(rows,side) {
         if (!rows?.length) return '<div style="color:#64748b;font-size:9px;padding:5px;">No data</div>';

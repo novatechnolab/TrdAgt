@@ -1,4 +1,25 @@
 
+## 2026-10-30 — 🔬 360 Command Center: Full OI Chain Heatmap Parity & Mobile Friendliness Upgrade
+
+**Session Goal:** Upgrade the OI Chain Heatmap inside the NiftyOI tab in `app/360-command-center.html` to achieve 100% feature and visual parity with `app/oi-spurt-scanner.html` (Screenshot 1), including all 11 columns, live metadata header, colored legend bar, baseline % change badges, directional delta arrows, sticky totals summary footer, dual-side state card, and device-agnostic mobile friendliness.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** Pure frontend presentation layer upgrade — reused existing `/api/oi/symbol/<symbol>` payload (`chain_data`, `dual_side_analysis`, `max_pain`, `straddle`, `atm`). Zero backend code modified.
+
+**Summary:**
+- **Metadata Card Header & Legend:** Added `.noi-heatmap-header` displaying `📊 OI CHAIN · {expiry}`, live `Max Pain`, `Spot`, `Straddle`, and `PCR`, with `.noi-hm-legend` dots for Call OI (green), Put OI (red), Max Pain (yellow), and ATM (cyan).
+- **11-Column Table Architecture:** Full structure: `CE OI`, `CE Buildup`, `ΔOI`, `CE LTP`, `STRIKE`, `PE LTP`, `ΔOI`, `PE Buildup`, `PE OI`, `PCR`, `Action`.
+- **EOD Baseline % Badges & Directional Delta Arrows:** Added authoritative `ce_oi_eod_chg_pct` and `pe_oi_eod_chg_pct` badges, and live directional delta arrows (`▲(+...)` / `▼(-...)`) comparing current OI against the previous refresh tick (`prev.chain_data`).
+- **Sticky Summary Footer (`<tfoot class="noi-hm-tfoot">`):** Sticky bottom row computing Base & Live OI totals for CE and PE, net delta contracts and %, center `TOTAL` strike anchor, and Base → Live PCR transition.
+- **Dual-Side Analysis Card:** Integrated dual-side alert container underneath the table displaying `🔄 STATE: {state}`, `BIAS: {bias}`, and detailed lines for State, Signal, and Bias.
+- **Device-Agnostic Mobile Friendliness:** Implemented smooth touch horizontal scrolling (`-webkit-overflow-scrolling: touch`), responsive header/legend wrapping, compact mobile typography, and tap-target ergonomics.
+- **Light Theme Support:** High-contrast CSS overrides under `[data-theme="light"]` for header, legend, table rows, badges, sticky footer, and dual-side card.
+
+---
+
 ## 2026-10-30 — 🔬 360 Command Center: Full NiftyOI Tab Restoration to Unified Master Board
 
 **Session Goal:** Restore the NiftyOI tab to the Unified Master Board filter bar directly next to Volume Imbalance (`fbtn-volimbalance`), recover both rich Market Profiler iterations (2×2 layout, live overall signal badge, LTP, reset button, and 3 Chart.js sparklines), and preserve Equity VWAP sorting (`📈 VWAP > Spot` / `📉 VWAP < Spot`).
