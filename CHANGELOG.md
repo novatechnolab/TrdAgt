@@ -1,4 +1,51 @@
 
+## 2026-10-30 — 🔬 360 Command Center: Full NiftyOI Tab Restoration to Unified Master Board
+
+**Session Goal:** Restore the NiftyOI tab to the Unified Master Board filter bar directly next to Volume Imbalance (`fbtn-volimbalance`), recover both rich Market Profiler iterations (2×2 layout, live overall signal badge, LTP, reset button, and 3 Chart.js sparklines), and preserve Equity VWAP sorting (`📈 VWAP > Spot` / `📉 VWAP < Spot`).
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** UI presentation & layout restoration — reused existing `oi_spurt_bp` Flask endpoints (`/api/oi/symbol/<symbol>`, `/api/equity-list`, `/api/oi/commodity-list`) and `MarketRegistry`. No new backend agent created.
+
+**Summary:**
+- **Relocated Master Board Tab & Container:** Moved `<button class="fbtn" id="fbtn-niftyoi" onclick="fil('niftyoi',this)">🔬 NiftyOI</button>` directly adjacent to `#fbtn-volimbalance` in `.board-main-wrap .fb`. Placed `#noi-wrap` directly after `#volimbalance-panel` in the Master Board container.
+- **Cleaned Up Alert Feed:** Removed `🔬 NiftyOI` from `#atabs` and eliminated redundant `#noi-wrap` container from `#col-alerts`.
+- **Restored Full Rich Market Profiler:** Reintegrated the complete 4-panel rich layout (CVD, VWAP, 20-level Order Book, OI+Vol) alongside 3 live Chart.js sparklines, `.mp-card-head` header (symbol `#noi-mp-sym`, live overall signal badge `#noi-mp-overall`, spot LTP `#noi-mp-ltp`, and `RESET` button), and mobile touch-target ergonomics ($\ge 40\text{px}$).
+- **Preserved Equity VWAP Sorting:** Retained `📈 VWAP > Spot` and `📉 VWAP < Spot` options in the Master Board sort dropdown, `_sortFn` comparators, and `mapBoardToStocks()`.
+- **Integrity Verified:** All integrity checks and structural assertions passed.
+
+**Session Goal:** Enable sorting the Futures Buildup tab by current equity VWAP vs current equity spot LTP (`📈 VWAP > Spot` and `📉 VWAP < Spot`) seamlessly during both live market hours and off-market hours.
+
+**Files Changed:**
+- `app/backend/server.py`
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** Reused existing `futures_buildup_board()` endpoint in `server.py` and Kite session quote data. No new agent created.
+
+**Summary:**
+- **Backend Equity VWAP Extraction:** Exposed native intraday equity session VWAP (`round(float(sq.get("average_price") or 0.0), 2)`) for all F&O underlyings in `futures_buildup_board()`. Persists with EOD SQLite snapshot table `fno_futures_buildup_snapshot`.
+- **Frontend Dropdown & Comparators:** Added `📈 VWAP > Spot` and `📉 VWAP < Spot` to `<select class="sel">` in the Unified Master Board header. Implemented percentage-normalized comparators `(s.vwap - s.spotLtp) / s.spotLtp * 100` and `(s.spotLtp - s.vwap) / s.spotLtp * 100` in `_sortFn`.
+- **Cleaned Trailing Closing Tags:** Resolved duplicate script/html tags at the bottom of `360-command-center.html`.
+- **Server Restarted:** Background server reloaded and verified returning 224 stocks with live equity LTP and equity VWAP.
+
+---
+
+## 2026-10-29 — 🔬 360 Command Center: NiftyOI Tab — Full OI Spurt Scanner Embedded Panel
+
+**Session Goal:** Embed a full OI Spurt Scanner panel as a new NiftyOI tab inside the 360 Command Center unified master board, with zero impact on any existing tabs/functionality.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** No new agent created. Reused existing `oi_spurt_bp` Flask routes (`/api/oi/symbol/<symbol>`, `/api/equity-list`, `/api/oi/commodity-list`) and the `_oi_symbol_cache` (6s TTL). NiftyOI polls same endpoints at 15s — cache hits prevent any additional Kite API overhead.
+
+**Summary:** Added NiftyOI tab to #atabs (after Prem Gain). Injected #noi-wrap flex panel alongside #mp-profiler-wrap. Hooked aTab() for nifty_oi type. Full search bar with equity+commodity+index autocomplete. NIFTY pinned tab, additional closeable tabs. 15s per-tab refresh. Renders: Stat strip, Layer1 (Futures OI+ATM±5), Layer2 (Sentiment+Walls), OI Chain Heatmap, Strike CE/PE tables, Retail Action, H-Action, Synergy, Conviction Meter. Market Profiler enabled for stocks only (disabled for indices: NIFTY, BANKNIFTY, FINNIFTY, etc.), using isolated noi-mp-* IDs. All CSS in .noi-* namespace, all JS in IIFE with _noi* private state. Zero collision with any existing tab.
+
+
 ## 2026-10-27 — ⚡ 360 Command Center: PremGain v1 Rebalance (62/38 Split) & Direct Prem Spikes Hot Panel Feed
 
 **Session Goal:** Reclaim unused table space in the `PremGain v1` tab by rebalancing to a 62% Table / 38% Hot Panel split, and rewire the Hot Panel to directly stream from the Prem Spikes alerts feed (`PREM_ALERTS`), sorted descending by alert time with full coverage of all 9 Prem Spikes columns.
@@ -3340,3 +3387,53 @@ Added to `evaluate_signals()`:
 - Fixed det-header flex-wrap so tag row and Close button don't overlap.
 - stat-strip wraps on mobile; layer-card padding tightened; book-grid font scaled.
 - Desktop layout 100% unchanged — all rules strictly inside @media(max-width:768px) or replace inline styles with identical-output CSS classes.
+**Agent Reuse:** Extended existing `candle_volume_imbalance.py` engine and `volume_imbalance_routes.py` blueprint; no new agents created.
+
+
+
+## 2026-10-26 — OI Spurt Mobile Responsive Overhaul
+**Goal:** Make OI Spurt scanner UI mobile-friendly without any adverse desktop impact.
+**Files Changed:**
+- `app/oi-spurt-scanner.html`
+
+**Summary:**
+- Removed hard-coded `min-width: 1280px` from `html`, `body`, `header`, `.layout` — replaced with `min-width: 320px`. Zero visual impact on desktop.
+- Added comprehensive `@media (max-width: 768px)` block (all mobile rules are strictly isolated — desktop at ≥769px is completely unaffected):
+  - **Header**: Wraps to 2 compact rows. Row 1: Logo + countdown pill + ☰ hamburger. Row 2: full-width search + GO. Verbose status bar hidden on mobile.
+  - **Left panel sidebar**: Converted to fixed slide-over drawer (off-screen by default, 82vw max 310px). Slides in on hamburger tap, dismisses on backdrop tap or stock selection.
+  - **Sidebar backdrop**: Semi-transparent overlay behind open drawer.
+  - **Tab bar**: Horizontal scroll, no wrap — prevents overflow on small screens.
+  - **OI chain / heatmap tables**: `overflow-x: auto` with touch scrolling.
+  - **Touch targets**: `sl-item` and `ref-btn` min-height 40px.
+  - **Content padding**: Reduced to 8px on mobile.
+- Added hamburger `☰` button HTML (hidden on desktop via CSS `display: none`).
+- Added mobile countdown pill that mirrors desktop countdown via MutationObserver.
+- Added JS IIFE for mobile sidebar open/close logic with auto-close on stock selection.
+- Frontend-only changes. No backend modifications.
+
+## 2026-10-26 — OI Spurt Mobile: Comprehensive Inner-Section Fix
+**Goal:** Fix mobile breakage in inner content sections — grids still showed 2/3-col on mobile.
+**Files Changed:** `app/oi-spurt-scanner.html`
+**Summary:**
+- Root cause identified: inline `style="display:grid; grid-template-columns:..."` in JS template strings override CSS media queries — they cannot be targeted by @media blocks.
+- Replaced 3 inline-style grids with CSS classes (main-workspace-grid, two-col-grid).
+- Added second mobile @media block: collapses main workspace, strike PCR, retail action, cards-row, mp-card panels, mp-card charts-row all to single column on ≤768px.
+- Fixed det-header flex-wrap so tag row and Close button don't overlap.
+- stat-strip wraps on mobile; layer-card padding tightened; book-grid font scaled.
+- Desktop layout 100% unchanged — all rules strictly inside @media(max-width:768px) or replace inline styles with identical-output CSS classes.
+
+## [2026-10-29] NiftyOI Market Profiler — Full Rich Layout Upgrade
+
+**Session Goal:** Upgrade NiftyOI tab Market Profiler from simplified 4-badge grid to match OI Spurt Scanner's full rich layout.
+
+**Files Changed:**
+- `app/360-command-center.html`
+
+**Summary:**
+- **CSS:** Replaced minimal `noi-mp-*` classes with full panel/stat-row/book-grid/charts-row design system; added imbalance bar, wall-tag, vol-bar, OI-desc, 3-chart-row styles; full light-theme overrides for all new classes; mobile: charts-row → 1-col stacking.
+- **HTML Template (`mpHtml`):** Replaced 4 compact panels with OI-Spurt-equivalent layout: CVD panel (CVD + Buy Vol + Sell Vol + Ticks + divergence badge), VWAP panel (VWAP + +1σ + -1σ + Vol Trend), full-width Order Book panel (Top5 IMB + Full IMB + Bid/Ask Qty + animated imbalance bar + 10-row book-grid with WALL tags), full-width OI+Volume panel (OI + OI Chg + Volume + description), + 3 Chart.js canvas sparklines (CVD vs Price, VWAP vs Price, OI vs Volume).
+- **`noiUpdateMpUI()`:** Rewrote with market_open-aware branching; populates all rich fields; updates 3 chart datasets; shows OFF HOURS / CLOSED states properly.
+- **New helpers:** `_noiRenderMpBook()` (10-level rich book with wall/cluster/absorbed highlights), `_noiInitMpCharts()`, `_noiDestroyMpCharts()`.
+- **`noiStartMp()` / `noiStopMp()`:** Charts initialised on start, re-healed on tab-switch, destroyed on stop.
+
+**Agent Reuse Decision:** Extended existing NiftyOI inline engine (no new agent). Same `/market/api/all` + `/market/api/snapshot/` endpoints as OI Spurt Scanner.

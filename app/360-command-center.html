@@ -2057,14 +2057,15 @@
     /* TABS */
     .tabs {
       display: flex;
+      flex-wrap: wrap;
       border-bottom: 1px solid var(--b);
       flex-shrink: 0;
     }
 
     .tab {
-      flex: 1;
-      padding: 9px 6px;
-      font-size: 11px;
+      flex: 0 0 auto;
+      padding: 6px 5px;
+      font-size: 10px;
       font-weight: 600;
       cursor: pointer;
       text-align: center;
@@ -2072,6 +2073,7 @@
       border-bottom: 2px solid transparent;
       background: transparent;
       transition: all .13s;
+      white-space: nowrap;
     }
 
     .tab:hover {
@@ -5252,6 +5254,8 @@
             <option value="spot">Spot%↓</option>
             <option value="below_tc">📉 Below TC</option>
             <option value="above_pivot">📈 Above Pivot</option>
+            <option value="vwap_above_spot">📈 VWAP &gt; Spot</option>
+            <option value="vwap_below_spot">📉 VWAP &lt; Spot</option>
           </select>
           <button class="ibtn" onclick="renderBoard()">↺</button>
         </div>
@@ -5296,6 +5300,7 @@
             <button class="fbtn" onclick="fil('watchlist',this)">📋 Watch List</button>
             <button class="fbtn" onclick="fil('confluence',this)">🔬 OI Scanner</button>
             <button class="fbtn" id="fbtn-volimbalance" onclick="fil('volimbalance',this)">⚖️ Vol Imbalance</button>
+            <button class="fbtn" id="fbtn-niftyoi" onclick="fil('niftyoi',this)">🔬 NiftyOI</button>
           </div>
           <div id="futbld-stats-container" style="display:none;"></div>
           <div id="maxpain-stats-container" style="display:none;"></div>
@@ -5405,6 +5410,8 @@
               </div>
             </div>
           </div>
+          <!-- ══ 2.55 NIFTY OI TAB PANEL (UNIFIED MASTER BOARD) ══ -->
+          <div id="noi-wrap" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden;background:var(--bg);position:relative;"></div>
           <!-- ══ 2.6 PREM GAIN V1 PANEL (62% TABLE / 38% HOT PANEL) ══ -->
           <div id="premgainv1-panel" style="display:none;flex:1;min-height:0;overflow:hidden;flex-direction:row;">
             <!-- Left 62% pane -->
@@ -6696,15 +6703,33 @@
       const _cfPanel = document.getElementById('oi-confluence-panel');
       const _viPanel = document.getElementById('volimbalance-panel');
       const _pgPanel = document.getElementById('premgainv1-panel');
+      const _noiPanel = document.getElementById('noi-wrap');
 
       if (activeFilter !== 'premgainv1' && _pgPanel) {
         _pgPanel.style.display = 'none';
       }
 
+      if (activeFilter !== 'niftyoi' && _noiPanel) {
+        _noiPanel.style.display = 'none';
+        if (typeof window.noiStopAll === 'function') window.noiStopAll();
+      }
+
+      if (activeFilter === 'niftyoi') {
+        ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel', 'premgainv1-panel'].forEach(id => {
+            const el = document.getElementById(id); if (el) el.style.display = 'none';
+          });
+        const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
+        const _tbl = document.getElementById('board-tbl'); if (_tbl) _tbl.style.display = 'none';
+        if (_noiPanel) _noiPanel.style.display = 'flex';
+        if (typeof window.noiShow === 'function') window.noiShow();
+        return;
+      }
+
       if (activeFilter === 'volimbalance') {
         // Hide all other panels/elements
         ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
-          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'premgainv1-panel'].forEach(id => {
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'premgainv1-panel', 'noi-wrap'].forEach(id => {
             const el = document.getElementById(id); if (el) el.style.display = 'none';
           });
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
@@ -6720,7 +6745,7 @@
       if (activeFilter === 'confluence') {
         // Hide all other panels/elements
         ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
-          'watchlist-container', 'heatmap-container', 'volimbalance-panel', 'premgainv1-panel'].forEach(id => {
+          'watchlist-container', 'heatmap-container', 'volimbalance-panel', 'premgainv1-panel', 'noi-wrap'].forEach(id => {
             const el = document.getElementById(id); if (el) el.style.display = 'none';
           });
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
@@ -6735,7 +6760,7 @@
 
       if (activeFilter === 'premgainv1') {
         ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
-          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel'].forEach(id => {
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel', 'noi-wrap'].forEach(id => {
             const el = document.getElementById(id); if (el) el.style.display = 'none';
           });
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
@@ -7021,6 +7046,8 @@
           score: s => calcScore(s),
           below_tc: s => s.tcBot === 'N' ? 1 : 0,
           above_pivot: s => s.pvtBot === 'Y' ? 1 : 0,
+          vwap_above_spot: s => (s.vwap && s.spotLtp && s.vwap > s.spotLtp) ? ((s.vwap - s.spotLtp) / s.spotLtp * 100) : -999999,
+          vwap_below_spot: s => (s.vwap && s.spotLtp && s.spotLtp > s.vwap) ? ((s.spotLtp - s.vwap) / s.spotLtp * 100) : -999999,
         }[_sortCol];
         if (_sortFn) rows.sort((a, b) => _sortDir * (_sortFn(a) - _sortFn(b)));
       }
@@ -8455,7 +8482,7 @@
 
     function sortBoard(col) {
       // Dropdown still sends legacy keys; map them to new keys
-      const legacyMap = { score: 'score', gain: 'gain', rvol: 'rvol', oiChg: 'oiChg', spot: 'spot', below_tc: 'below_tc', above_pivot: 'above_pivot' };
+      const legacyMap = { score: 'score', gain: 'gain', rvol: 'rvol', oiChg: 'oiChg', spot: 'spot', below_tc: 'below_tc', above_pivot: 'above_pivot', vwap_above_spot: 'vwap_above_spot', vwap_below_spot: 'vwap_below_spot' };
       const key = legacyMap[col] || col;
       if (_sortCol === key) _sortDir *= -1;
       else { _sortCol = key; _sortDir = -1; }
@@ -9122,6 +9149,8 @@
         _mpToggleContainers(false);
         stopMktProfilerPoll();
       }
+      const _afeedEl = document.getElementById('afeed');
+      if (_afeedEl) _afeedEl.style.display = '';
       if (type === 'fut_spikes') { _fsRender(); _fsStartPoll(); return; }
       else { _fsStopPoll(); }
       if (type === 'prem' || type === 'brk_events') { renderAlerts(); return; }
@@ -11465,6 +11494,7 @@
 
         return {
           sym, ltp, spotLtp, optLtp,
+          vwap: fb.vwap || 0,
           futLtp: fb.fut_ltp || null,
           futChg: fb.fut_chg_pct != null ? fb.fut_chg_pct : null,
           contracts,
@@ -11541,6 +11571,7 @@
           sym,
           ltp: spotLtp,
           spotLtp: spotLtp,
+          vwap: fb.vwap || 0,
           optLtp: 0,
           futLtp: fb.fut_ltp || null,
           futChg: fb.fut_chg_pct != null ? fb.fut_chg_pct : null,
@@ -13742,6 +13773,1005 @@
       }
     }
   </style>
+
+  <!-- ══════════════════════════════════════════════════════════
+       NOI: NiftyOI CSS — isolated .noi-* namespace
+  ══════════════════════════════════════════════════════════ -->
+  <style>
+    #noi-wrap { display:none; flex-direction:column; height:100%; overflow:hidden; background:#172542; }
+    .noi-search-area { position:relative; padding:6px 8px 0; flex-shrink:0; }
+    .noi-search-row { display:flex; gap:5px; align-items:center; }
+    #noi-search-input { flex:1; background:rgba(16, 32, 65, 0.85); border:1px solid #1e335d; border-radius:6px; padding:5px 10px; font-size:11px; color:#f1f5f9; outline:none; }
+    #noi-search-input:focus { border-color:#38bdf8; box-shadow:0 0 0 2px rgba(56,189,248,.2); }
+    #noi-search-btn { background:rgba(56,189,248,.18); border:1px solid rgba(56,189,248,.4); border-radius:5px; color:#38bdf8; padding:4px 10px; font-size:11px; cursor:pointer; }
+    .noi-sugg-box { position:absolute; left:8px; right:8px; top:100%; background:#141f35; border:1px solid #1e335d; border-radius:6px; max-height:200px; overflow-y:auto; z-index:99; box-shadow:0 8px 24px rgba(0,0,0,.6); display:none; }
+    .noi-sugg-box.open { display:block; }
+    .noi-si { display:flex; gap:6px; align-items:center; padding:6px 10px; cursor:pointer; font-size:11px; }
+    .noi-si:hover,.noi-si.act { background:rgba(56,189,248,.15); }
+    .noi-si-sym { color:#ffffff; font-weight:700; min-width:70px; }
+    .noi-si-name { color:#94a3b8; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .noi-si-tag { font-size:9px; background:rgba(56,189,248,.15); color:#38bdf8; padding:1px 5px; border-radius:3px; }
+    .noi-tab-bar { display:flex; gap:0; padding:4px 8px 0; border-bottom:1px solid #1e335d; flex-shrink:0; overflow-x:auto; scrollbar-width:none; }
+    .noi-tab-bar::-webkit-scrollbar { display:none; }
+    .noi-tab { display:flex; align-items:center; gap:4px; padding:4px 10px; font-size:10px; font-weight:600; color:#94a3b8; border-radius:5px 5px 0 0; cursor:pointer; border:1px solid transparent; border-bottom:none; white-space:nowrap; flex-shrink:0; }
+    .noi-tab:hover { color:#e2e8f0; background:rgba(255,255,255,0.05); }
+    .noi-tab.noi-tab-active { color:#38bdf8; background:#102041; border:1px solid #1e335d; border-bottom:2px solid #38bdf8; }
+    .noi-tab-x { color:#64748b; font-size:11px; padding:0 2px; border-radius:2px; }
+    .noi-tab-x:hover { color:#f87171; background:rgba(248,113,113,.15); }
+    .noi-content-area { flex:1; overflow-y:auto; overflow-x:hidden; padding:6px 8px 12px; scrollbar-width:thin; -webkit-overflow-scrolling:touch; }
+    .noi-content-area::-webkit-scrollbar { width:4px; }
+    .noi-content-area::-webkit-scrollbar-thumb { background:rgba(255,255,255,.15); border-radius:2px; }
+    .noi-refresh-bar { display:flex; align-items:center; justify-content:space-between; padding:3px 10px; font-size:9px; color:#94a3b8; flex-shrink:0; }
+    .noi-refresh-dot { width:6px; height:6px; border-radius:50%; background:#22c55e; display:inline-block; margin-right:4px; animation:noi-pulse 2s infinite; }
+    @keyframes noi-pulse { 0%,100%{opacity:1}50%{opacity:.4} }
+    .noi-stat-strip { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin-bottom:6px; background:rgba(16, 32, 65, 0.65); border:1px solid #1e335d; border-radius:6px; padding:6px 8px; }
+    .noi-stat { display:flex; flex-direction:column; }
+    .noi-stat-k { font-size:7.5px; color:#94a3b8; text-transform:uppercase; letter-spacing:.04em; }
+    .noi-stat-v { font-size:12px; font-weight:700; color:#ffffff; }
+    .noi-pos { color:#22c55e; } .noi-neg { color:#f43f5e; } .noi-neu { color:#94a3b8; }
+    .noi-layer-card { background:rgba(16, 32, 65, 0.65); border:1px solid #1e335d; border-radius:6px; padding:8px 10px; margin-bottom:6px; }
+    .noi-layer-title { font-size:8.5px; font-weight:700; color:#cbd5e1; text-transform:uppercase; letter-spacing:.06em; margin-bottom:5px; }
+    .noi-sec-head { font-size:9px; font-weight:700; color:#cbd5e1; text-transform:uppercase; letter-spacing:.05em; margin:8px 0 4px; border-bottom:1px solid #1e335d; padding-bottom:3px; }
+    .noi-hm-table { width:100%; border-collapse:collapse; font-size:9px; }
+    .noi-hm-table th { color:#94a3b8; font-size:7.5px; font-weight:600; padding:3px 4px; text-transform:uppercase; }
+    .noi-hm-table td { padding:3px 4px; vertical-align:middle; }
+    .noi-hm-table .noi-atm-row td { background:rgba(56,189,248,.1); font-weight:700; }
+    .noi-hm-table .noi-mp-row td { background:rgba(250,204,21,.1); }
+    .noi-hm-table .noi-ce-cell { text-align:right; color:#4ade80; }
+    .noi-hm-table .noi-pe-cell { text-align:left; color:#f87171; }
+    .noi-hm-table .noi-strike-td { text-align:center; font-weight:700; color:#ffffff; font-size:9px; padding:0 5px; }
+    .noi-atm-badge { font-size:7px; background:#0284c7; color:#fff; padding:1px 3px; border-radius:2px; margin-right:2px; }
+    .noi-mp-badge-tbl { font-size:7px; background:#ca8a04; color:#fff; padding:1px 3px; border-radius:2px; margin-right:2px; }
+    .noi-mt { width:100%; border-collapse:collapse; font-size:9px; }
+    .noi-mt th { color:#94a3b8; font-size:7.5px; padding:2px 4px; border-bottom:1px solid #1e335d; }
+    .noi-mt td { padding:2px 4px; border-bottom:1px solid rgba(30, 51, 93, 0.4); }
+    .noi-bu-lb { color:#22c55e; font-weight:700; } .noi-bu-sb { color:#f43f5e; font-weight:700; }
+    .noi-bu-sc { color:#38bdf8; font-weight:700; } .noi-bu-lu { color:#f59e0b; font-weight:700; } .noi-bu-flat { color:#94a3b8; }
+    .noi-pcr-bar-wrap { flex:1; max-width:80px; background:rgba(128,128,128,.15); height:3px; border-radius:2px; }
+    .noi-pcr-bar { height:100%; border-radius:2px; }
+    .noi-slider-wrap { position:relative; height:5px; border-radius:3px; background:linear-gradient(90deg,#f43f5e 0%,#cbd5e1 50%,#22c55e 100%); margin:6px 0 4px; }
+    .noi-slider-thumb { position:absolute; top:-3.5px; width:6px; height:12px; background:#ffffff; border:1px solid #fff; border-radius:2px; box-shadow:0 1px 3px rgba(0,0,0,.3); }
+    /* ── Market Profiler Rich Layout ── */
+    .noi-mp-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+    .noi-mp-panel { background:rgba(16,32,65,0.65); border:1px solid #1e335d; border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:7px; position:relative; min-width:0; }
+    .noi-mp-panel-title { font-size:8px; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:1px; border-bottom:1px solid rgba(30,51,93,.5); padding-bottom:5px; margin-bottom:2px; }
+    .noi-mp-stat-row { display:flex; gap:14px; flex-wrap:wrap; }
+    .noi-mp-stat-item { display:flex; flex-direction:column; gap:2px; }
+    .noi-mp-stat-label { font-size:7.5px; font-weight:600; color:#64748b; letter-spacing:.8px; text-transform:uppercase; }
+    .noi-mp-stat { font-size:15px; font-weight:700; color:#ffffff; font-family:'IBM Plex Mono',monospace; line-height:1.15; }
+    .noi-mp-stat.noi-mp-bull { color:#22c55e; } .noi-mp-stat.noi-mp-bear { color:#f43f5e; }
+    .noi-mp-badge { display:inline-block; padding:1px 6px; border-radius:3px; font-size:8px; font-weight:700; font-family:'IBM Plex Mono',monospace; letter-spacing:.4px; }
+    .noi-b-bull { background:rgba(34,197,94,.18); color:#22c55e; border:1px solid rgba(34,197,94,.3); }
+    .noi-b-bear { background:rgba(244,63,94,.18); color:#f43f5e; border:1px solid rgba(244,63,94,.3); }
+    .noi-b-neutral { background:rgba(148,163,184,.15); color:#cbd5e1; border:1px solid rgba(148,163,184,.25); }
+    .noi-b-warn { background:rgba(245,158,11,.15); color:#f59e0b; border:1px solid rgba(245,158,11,.3); }
+    /* Order Book grid */
+    .noi-mp-book-grid { display:grid; grid-template-columns:1fr 58px 1fr; gap:1px; font-family:'IBM Plex Mono',monospace; font-size:8.5px; margin-top:3px; }
+    .noi-mp-bh { color:#94a3b8; font-weight:600; letter-spacing:.5px; border-bottom:1px solid rgba(30,51,93,.5); padding-bottom:3px; margin-bottom:2px; }
+    .noi-mp-bq, .noi-mp-aq { position:relative; overflow:hidden; z-index:1; padding:1px 0; color:#e2e8f0; }
+    .noi-mp-wall-tag { background:#c27c0e; color:#fff; font-size:7px; padding:1px 3px; border-radius:2px; margin-left:3px; letter-spacing:.8px; }
+    .noi-mp-lvl-wall-bid { background:rgba(34,197,94,.28); font-weight:700; }
+    .noi-mp-lvl-wall-ask { background:rgba(244,63,94,.28); font-weight:700; }
+    .noi-mp-lvl-cluster-bid { background:rgba(34,197,94,.12); }
+    .noi-mp-lvl-cluster-ask { background:rgba(244,63,94,.12); }
+    .noi-mp-lvl-absorbed { background:rgba(245,158,11,.15); color:#f59e0b; font-style:italic; }
+    .noi-mp-vbar-wrap { position:relative; width:28px; height:4px; background:rgba(255,255,255,.1); border-radius:2px; display:inline-block; vertical-align:middle; margin:0 2px; }
+    .noi-mp-vbar { position:absolute; top:0; height:100%; border-radius:2px; }
+    .noi-mp-vbar-bid { right:0; background:rgba(34,197,94,.55); }
+    .noi-mp-vbar-ask { left:0; background:rgba(244,63,94,.55); }
+    /* Imbalance bar */
+    .noi-mp-imb-row { display:flex; align-items:center; gap:6px; font-family:'IBM Plex Mono',monospace; font-size:9px; margin:3px 0; }
+    .noi-mp-imb-track { flex:1; height:6px; background:rgba(255,255,255,.08); border-radius:3px; overflow:hidden; }
+    .noi-mp-imb-fill { height:100%; transition:width .3s ease; border-radius:3px; }
+    /* OI desc */
+    .noi-mp-oi-desc { font-size:9.5px; color:#94a3b8; margin-top:3px; }
+    /* 3-chart row */
+    .noi-mp-charts-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; min-width:0; margin-top:8px; }
+    .noi-mp-chart-box { background:rgba(16,32,65,0.65); border:1px solid #1e335d; border-radius:8px; padding:8px 10px; min-width:0; overflow:hidden; }
+    .noi-mp-chart-label { font-size:8px; font-weight:700; color:#94a3b8; letter-spacing:1px; text-transform:uppercase; margin-bottom:4px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+    .noi-mp-chart-canvas { height:80px; position:relative; width:100%; min-width:0; }
+    .noi-loading { display:flex; align-items:center; justify-content:center; flex-direction:column; gap:8px; padding:30px 12px; color:#94a3b8; font-size:11px; }
+    .noi-error-msg { display:flex; align-items:center; gap:6px; padding:12px; color:#f87171; font-size:10px; background:rgba(248,113,113,.08); border:1px solid rgba(248,113,113,.3); border-radius:5px; margin:6px 0; }
+    .noi-oi-bar { display:inline-block; height:5px; border-radius:2px; vertical-align:middle; margin-left:3px; }
+    #fbtn-niftyoi.on { background: #172542 !important; border-color: #38bdf8 !important; color: #38bdf8 !important; box-shadow: 0 0 10px rgba(56,189,248,.25); }
+
+    /* ── Layout helpers ── */
+    .noi-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
+    .noi-grid-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px; }
+    .noi-scroll-x { overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:thin; }
+    .noi-scroll-x::-webkit-scrollbar { height:3px; }
+    .noi-scroll-x::-webkit-scrollbar-thumb { background:rgba(255,255,255,.12); border-radius:2px; }
+
+    /* ══════════════════════════════════════════════════════════
+       NOI: Light Theme High-Contrast Visibility Overrides
+       ══════════════════════════════════════════════════════════ */
+    [data-theme="light"] #noi-wrap { background: #f8fafc; color: #0f172a; }
+    [data-theme="light"] #fbtn-niftyoi.on { background: rgba(2,132,199,.15) !important; border-color: #0284c7 !important; color: #0284c7 !important; box-shadow: none !important; }
+    [data-theme="light"] #noi-search-input { background: #ffffff !important; border: 1px solid #cbd5e1 !important; color: #0f172a !important; }
+    [data-theme="light"] #noi-search-input:focus { border-color: #0284c7 !important; box-shadow: 0 0 0 2px rgba(2,132,199,.18) !important; }
+    [data-theme="light"] #noi-search-btn { background: rgba(2,132,199,.12) !important; border-color: rgba(2,132,199,.35) !important; color: #0284c7 !important; font-weight: 600; }
+    [data-theme="light"] .noi-sugg-box { background: #ffffff !important; border: 1px solid #cbd5e1 !important; box-shadow: 0 8px 24px rgba(0,0,0,.12) !important; }
+    [data-theme="light"] .noi-si { color: #0f172a !important; }
+    [data-theme="light"] .noi-si:hover, [data-theme="light"] .noi-si.act { background: rgba(2,132,199,.1) !important; }
+    [data-theme="light"] .noi-si-sym { color: #0f172a !important; font-weight: 700; }
+    [data-theme="light"] .noi-si-name { color: #475569 !important; font-weight: 500; }
+    [data-theme="light"] .noi-si-tag { background: rgba(2,132,199,.12) !important; color: #0284c7 !important; }
+    [data-theme="light"] .noi-tab-bar { border-bottom: 1px solid #cbd5e1 !important; }
+    [data-theme="light"] .noi-tab { color: #475569 !important; }
+    [data-theme="light"] .noi-tab:hover { color: #0f172a !important; background: rgba(0,0,0,.04) !important; }
+    [data-theme="light"] .noi-tab.noi-tab-active { color: #0284c7 !important; background: rgba(2,132,199,.1) !important; border-color: #cbd5e1 !important; border-bottom: 2px solid #0284c7 !important; font-weight: 700; }
+    [data-theme="light"] .noi-tab-x { color: #94a3b8 !important; }
+    [data-theme="light"] .noi-tab-x:hover { color: #dc2626 !important; background: rgba(220,38,38,.1) !important; }
+    [data-theme="light"] .noi-refresh-bar { color: #475569 !important; }
+    [data-theme="light"] .noi-refresh-bar button { background: #ffffff !important; border: 1px solid #cbd5e1 !important; color: #0284c7 !important; }
+    [data-theme="light"] .noi-stat-strip { background: #ffffff !important; border: 1px solid #cbd5e1 !important; box-shadow: 0 1px 3px rgba(0,0,0,.04) !important; }
+    [data-theme="light"] .noi-stat-k { color: #475569 !important; font-weight: 700 !important; }
+    [data-theme="light"] .noi-stat-v { color: #0f172a !important; font-weight: 800 !important; }
+    [data-theme="light"] .noi-layer-card { background: #ffffff !important; border: 1px solid #cbd5e1 !important; box-shadow: 0 1px 3px rgba(0,0,0,.04) !important; }
+    [data-theme="light"] .noi-layer-title { color: #334155 !important; font-weight: 800 !important; }
+    [data-theme="light"] .noi-sec-head { color: #1e293b !important; border-bottom: 1px solid #cbd5e1 !important; font-weight: 800 !important; }
+    [data-theme="light"] .noi-hm-table th { color: #475569 !important; font-weight: 700 !important; }
+    [data-theme="light"] .noi-hm-table td { color: #0f172a !important; }
+    [data-theme="light"] .noi-hm-table .noi-atm-row td { background: rgba(2,132,199,.08) !important; font-weight: 700 !important; }
+    [data-theme="light"] .noi-hm-table .noi-mp-row td { background: rgba(217,119,6,.08) !important; }
+    [data-theme="light"] .noi-hm-table .noi-strike-td { color: #0f172a !important; font-weight: 800 !important; }
+    [data-theme="light"] .noi-hm-table .noi-ce-cell { color: #15803d !important; font-weight: 700 !important; }
+    [data-theme="light"] .noi-hm-table .noi-pe-cell { color: #b91c1c !important; font-weight: 700 !important; }
+    [data-theme="light"] .noi-mt th { color: #475569 !important; border-bottom: 1px solid #cbd5e1 !important; font-weight: 700 !important; }
+    [data-theme="light"] .noi-mt td { border-bottom: 1px solid #f1f5f9 !important; color: #0f172a !important; }
+    [data-theme="light"] .noi-mp-panel { background: #ffffff !important; border: 1px solid #cbd5e1 !important; box-shadow: 0 1px 3px rgba(0,0,0,.04) !important; }
+    [data-theme="light"] .noi-mp-panel-title { color: #475569 !important; font-weight: 700 !important; border-bottom-color: #e2e8f0 !important; }
+    [data-theme="light"] .noi-mp-stat { color: #0f172a !important; font-weight: 800 !important; }
+    [data-theme="light"] .noi-mp-stat.noi-mp-bull { color: #15803d !important; }
+    [data-theme="light"] .noi-mp-stat.noi-mp-bear { color: #b91c1c !important; }
+    [data-theme="light"] .noi-mp-stat-label { color: #475569 !important; }
+    [data-theme="light"] .noi-b-bull { background: rgba(22,163,74,.12) !important; color: #15803d !important; border: 1px solid rgba(22,163,74,.35) !important; }
+    [data-theme="light"] .noi-b-bear { background: rgba(220,38,38,.12) !important; color: #b91c1c !important; border: 1px solid rgba(220,38,38,.35) !important; }
+    [data-theme="light"] .noi-b-neutral { background: rgba(100,116,139,.1) !important; color: #334155 !important; border: 1px solid rgba(100,116,139,.25) !important; }
+    [data-theme="light"] .noi-b-warn { background: rgba(217,119,6,.1) !important; color: #b45309 !important; border: 1px solid rgba(217,119,6,.3) !important; }
+    [data-theme="light"] .noi-mp-bq, [data-theme="light"] .noi-mp-aq { color: #0f172a !important; }
+    [data-theme="light"] .noi-mp-bh { color: #475569 !important; border-bottom-color: #e2e8f0 !important; }
+    [data-theme="light"] .noi-mp-imb-track { background: #e2e8f0 !important; }
+    [data-theme="light"] .noi-mp-oi-desc { color: #475569 !important; }
+    [data-theme="light"] .noi-mp-chart-box { background: #f8fafc !important; border: 1px solid #e2e8f0 !important; }
+    [data-theme="light"] .noi-mp-chart-label { color: #475569 !important; }
+    [data-theme="light"] .noi-error-msg { background: rgba(220,38,38,.08) !important; border-color: rgba(220,38,38,.3) !important; color: #b91c1c !important; }
+    [data-theme="light"] .noi-loading { color: #475569 !important; }
+    [data-theme="light"] .noi-pos { color: #15803d !important; }
+    [data-theme="light"] .noi-neg { color: #b91c1c !important; }
+    [data-theme="light"] .noi-neu { color: #475569 !important; }
+    [data-theme="light"] .noi-bu-lb { color: #15803d !important; }
+    [data-theme="light"] .noi-bu-sb { color: #b91c1c !important; }
+    [data-theme="light"] .noi-bu-sc { color: #0284c7 !important; }
+    [data-theme="light"] .noi-bu-lu { color: #d97706 !important; }
+
+
+    /* ── NOI Mobile responsive ── */
+    @media (max-width: 900px) {
+      /* Stat strip: 2 cols on medium */
+      .noi-stat-strip { grid-template-columns: repeat(2, 1fr); }
+
+      /* Layer 2 and signal grids: 1 col */
+      .noi-mp-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 600px) {
+      /* ── Search area ── */
+      .noi-search-area { padding: 8px 8px 0; }
+      #noi-search-input {
+        font-size: 13px;
+        padding: 10px 12px;
+        min-height: 44px;
+        border-radius: 8px;
+      }
+      #noi-search-btn {
+        min-height: 44px;
+        min-width: 44px;
+        padding: 10px 14px;
+        font-size: 12px;
+        border-radius: 7px;
+      }
+
+      /* ── Noi tabs ── */
+      .noi-tab {
+        padding: 9px 10px;
+        font-size: 11px;
+        min-height: 40px;
+      }
+      .noi-tab-x { font-size: 14px; padding: 0 4px; }
+
+      /* ── Refresh bar ── */
+      .noi-refresh-bar { padding: 4px 10px; }
+      .noi-refresh-bar button {
+        min-height: 40px;
+        padding: 6px 14px;
+        font-size: 11px;
+      }
+
+      /* ── Stat strip: 2 cols ── */
+      .noi-stat-strip { grid-template-columns: repeat(2, 1fr); gap: 6px; padding: 8px 10px; }
+      .noi-stat-k { font-size: 8.5px; }
+      .noi-stat-v { font-size: 13px; }
+
+      /* ── Layer cards ── */
+      .noi-layer-card { padding: 10px 10px; }
+      .noi-layer-title { font-size: 9.5px; margin-bottom: 7px; }
+      .noi-sec-head { font-size: 10px; margin: 10px 0 5px; }
+
+      /* ── ATM±5 + OI Chain: force horizontal scroll, don't squish ── */
+      .noi-hm-table {
+        font-size: 8.5px;
+        min-width: 520px;
+      }
+      .noi-hm-table th { font-size: 7px; padding: 4px 3px; }
+      .noi-hm-table td { padding: 4px 3px; }
+      .noi-hm-table .noi-strike-td { min-width: 60px; font-size: 8.5px; }
+
+      /* ── Strike tables: single column stack */
+      .noi-mt { font-size: 9px; }
+      .noi-mt th, .noi-mt td { padding: 4px 5px; }
+
+      /* ── Layer 2 3-col → 1 col ── */
+      .noi-grid-3 { grid-template-columns: 1fr !important; }
+
+      /* ── Signals / Strikes: 2-col → 1 col ── */
+      .noi-grid-2 { grid-template-columns: 1fr !important; }
+
+      /* ── Market Profiler ── */
+      .noi-mp-grid { grid-template-columns: 1fr !important; }
+      .noi-mp-charts-row { grid-template-columns: 1fr !important; }
+      .noi-mp-panel { padding: 8px 10px; }
+      .noi-mp-stat { font-size: 13px; }
+      .noi-mp-badge { font-size: 9px; padding: 2px 7px; }
+      .noi-mp-book-grid { font-size: 8px; }
+      .noi-mp-chart-canvas { height: 65px; }
+      .mp-card-head { flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
+      .mp-card-head .ibtn { min-height: 40px; min-width: 44px; padding: 6px 12px; font-size: 11px; }
+
+      /* ── Conviction slider ── */
+      .noi-slider-wrap { height: 7px; margin: 8px 0 5px; }
+      .noi-slider-thumb { height: 16px; width: 8px; top: -4.5px; }
+
+      /* ── Suggestion dropdown ── */
+      .noi-si { padding: 10px 12px; font-size: 12px; }
+      .noi-si-sym { min-width: 80px; font-size: 12px; }
+      .noi-si-name { font-size: 11px; }
+
+      /* ── Content padding ── */
+      .noi-content-area { padding: 8px 8px 16px; }
+
+      /* ── Error / empty states ── */
+      .noi-error-msg { font-size: 11px; padding: 14px; }
+      .noi-loading { padding: 40px 16px; font-size: 13px; gap: 10px; }
+    }
+
+    /* Phones in landscape — medium density */
+    @media (max-width: 900px) and (orientation: landscape) {
+      .noi-stat-strip { grid-template-columns: repeat(3, 1fr); }
+      .noi-hm-table { font-size: 8px; min-width: 480px; }
+    }
+
+  </style>
+
+  <!-- ══════════════════════════════════════════════════════════
+       NOI: NiftyOI Engine — fully isolated
+  ══════════════════════════════════════════════════════════ -->
+  <script>
+  (function() {
+    'use strict';
+    const NOI_INDEX_SET = new Set(['NIFTY','BANKNIFTY','FINNIFTY','MIDCPNIFTY','SENSEX','BANKEX','NIFTYIT']);
+    const NOI_PINNED = 'NIFTY';
+
+    /* State */
+    let _noiWatchList = [NOI_PINNED];
+    let _noiActiveTab = NOI_PINNED;
+    let _noiTabTimers = {};
+    let _noiData = {};
+    let _noiPrevData = {};
+    let _noiSymbolList = [];
+    let _noiSymListLoaded = false;
+    let _noiSuggActive = -1;
+    let _noiMpTimer = null;
+    let _noiMpSym = null;
+    let _noiMpToken = null;
+    let _noiMpCharts = {};
+    let _noiInitialized = false;
+
+    /* Formatters */
+    const noiFmt  = (n,d=2) => n==null?'–':Number(n).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});
+    const noiFmtOI = n => !n?'–':n>=1e7?(n/1e7).toFixed(2)+' Cr':n>=1e5?(n/1e5).toFixed(2)+' L':n>=1e3?(n/1e3).toFixed(1)+'K':String(n);
+    const noiPclr = v => v>0?'noi-pos':v<0?'noi-neg':'noi-neu';
+    const noiSign = v => v>=0?'+':'';
+    const noiBuCls = b => b==='Long Buildup'?'noi-bu-lb':b==='Short Buildup'?'noi-bu-sb':b==='Short Covering'?'noi-bu-sc':b==='Long Unwinding'?'noi-bu-lu':'noi-bu-flat';
+    const noiBuAbbr = b => b==='Long Buildup'?'LB':b==='Short Buildup'?'SB':b==='Short Covering'?'SC':b==='Long Unwinding'?'LU':b==='Flat'?'Flat':'–';
+    const noiNow = () => new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    const noiFmtMp = v => v==null?'—':Number(v).toLocaleString('en-IN',{minimumFractionDigits:0,maximumFractionDigits:2});
+    const noiFmtMpK = v => v==null?'—':v>=1e6?(v/1e6).toFixed(2)+'M':v>=1e3?(v/1e3).toFixed(1)+'K':String(Math.round(v));
+
+    /* Symbol list */
+    async function noiLoadSymbolList() {
+      if (_noiSymListLoaded) return;
+      try {
+        const [eq, cmd] = await Promise.all([
+          fetch('/api/equity-list', {credentials:'include'}).then(r=>r.json()).catch(()=>({stocks:[]})),
+          fetch('/api/oi/commodity-list').then(r=>r.json()).catch(()=>({commodities:[]}))
+        ]);
+        const idx = [
+          {sym:'NIFTY',name:'Nifty 50 Index',tag:'INDEX'},
+          {sym:'BANKNIFTY',name:'Bank Nifty Index',tag:'INDEX'},
+          {sym:'FINNIFTY',name:'Fin Nifty Index',tag:'INDEX'},
+          {sym:'MIDCPNIFTY',name:'Midcap Nifty',tag:'INDEX'},
+          {sym:'SENSEX',name:'BSE Sensex',tag:'INDEX'},
+        ];
+        const cmdList = (cmd.commodities||[]).map(c=>({sym:c.tradingsymbol,name:`${c.name} · Exp ${c.expiry}`,tag:'MCX'}));
+        _noiSymbolList = [...idx,...(eq.stocks||[]).map(s=>({sym:s.tradingsymbol,name:s.name,tag:'F&O'})),...cmdList];
+        _noiSymListLoaded = true;
+      } catch(e) { _noiSymbolList = [{sym:'NIFTY',name:'Nifty 50 Index',tag:'INDEX'},{sym:'BANKNIFTY',name:'Bank Nifty',tag:'INDEX'}]; }
+    }
+
+    /* Autocomplete */
+    function noiShowSugg(q) {
+      const box = document.getElementById('noi-sugg-box');
+      if (!box) return;
+      if (!q) { box.classList.remove('open'); return; }
+      const uq = q.toUpperCase();
+      const m = _noiSymbolList.filter(s=>s.sym.startsWith(uq)||s.name.toUpperCase().includes(uq)).slice(0,12);
+      if (!m.length) { box.classList.remove('open'); return; }
+      _noiSuggActive = -1;
+      box.innerHTML = m.map(s=>`<div class="noi-si" onmousedown="window._noPickSugg('${s.sym}')"><span class="noi-si-sym">${s.sym}</span><span class="noi-si-name">${s.name}</span><span class="noi-si-tag">${s.tag}</span></div>`).join('');
+      box.classList.add('open');
+    }
+    window._noPickSugg = function(sym) {
+      const inp=document.getElementById('noi-search-input'); if(inp) inp.value=sym;
+      const box=document.getElementById('noi-sugg-box'); if(box) box.classList.remove('open');
+      noiSelectSymbol(sym);
+    };
+    function noiMoveSugg(dir) {
+      const items=document.querySelectorAll('.noi-si'); if(!items.length) return;
+      items[_noiSuggActive]?.classList.remove('act');
+      _noiSuggActive=(_noiSuggActive+dir+items.length)%items.length;
+      items[_noiSuggActive].classList.add('act');
+      const inp=document.getElementById('noi-search-input'); if(inp) inp.value=items[_noiSuggActive].querySelector('.noi-si-sym').textContent;
+    }
+
+    /* Tab management */
+    function noiRenderTabs() {
+      const bar=document.getElementById('noi-tab-bar'); if(!bar) return;
+      bar.innerHTML=_noiWatchList.map(sym=>{
+        const isActive=sym===_noiActiveTab, isPinned=sym===NOI_PINNED;
+        const closeBtn=isPinned?'':`<span class="noi-tab-x" onmousedown="event.stopPropagation();window._noCloseTab('${sym}')">×</span>`;
+        return `<div class="noi-tab${isActive?' noi-tab-active':''}" onclick="window._noSwitchTab('${sym}')">${sym}${closeBtn}</div>`;
+      }).join('');
+    }
+
+    window._noSwitchTab = function(sym) {
+      _noiActiveTab = sym;
+      noiRenderTabs();
+      const area=document.getElementById('noi-content-area'); if(!area) return;
+      if (_noiData[sym]) {
+        noiRenderContent(sym,_noiData[sym],_noiPrevData[sym]);
+      } else {
+        area.innerHTML=`<div class="noi-loading"><div style="font-size:20px">⟳</div><div>Loading ${sym}…</div></div>`;
+      }
+      noiFetchDetail(sym);
+      if (_noiTabTimers[sym]) clearInterval(_noiTabTimers[sym]);
+      if (noiIsSessionOpen(sym)) {
+        _noiTabTimers[sym]=setInterval(()=>{ if(_noiActiveTab===sym) noiFetchDetail(sym); },15000);
+      }
+    };
+
+    window._noCloseTab = function(sym) {
+      if (sym===NOI_PINNED) return;
+      if (_noiTabTimers[sym]) { clearInterval(_noiTabTimers[sym]); delete _noiTabTimers[sym]; }
+      delete _noiData[sym]; delete _noiPrevData[sym];
+      const idx=_noiWatchList.indexOf(sym);
+      _noiWatchList=_noiWatchList.filter(s=>s!==sym);
+      if (_noiActiveTab===sym) _noiActiveTab=_noiWatchList[Math.min(idx,_noiWatchList.length-1)]||NOI_PINNED;
+      noiRenderTabs();
+      window._noSwitchTab(_noiActiveTab);
+      if (_noiMpSym===sym) noiStopMp();
+    };
+
+    function noiSelectSymbol(sym) {
+      sym=sym.toUpperCase().trim(); if(!sym) return;
+      const inp=document.getElementById('noi-search-input'); if(inp) inp.value='';
+      const box=document.getElementById('noi-sugg-box'); if(box) box.classList.remove('open');
+      if (!_noiWatchList.includes(sym)) _noiWatchList.push(sym);
+      window._noSwitchTab(sym);
+    }
+
+    function noiIsSessionOpen(sym) {
+      const now=new Date(), h=now.getHours(), mn=now.getMinutes(), day=now.getDay();
+      if (sym==='CRUDEOIL') return (h>9||(h===9&&mn>=0))&&(h<23||(h===23&&mn<30));
+      if (day===0||day===6) return false;
+      return (h>9||(h===9&&mn>=15))&&(h<15||(h===15&&mn<30));
+    }
+
+    /* Data fetch */
+    async function noiFetchDetail(sym) {
+      if (_noiActiveTab!==sym) return;
+      const area=document.getElementById('noi-content-area'); if(!area) return;
+      try {
+        const res=await fetch(`/api/oi/symbol/${encodeURIComponent(sym)}`,{credentials:'include'});
+        if (!res.ok) throw new Error(`API ${res.status}`);
+        const data=await res.json();
+        if (_noiActiveTab!==sym) return;
+        _noiPrevData[sym]=_noiData[sym]||null;
+        _noiData[sym]=data;
+        noiRenderContent(sym,data,_noiPrevData[sym]);
+        const ts=document.getElementById('noi-refresh-ts'); if(ts) ts.textContent=`⟳ ${noiNow()}`;
+        const isIndex=data.is_index||NOI_INDEX_SET.has(sym);
+        if (!isIndex&&_noiActiveTab===sym) noiStartMp(sym); else if(isIndex) noiStopMp();
+      } catch(e) {
+        if (_noiActiveTab!==sym) return;
+        if (!_noiData[sym]) area.innerHTML=`<div class="noi-error-msg">⚠️ ${sym}: ${e.message||'Backend error. Check Kite session.'}</div>`;
+      }
+    }
+
+    /* Panel show/hide */
+    function noiShow() {
+      if (!_noiInitialized) {
+        _noiInitialized=true;
+        _buildNoiLayout();
+        noiLoadSymbolList();
+      }
+      const wrap=document.getElementById('noi-wrap'); if(wrap) wrap.style.display='flex';
+      noiRenderTabs();
+      window._noSwitchTab(_noiActiveTab);
+    }
+
+    function noiStopAll() {
+      Object.keys(_noiTabTimers).forEach(sym=>{ clearInterval(_noiTabTimers[sym]); delete _noiTabTimers[sym]; });
+      noiStopMp();
+      const wrap=document.getElementById('noi-wrap'); if(wrap) wrap.style.display='none';
+    }
+
+    function _buildNoiLayout() {
+      const wrap=document.getElementById('noi-wrap');
+      if (!wrap||wrap.dataset.built) return;
+      wrap.dataset.built='1';
+      wrap.innerHTML=`
+        <div class="noi-search-area">
+          <div class="noi-search-row">
+            <input id="noi-search-input" type="text" placeholder="🔍 Search F&amp;O symbol…" autocomplete="off"
+              oninput="window._noiShowSugg(this.value)" onkeydown="window._noiKeydown(event)" />
+            <button id="noi-search-btn" onclick="window._noiSearchGo()">Go</button>
+          </div>
+          <div id="noi-sugg-box" class="noi-sugg-box"></div>
+        </div>
+        <div class="noi-tab-bar" id="noi-tab-bar"></div>
+        <div class="noi-refresh-bar">
+          <span><span class="noi-refresh-dot"></span><span id="noi-refresh-ts" style="font-size:9px;color:#64748b;">–</span></span>
+          <button onclick="window._noSwitchTab(window._noiGetActive())" style="font-size:9px;background:none;border:1px solid rgba(255,255,255,.12);border-radius:3px;color:#94a3b8;padding:1px 7px;cursor:pointer;">↺ Refresh</button>
+        </div>
+        <div class="noi-content-area" id="noi-content-area">
+          <div class="noi-loading"><div style="font-size:22px">📊</div><div>Loading NIFTY OI data…</div></div>
+        </div>`;
+      document.addEventListener('mousedown',e=>{
+        if (!e.target.closest('.noi-search-area')) { const b=document.getElementById('noi-sugg-box'); if(b) b.classList.remove('open'); }
+      });
+    }
+
+    window._noiGetActive = () => _noiActiveTab;
+    window._noiShowSugg = noiShowSugg;
+    window._noiKeydown = function(e) {
+      const box=document.getElementById('noi-sugg-box');
+      if (e.key==='ArrowDown'){e.preventDefault();noiMoveSugg(1);}
+      else if(e.key==='ArrowUp'){e.preventDefault();noiMoveSugg(-1);}
+      else if(e.key==='Enter'){if(box)box.classList.remove('open');const sym=document.getElementById('noi-search-input')?.value.trim().toUpperCase();if(sym)noiSelectSymbol(sym);}
+      else if(e.key==='Escape'){if(box)box.classList.remove('open');}
+    };
+    window._noiSearchGo = function() {
+      const box=document.getElementById('noi-sugg-box'); if(box)box.classList.remove('open');
+      const sym=document.getElementById('noi-search-input')?.value.trim().toUpperCase(); if(sym)noiSelectSymbol(sym);
+    };
+
+    /* Content renderer */
+    function noiRenderContent(sym, d, prev) {
+      const area=document.getElementById('noi-content-area'); if(!area) return;
+      const isIndex=d.is_index||NOI_INDEX_SET.has(sym);
+      const ltp=d.ltp||0, priceChg=d.price_change_pct??0, pcr=d.pcr;
+      const f=d.futures_data||{}, strikes=d.strikes||{};
+      const spurtRow=(typeof OI_SPURTS!=='undefined'&&Array.isArray(OI_SPURTS))?(OI_SPURTS.find(s=>s.sym===sym)||{}):{}; 
+      const oiChgPct=f.oi_change_pct??spurtRow.oi_change_pct??0;
+      const fBuildup=f.buildup||'–', fLtp=f.ltp||ltp||0, fOi=f.oi||0, fOiPrev=f.oi_prev||f.oi||0;
+      const chainRows=d.chain_data||[];
+      const atmStrike=d.atm||(chainRows.length>0?chainRows.reduce((b,r)=>Math.abs(r.strike-ltp)<Math.abs(b.strike-ltp)?r:b,chainRows[0]).strike:0);
+      const tc=d.transition_conviction;
+      const top_ce=strikes.top_ce||[], top_pe=strikes.top_pe||[];
+
+      // PCR label
+      let pcrTag='Neutral', pcrColor='#94a3b8';
+      const pcrVal=pcr??0;
+      if(isIndex){if(pcrVal>=1.3){pcrTag='Strong Bullish';pcrColor='#22c55e';}else if(pcrVal>=0.9){pcrTag='Bullish';pcrColor='#4ade80';}else if(pcrVal>=0.7){pcrTag='Neutral';pcrColor='#f59e0b';}else{pcrTag='Bearish';pcrColor='#f87171';}}
+      else{if(pcrVal>=1.2){pcrTag='Bullish';pcrColor='#22c55e';}else if(pcrVal>=0.8){pcrTag='Neutral';pcrColor='#f59e0b';}else{pcrTag='Bearish';pcrColor='#f87171';}}
+
+      let bdCls='noi-bu-flat';
+      if(fBuildup==='Long Buildup')bdCls='noi-bu-lb';else if(fBuildup==='Short Buildup')bdCls='noi-bu-sb';
+      else if(fBuildup==='Short Covering')bdCls='noi-bu-sc';else if(fBuildup==='Long Unwinding')bdCls='noi-bu-lu';
+
+      // ATM±5
+      const sortedD=[...chainRows].sort((a,b)=>b.strike-a.strike);
+      const above5=sortedD.filter(r=>r.strike>atmStrike).slice(0,5);
+      const atmEx=sortedD.filter(r=>r.strike===atmStrike);
+      const below5=sortedD.filter(r=>r.strike<atmStrike).slice(0,5);
+      const atm5=[...above5,...atmEx,...below5];
+      const maxCeOI5=atm5.length?Math.max(...atm5.map(r=>r.ce_oi||0)):1;
+      const maxPeOI5=atm5.length?Math.max(...atm5.map(r=>r.pe_oi||0)):1;
+      const futUp=priceChg>0;
+      const bldF=oi=>{if(!oi)return'Flat';const u=oi>0;if(u&&futUp)return'Long Buildup';if(u&&!futUp)return'Short Buildup';if(!u&&futUp)return'Short Covering';return'Long Unwinding';};
+
+      const layer1Html=`<div class="noi-layer-card">
+        <div class="noi-layer-title">LAYER 1 — Futures OI</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+          <div><div style="font-size:13px;font-weight:700;color:#e2e8f0;">₹${noiFmt(fLtp)}</div>
+          <div style="font-size:9px;" class="${noiPclr(priceChg)}">${noiSign(priceChg)}${noiFmt(priceChg)}% today</div></div>
+          <span class="${bdCls}" style="font-size:10px;font-weight:700;">${fBuildup}</span>
+        </div>
+        <div style="display:flex;gap:14px;border-top:1px solid rgba(128,128,128,.1);padding-top:4px;margin-bottom:4px;">
+          <div><div style="font-size:7px;color:#64748b;">Futures OI</div><div style="font-size:9px;font-weight:600;">${noiFmtOI(fOi)} <span style="color:#64748b;">/ ${noiFmtOI(fOiPrev)}</span></div></div>
+          <div><div style="font-size:7px;color:#64748b;">OI Change</div><div style="font-size:9px;font-weight:700;" class="${noiPclr(oiChgPct)}">${noiSign(oiChgPct)}${noiFmt(oiChgPct)}%</div></div>
+        </div>
+        ${atm5.length?`<div style="border-top:1px solid rgba(128,128,128,.1);padding-top:4px;">
+          <div style="font-size:7px;color:#64748b;margin-bottom:2px;display:flex;justify-content:space-between;"><span>ATM ±5 Flow</span><span style="color:#38bdf8;">ATM ${atmStrike.toLocaleString('en-IN')}</span></div>
+          <table class="noi-hm-table"><thead><tr><th>CE OI</th><th>BU</th><th>ΔCOI</th><th>STRIKE</th><th>ΔPOI</th><th>BU</th><th>PE OI</th><th>PCR</th></tr></thead>
+          <tbody>${atm5.map(r=>{const isA=r.strike===atmStrike;const ceP=maxCeOI5>0?r.ce_oi/maxCeOI5:0,peP=maxPeOI5>0?r.pe_oi/maxPeOI5:0;const ceBd=bldF(r.ce_oi_chg),peBd=bldF(r.pe_oi_chg);const sPCR=r.ce_oi>0?(r.pe_oi/r.ce_oi).toFixed(2):'–';const sLbl=isA?`<span class="noi-atm-badge">ATM</span>${r.strike.toLocaleString('en-IN')}`:r.strike.toLocaleString('en-IN');return`<tr class="${isA?'noi-atm-row':''}"><td class="noi-ce-cell" style="background:rgba(0,230,118,${(ceP*.3).toFixed(2)})">${noiFmtOI(r.ce_oi)}</td><td><span class="${noiBuCls(ceBd)}">${noiBuAbbr(ceBd)}</span></td><td class="${r.ce_oi_chg>=0?'noi-pos':'noi-neg'}">${r.ce_oi_chg>=0?'+':''}${noiFmtOI(r.ce_oi_chg)}</td><td class="noi-strike-td">${sLbl}</td><td class="${r.pe_oi_chg>=0?'noi-pos':'noi-neg'}">${r.pe_oi_chg>=0?'+':''}${noiFmtOI(r.pe_oi_chg)}</td><td><span class="${noiBuCls(peBd)}">${noiBuAbbr(peBd)}</span></td><td class="noi-pe-cell" style="background:rgba(255,61,113,${(peP*.3).toFixed(2)})">${noiFmtOI(r.pe_oi)}</td><td style="font-weight:600;">${sPCR}</td></tr>`;}).join('')}</tbody></table>
+        </div>`:''}
+      </div>`;
+
+      const atm5w=strikes.atm_window_5||{}, immRes=atm5w.immediate_resistance||{}, immSup=atm5w.immediate_support||{};
+      const pcrBarW=Math.min(100,Math.log1p(pcrVal||0)/Math.log1p(2.5)*100).toFixed(1);
+      const layer2Html=`<div class="noi-layer-card">
+        <div class="noi-layer-title">LAYER 2 — Sentiment &amp; Key Barriers</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px;padding-bottom:4px;border-bottom:1px solid rgba(128,128,128,.08);">
+          <div style="font-size:13px;font-weight:700;color:${pcrColor};">${pcr!=null?noiFmt(pcr,3):'–'}</div>
+          <div style="font-size:9px;color:#94a3b8;">${pcrTag}</div>
+          <div class="noi-pcr-bar-wrap"><div class="noi-pcr-bar" style="width:${pcrBarW}%;background:${pcrColor};"></div></div>
+        </div>
+        <div class="noi-grid-3">
+          <div style="background:rgba(255,255,255,.025);padding:5px;border-radius:4px;border-left:2px solid #f43f5e;">
+            <div style="font-size:7.5px;color:#64748b;">IMM RESIST</div>
+            <div style="font-size:13px;font-weight:700;color:#f43f5e;">${immRes.strike?noiFmt(immRes.strike,0):'–'}</div>
+            <div style="font-size:8px;color:${immRes.color||'#94a3b8'};">Str: ${immRes.strength_score!=null?immRes.strength_score:'–'}/100</div>
+          </div>
+          <div style="background:rgba(255,255,255,.025);padding:5px;border-radius:4px;border-left:2px solid #22c55e;">
+            <div style="font-size:7.5px;color:#64748b;">IMM SUPPORT</div>
+            <div style="font-size:13px;font-weight:700;color:#22c55e;">${immSup.strike?noiFmt(immSup.strike,0):'–'}</div>
+            <div style="font-size:8px;color:${immSup.color||'#94a3b8'};">Str: ${immSup.strength_score!=null?immSup.strength_score:'–'}/100</div>
+          </div>
+          <div style="background:rgba(255,255,255,.025);padding:5px;border-radius:4px;">
+            <div style="font-size:7.5px;color:#64748b;">WALLS / PAIN</div>
+            <div style="font-size:9px;margin-top:1px;"><span style="color:#64748b;">CE:</span> <span style="color:#f43f5e;font-weight:600;">${strikes.ce_wall?noiFmt(strikes.ce_wall,0):'–'}</span></div>
+            <div style="font-size:9px;"><span style="color:#64748b;">PE:</span> <span style="color:#22c55e;font-weight:600;">${strikes.pe_wall?noiFmt(strikes.pe_wall,0):'–'}</span></div>
+            <div style="font-size:9px;"><span style="color:#64748b;">MP:</span> <span style="color:#f59e0b;font-weight:600;">${d.max_pain?noiFmt(d.max_pain,0):'–'}</span></div>
+          </div>
+        </div>
+      </div>`;
+
+      // OI Chain
+      const maxPEOI=chainRows.length?Math.max(...chainRows.map(r=>r.pe_oi),1):1;
+      const maxCEOI=chainRows.length?Math.max(...chainRows.map(r=>r.ce_oi),1):1;
+      const sortedChain=[...chainRows].sort((a,b)=>b.strike-a.strike);
+      const chainHtml=chainRows.length?`<div class="noi-sec-head">OI Chain Heatmap</div>
+        <div class="noi-scroll-x"><table class="noi-hm-table">
+          <thead><tr><th>CE OI</th><th>BU</th><th>ΔCOI</th><th>CE₹</th><th class="noi-strike-td" style="min-width:70px;">STRIKE</th><th>PE₹</th><th>ΔPOI</th><th>BU</th><th>PE OI</th><th>PCR</th></tr></thead>
+          <tbody>${sortedChain.map(r=>{const isA=r.strike===atmStrike,isM=r.strike===d.max_pain;const ceP=r.ce_oi/maxCEOI,peP=r.pe_oi/maxPEOI;const sP=r.strike_pcr!=null?r.strike_pcr:(r.ce_oi>0?r.pe_oi/r.ce_oi:null);const pS=sP!=null?noiFmt(sP,2):'–',pC=sP!=null?(sP>=1?'#22c55e':'#f43f5e'):'#64748b';const sL=`${isM?'<span class="noi-mp-badge-tbl">MP</span>':''}${isA?'<span class="noi-atm-badge">ATM</span>':''}${noiFmt(r.strike,0)}`;return`<tr class="${isA?'noi-atm-row':isM?'noi-mp-row':''}"><td class="noi-ce-cell" style="background:rgba(0,230,118,${(ceP*.3).toFixed(2)})">${noiFmtOI(r.ce_oi)}</td><td><span class="${noiBuCls(r.ce_buildup)}">${noiBuAbbr(r.ce_buildup)}</span></td><td class="${r.ce_oi_chg>=0?'noi-pos':'noi-neg'}">${r.ce_oi_chg>=0?'+':''}${noiFmtOI(r.ce_oi_chg)}</td><td>₹${noiFmt(r.ce_ltp,1)}</td><td class="noi-strike-td">${sL}</td><td>₹${noiFmt(r.pe_ltp,1)}</td><td class="${r.pe_oi_chg>=0?'noi-pos':'noi-neg'}">${r.pe_oi_chg>=0?'+':''}${noiFmtOI(r.pe_oi_chg)}</td><td><span class="${noiBuCls(r.pe_buildup)}">${noiBuAbbr(r.pe_buildup)}</span></td><td class="noi-pe-cell" style="background:rgba(255,61,113,${(peP*.3).toFixed(2)})">${noiFmtOI(r.pe_oi)}</td><td style="color:${pC};font-weight:600;">${pS}</td></tr>`;}).join('')}</tbody>
+        </table></div>`:`<div class="noi-sec-head">OI Chain Heatmap</div><div class="noi-error-msg">⚠️ No chain data — connect Kite.</div>`;
+
+      function noiStT(rows,side) {
+        if (!rows?.length) return '<div style="color:#64748b;font-size:9px;padding:5px;">No data</div>';
+        const mx=Math.max(...rows.map(r=>r.oi),1);
+        return`<table class="noi-mt"><thead><tr><th>Strike</th><th>OI</th><th>OI Chg</th><th>PCR</th><th>Buildup</th></tr></thead><tbody>`+rows.map(r=>{const sP=r.strike_pcr!=null?noiFmt(r.strike_pcr,2):'–';const pC=sP!=='–'?(parseFloat(sP)>1?'#22c55e':'#f43f5e'):'#64748b';return`<tr><td><b>${noiFmt(r.strike,0)}</b></td><td>${noiFmtOI(r.oi)}<span class="noi-oi-bar" style="width:${Math.round(r.oi/mx*26)}px;background:${side==='ce'?'#f43f5e':'#22c55e'};"></span></td><td class="${r.oi_chg>=0?'noi-pos':'noi-neg'}">${r.oi_chg>=0?'+':''}${noiFmtOI(r.oi_chg)}</td><td style="color:${pC}">${sP}</td><td><span class="${noiBuCls(r.buildup)}">${r.buildup||'–'}</span></td></tr>`;}).join('')+'</tbody></table>';
+      }
+      const strikesHtml=`<div class="noi-sec-head">Strike PCR · Buildup · Trap</div>
+        <div class="noi-grid-2">
+          <div class="noi-layer-card" style="padding:5px;"><div style="font-size:8px;font-weight:700;color:#f43f5e;margin-bottom:3px;">📞 CE Writing</div>${noiStT(top_ce,'ce')}</div>
+          <div class="noi-layer-card" style="padding:5px;"><div style="font-size:8px;font-weight:700;color:#22c55e;margin-bottom:3px;">📉 PE Writing</div>${noiStT(top_pe,'pe')}</div>
+        </div>`;
+
+      const signalHtml=`<div class="noi-sec-head">⚡ Retail Action &amp; H-Action</div>
+        <div class="noi-grid-2">
+          <div class="noi-layer-card" style="padding:6px;">
+            ${d.gap_detected?'<div style="background:rgba(217,119,6,.1);border:1px solid rgba(217,119,6,.3);border-radius:4px;padding:3px 6px;font-size:8px;color:#f59e0b;margin-bottom:4px;">⚡ Gap day</div>':''}
+            <div style="font-size:8px;color:#64748b;">Retail Action</div>
+            <div style="font-size:10px;font-weight:700;color:${(d.retail_action||'').includes('BUY')?'#22c55e':'#f59e0b'};">${d.retail_action||'WAIT'}</div>
+            <div style="font-size:8px;color:#64748b;margin-top:3px;">H-Action</div>
+            <div style="font-size:10px;font-weight:700;color:#22c55e;">${d.h_action||'—'}</div>
+            ${d.h_action_source?`<div style="font-size:8px;color:#64748b;">↳ ${d.h_action_source.side} ${noiFmt(d.h_action_source.strike,0)}</div>`:''}
+          </div>
+          <div class="noi-layer-card" style="padding:6px;">
+            <div style="font-size:8px;color:#64748b;">F&amp;O Synergy</div>
+            <div style="font-size:10px;font-weight:700;color:${(d.synergy_profile||'').includes('🟢')?'#22c55e':(d.synergy_profile||'').includes('🔴')?'#f43f5e':'#f59e0b'};margin-bottom:3px;">${d.synergy_profile||'Mixed Flow'}</div>
+            <div style="font-size:8px;color:#64748b;">Action Plan</div>
+            <div style="font-size:10px;font-weight:700;color:${(d.synergy_action||'').includes('BUY')?'#22c55e':'#f59e0b'};">${d.synergy_action||'WAIT'}</div>
+          </div>
+        </div>`;
+
+      let convictionHtml='';
+      if (tc&&tc.strike_details&&tc.strike_details.length>0) {
+        const cv=tc.composite_score||0, bC=cv>0?'#22c55e':cv<0?'#f43f5e':'#94a3b8';
+        const pct=Math.min(100,Math.max(0,((cv+15)/30)*100));
+        const dC=(tc.net_drift||'').startsWith('Bullish')?'#22c55e':(tc.net_drift||'').startsWith('Bearish')?'#f43f5e':'#f59e0b';
+        const aB=(tc.alerts||[]).length?tc.alerts.map(a=>`<div style="background:rgba(220,38,38,.08);border:1px solid rgba(220,38,38,.3);border-radius:4px;padding:3px 6px;font-size:8.5px;color:#f87171;margin-bottom:3px;">🚨 <b>${(a.type||'').toUpperCase()}:</b> ${a.message}</div>`).join(''):'<div style="background:rgba(128,128,128,.05);border:1px solid rgba(128,128,128,.1);border-radius:4px;padding:3px 6px;font-size:8px;color:#64748b;">No active alerts</div>';
+        convictionHtml=`<div class="noi-sec-head">🔄 State Transition Conviction</div>
+          <div class="noi-layer-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <div><div style="font-size:12px;font-weight:700;color:${bC};">Score: ${cv>=0?'+':''}${noiFmt(cv)} · <span style="color:${bC};">${tc.bias||'–'}</span></div>
+              <div style="font-size:8.5px;color:#64748b;">Net Drift: <b style="color:${dC};">${tc.net_drift||'Neutral'}</b></div></div>
+              <span style="font-size:7.5px;background:rgba(56,189,248,.1);color:#38bdf8;border:1px solid rgba(56,189,248,.2);border-radius:3px;padding:1px 5px;">${tc.is_event_window?'⚠️ Event':'✓ Normal'}</span>
+            </div>
+            <div class="noi-slider-wrap"><div class="noi-slider-thumb" style="left:calc(${pct}% - 3px);"></div></div>
+            <div style="display:flex;justify-content:space-between;font-size:7.5px;color:#64748b;margin-bottom:5px;"><span>Bearish</span><span>Neutral</span><span>Bullish</span></div>
+            ${aB}
+          </div>`;
+      }
+
+      const mpHtml=!isIndex?`<div class="noi-sec-head">📊 Market Profiler</div>
+        <div class="noi-layer-card" style="padding:0;overflow:hidden;border:1px solid var(--b);border-radius:8px;">
+          <!-- Header matching OI Spurt Scanner -->
+          <div class="mp-card-head" style="padding:8px 12px;border-bottom:1px solid var(--b);display:flex;justify-content:space-between;align-items:center;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span class="mp-sym-title" id="noi-mp-sym" style="font-size:17px;font-weight:800;letter-spacing:.02em;">${sym}</span>
+              <span class="mp-badge mp-b-neu" id="noi-mp-overall">WAITING</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+              <div class="mp-ltp" id="noi-mp-ltp" style="font-size:17px;font-weight:800;">₹${noiFmt(ltp)}</div>
+              <button class="ibtn" style="padding:2px 7px;font-size:10px;font-weight:700;" onclick="_mpResetSym('${sym}');noiPollMp('${sym}');" title="Reset CVD, VWAP, Order Book">RESET</button>
+            </div>
+          </div>
+          <div class="noi-mp-grid" id="noi-mp-container" style="padding:6px;">
+            <!-- ① CVD -->
+            <div class="noi-mp-panel">
+              <div class="noi-mp-panel-title">&#x2460; CVD &#8212; Cumulative Volume Delta</div>
+              <div class="noi-mp-stat-row">
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">CVD</div><div class="noi-mp-stat" id="noi-mp-cvd">&#x2014;</div></div>
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">Buy Vol</div><div class="noi-mp-stat noi-mp-bull" id="noi-mp-bvol">&#x2014;</div></div>
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">Sell Vol</div><div class="noi-mp-stat noi-mp-bear" id="noi-mp-svol">&#x2014;</div></div>
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">Ticks</div><div class="noi-mp-stat" id="noi-mp-ticks">&#x2014;</div></div>
+              </div>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <span class="noi-mp-badge noi-b-neutral" id="noi-mp-cvd-sig">WAITING</span>
+                <span class="noi-mp-badge noi-b-warn" id="noi-mp-div-sig" style="display:none;"></span>
+              </div>
+            </div>
+            <!-- ② VWAP -->
+            <div class="noi-mp-panel">
+              <div class="noi-mp-panel-title">&#x2461; VWAP + Volume</div>
+              <div class="noi-mp-stat-row">
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">VWAP</div><div class="noi-mp-stat" id="noi-mp-vwap">&#x2014;</div></div>
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">+1&#963;</div><div class="noi-mp-stat noi-mp-bull" id="noi-mp-vup">&#x2014;</div></div>
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">-1&#963;</div><div class="noi-mp-stat noi-mp-bear" id="noi-mp-vdn">&#x2014;</div></div>
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">Vol Trend</div><div class="noi-mp-stat" id="noi-mp-vtrd">&#x2014;</div></div>
+              </div>
+              <span class="noi-mp-badge noi-b-neutral" id="noi-mp-vwap-sig">WAITING</span>
+            </div>
+            <!-- ③ Order Book -->
+            <div class="noi-mp-panel">
+              <div class="noi-mp-panel-title">&#x2462; Order Book &#8212; 20 Level Depth</div>
+              <div class="noi-mp-stat-row">
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">Top5 IMB</div><div class="noi-mp-stat noi-mp-bull" id="noi-mp-t5imb">&#x2014;</div></div>
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">Full IMB</div><div class="noi-mp-stat" id="noi-mp-fullimb">&#x2014;</div></div>
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">Bid Qty</div><div class="noi-mp-stat noi-mp-bull" id="noi-mp-bq">&#x2014;</div></div>
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">Ask Qty</div><div class="noi-mp-stat noi-mp-bear" id="noi-mp-aq">&#x2014;</div></div>
+              </div>
+              <div class="noi-mp-imb-row">
+                <span style="color:#22c55e;font-family:'IBM Plex Mono',monospace;font-size:9px;" id="noi-mp-bid-pct">&#x2014;</span>
+                <div class="noi-mp-imb-track"><div class="noi-mp-imb-fill" id="noi-mp-imb-bar" style="width:50%;background:rgba(255,255,255,.15);"></div></div>
+                <span style="color:#f43f5e;font-family:'IBM Plex Mono',monospace;font-size:9px;" id="noi-mp-ask-pct">&#x2014;</span>
+              </div>
+              <span class="noi-mp-badge noi-b-neutral" id="noi-mp-book-sig">WAITING</span>
+              <div class="noi-mp-book-grid" id="noi-mp-book"></div>
+            </div>
+            <!-- ④ OI + Volume -->
+            <div class="noi-mp-panel">
+              <div class="noi-mp-panel-title">&#x2463; OI + Volume (F&amp;O)</div>
+              <div class="noi-mp-stat-row">
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">OI</div><div class="noi-mp-stat" id="noi-mp-oi">&#x2014;</div></div>
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">OI Chg</div><div class="noi-mp-stat" id="noi-mp-oichg">&#x2014;</div></div>
+                <div class="noi-mp-stat-item"><div class="noi-mp-stat-label">Volume</div><div class="noi-mp-stat" id="noi-mp-oivol">&#x2014;</div></div>
+              </div>
+              <span class="noi-mp-badge noi-b-neutral" id="noi-mp-oi-sig">WAITING</span>
+              <div class="noi-mp-oi-desc" id="noi-mp-oi-desc"></div>
+            </div>
+          </div>
+          <div class="noi-mp-charts-row" style="padding:0 6px 6px;">
+            <div class="noi-mp-chart-box"><div class="noi-mp-chart-label">CVD vs Price</div><div class="noi-mp-chart-canvas"><canvas id="noi-mp-ch-cvd"></canvas></div></div>
+            <div class="noi-mp-chart-box"><div class="noi-mp-chart-label">VWAP vs Price</div><div class="noi-mp-chart-canvas"><canvas id="noi-mp-ch-vwap"></canvas></div></div>
+            <div class="noi-mp-chart-box"><div class="noi-mp-chart-label">OI vs Volume</div><div class="noi-mp-chart-canvas"><canvas id="noi-mp-ch-oi"></canvas></div></div>
+          </div>
+        </div>`:'';
+
+      const errHtml=(d.errors||[]).filter(e=>!e.includes('Kite not')).length?`<div class="noi-error-msg">⚠️ ${d.errors.join(' | ')}</div>`:'';
+
+      const statStrip=`<div class="noi-stat-strip">
+        <div class="noi-stat"><span class="noi-stat-k">LTP</span><span class="noi-stat-v ${noiPclr(priceChg)}">₹${noiFmt(ltp)}</span></div>
+        <div class="noi-stat"><span class="noi-stat-k">% Chg</span><span class="noi-stat-v ${noiPclr(priceChg)}">${noiSign(priceChg)}${noiFmt(priceChg)}%</span></div>
+        <div class="noi-stat"><span class="noi-stat-k">PCR</span><span class="noi-stat-v" style="color:${pcrColor};">${pcr!=null?noiFmt(pcr,2):'–'}</span></div>
+        <div class="noi-stat"><span class="noi-stat-k">OI Chg</span><span class="noi-stat-v ${noiPclr(oiChgPct)}">${noiSign(oiChgPct)}${noiFmt(oiChgPct)}%</span></div>
+        <div class="noi-stat"><span class="noi-stat-k">Expiry</span><span class="noi-stat-v" style="font-size:10px;">${d.expiry||'–'}</span></div>
+        <div class="noi-stat"><span class="noi-stat-k">Buildup</span><span class="noi-stat-v ${bdCls}" style="font-size:10px;">${fBuildup}</span></div>
+      </div>`;
+
+      area.innerHTML=errHtml+statStrip+layer1Html+layer2Html+chainHtml+strikesHtml+signalHtml+convictionHtml+mpHtml;
+    }
+
+    /* Market Profiler (stocks only) */
+    async function noiPollMp(sym) {
+      if (_noiMpSym!==sym||_noiActiveTab!==sym) return;
+      try {
+        const res=await fetch('/market/api/all'); if(!res.ok) return;
+        const list=await res.json(); if(!Array.isArray(list)) return;
+        const snap=list.find(s=>(s.symbol||'').toUpperCase()===sym.toUpperCase());
+        if (snap) { noiUpdateMpUI(snap); return; }
+        const sR=await fetch('/market/api/snapshot/'+encodeURIComponent(sym));
+        if (sR.ok) { const sS=await sR.json(); if(sS&&!sS.error) noiUpdateMpUI(sS); }
+      } catch(e) {}
+    }
+
+    /* ── Rich Market Profiler book renderer (matches OI Spurt) ── */
+    function _noiRenderMpBook(bk) {
+      const el = document.getElementById('noi-mp-book');
+      if (!el || !bk) return;
+      const bids = bk.bids || [], asks = bk.asks || [];
+      const maxL = Math.max(bids.length, asks.length, 1);
+      const maxQ = Math.max(...bids.map(b=>b.quantity||0), ...asks.map(a=>a.quantity||0), 1);
+      const wallB = new Set((bk.bid_walls||[]).map(w=>w.price));
+      const wallA = new Set((bk.ask_walls||[]).map(w=>w.price));
+      const clusB = new Set((bk.bid_clusters||[]).map(c=>c.price));
+      const clusA = new Set((bk.ask_clusters||[]).map(c=>c.price));
+      const absB  = new Set(bk.absorbed_bid_walls||[]);
+      const absA  = new Set(bk.absorbed_ask_walls||[]);
+      let h = `<div class="noi-mp-bh" style="text-align:right">BID QTY</div><div class="noi-mp-bh" style="text-align:center">PRICE</div><div class="noi-mp-bh">ASK QTY</div>`;
+      for (let i=0; i<Math.min(maxL,10); i++) {
+        const b=bids[i], a=asks[i];
+        const bp=b?.price, bq=b?.quantity||0, ap=a?.price, aq=a?.quantity||0;
+        const bw=wallB.has(bp), aw=wallA.has(ap), bc=clusB.has(bp), ac=clusA.has(ap);
+        const abB=absB.has(bp), abA=absA.has(ap);
+        const bCls=abB?'noi-mp-bq noi-mp-lvl-absorbed':bw?'noi-mp-bq noi-mp-lvl-wall-bid':bc?'noi-mp-bq noi-mp-lvl-cluster-bid':'noi-mp-bq';
+        const aCls=abA?'noi-mp-aq noi-mp-lvl-absorbed':aw?'noi-mp-aq noi-mp-lvl-wall-ask':ac?'noi-mp-aq noi-mp-lvl-cluster-ask':'noi-mp-aq';
+        const bBar=bq?`<span class="noi-mp-vbar-wrap"><span class="noi-mp-vbar noi-mp-vbar-bid" style="width:${Math.round(bq/maxQ*100)}%"></span></span>`:'';
+        const aBar=aq?`<span class="noi-mp-vbar-wrap"><span class="noi-mp-vbar noi-mp-vbar-ask" style="width:${Math.round(aq/maxQ*100)}%"></span></span>`:'';
+        const fmtQ = n => !n?'':n>=1e5?(n/1e5).toFixed(1)+'L':n>=1e3?(n/1e3).toFixed(1)+'K':String(n);
+        h += `<div class="${bCls}" style="text-align:right">${b?fmtQ(bq)+(bw?`<span class="noi-mp-wall-tag">WALL</span>`:''):''}${bBar}</div>`;
+        h += `<div style="text-align:center;color:#64748b;font-weight:600;">${bp??''}</div>`;
+        h += `<div class="${aCls}">${aBar}${a?fmtQ(aq)+(aw?`<span class="noi-mp-wall-tag">WALL</span>`:''):''}</div>`;
+      }
+      el.innerHTML = h;
+    }
+
+    /* ── Chart init/destroy for NiftyOI Market Profiler ── */
+    function _noiInitMpCharts() {
+      if (typeof Chart === 'undefined') return;
+      const cvdCv  = document.getElementById('noi-mp-ch-cvd');
+      const vwapCv = document.getElementById('noi-mp-ch-vwap');
+      const oiCv   = document.getElementById('noi-mp-ch-oi');
+      if (!cvdCv || !vwapCv || !oiCv) return;
+      ['cvd','vwap','oi'].forEach(k => {
+        if (_noiMpCharts[k]) { try { _noiMpCharts[k].destroy(); } catch(e){} _noiMpCharts[k]=null; }
+      });
+      [cvdCv,vwapCv,oiCv].forEach(cv => { const ec=Chart.getChart(cv); if(ec) try{ec.destroy();}catch(e){} });
+      const baseOpts = {
+        responsive:true, maintainAspectRatio:false,
+        plugins:{legend:{display:false}},
+        scales:{
+          x:{display:false},
+          y:{position:'right',grid:{color:'rgba(255,255,255,0.05)'},ticks:{color:'#64748b',font:{family:"'IBM Plex Mono',monospace",size:8}}}
+        }
+      };
+      _noiMpCharts.cvd = new Chart(cvdCv.getContext('2d'),{
+        type:'line', options:{...baseOpts},
+        data:{labels:[],datasets:[{label:'CVD',data:[],borderColor:'#22c55e',borderWidth:1.5,pointRadius:0,tension:.3,fill:false}]}
+      });
+      _noiMpCharts.vwap = new Chart(vwapCv.getContext('2d'),{
+        type:'line', options:{...baseOpts},
+        data:{labels:[],datasets:[
+          {label:'VWAP',data:[],borderColor:'#38bdf8',borderWidth:1.5,pointRadius:0,tension:.3},
+          {label:'Price',data:[],borderColor:'#94a3b8',borderWidth:1,borderDash:[3,3],pointRadius:0,tension:.3}
+        ]}
+      });
+      _noiMpCharts.oi = new Chart(oiCv.getContext('2d'),{
+        type:'line', options:{...baseOpts},
+        data:{labels:[],datasets:[{label:'OI',data:[],borderColor:'#f59e0b',borderWidth:1.5,pointRadius:0,tension:.3}]}
+      });
+    }
+
+    function _noiDestroyMpCharts() {
+      ['cvd','vwap','oi'].forEach(k => {
+        if (_noiMpCharts[k]) { try { _noiMpCharts[k].destroy(); } catch(e){} _noiMpCharts[k]=null; }
+      });
+      _noiMpCharts = {};
+    }
+
+    function noiUpdateMpUI(snap) {
+      if (!snap) return;
+      const g = id => document.getElementById(id);
+      const isLive = snap.market_open !== undefined ? snap.market_open : true;
+
+      // Header: Overall Signal Badge & Spot Price
+      const ovEl = g('noi-mp-overall');
+      if (ovEl) {
+        const rawSig = snap.overall_signal || snap.overall || 'WAITING';
+        const normSig = rawSig.replace(/_/g, ' ');
+        ovEl.textContent = normSig;
+        const key = rawSig.toUpperCase().replace(/\s+/g, '_');
+        const isBull = key.includes('BULL') || key.includes('BUY') || key.includes('RISING');
+        const isBear = key.includes('BEAR') || key.includes('SELL') || key.includes('FALLING') || key.includes('UNWIND');
+        ovEl.className = 'mp-badge ' + (isBull ? 'mp-b-bull' : isBear ? 'mp-b-bear' : 'mp-b-neu');
+      }
+      const ltpEl = g('noi-mp-ltp');
+      if (ltpEl) {
+        const p = snap.last_price || snap.price || snap.ltp;
+        if (p != null) ltpEl.textContent = '₹' + noiFmtMp(p);
+      }
+      const symEl = g('noi-mp-sym');
+      if (symEl && snap.symbol) symEl.textContent = snap.symbol;
+
+      // ① CVD
+      const cvdObj = snap.cvd;
+      if (cvdObj && isLive) {
+        const c = typeof cvdObj==='object' ? cvdObj : {cvd:cvdObj};
+        const cvdVal = c.cvd ?? c.net_delta;
+        const cvdEl = g('noi-mp-cvd');
+        if (cvdEl && cvdVal!=null) {
+          cvdEl.textContent = (cvdVal>=0?'+':'')+noiFmtMp(cvdVal);
+          cvdEl.className = 'noi-mp-stat' + (cvdVal>0?' noi-mp-bull':cvdVal<0?' noi-mp-bear':'');
+        }
+        const bvolEl=g('noi-mp-bvol'); if(bvolEl&&c.buy_vol!=null) bvolEl.textContent=noiFmtMpK(c.buy_vol);
+        const svolEl=g('noi-mp-svol'); if(svolEl&&c.sell_vol!=null) svolEl.textContent=noiFmtMpK(c.sell_vol);
+        const ticksEl=g('noi-mp-ticks'); if(ticksEl&&c.tick_count!=null) ticksEl.textContent=c.tick_count;
+        const cvdSig = g('noi-mp-cvd-sig');
+        if (cvdSig) {
+          const sig = c.bias || (cvdVal>0?'BULL PRESSURE':cvdVal<0?'BEAR PRESSURE':'NEUTRAL');
+          cvdSig.textContent = sig;
+          cvdSig.className = 'noi-mp-badge '+(sig.includes('BULL')||sig.includes('BUY')?'noi-b-bull':sig.includes('BEAR')||sig.includes('SELL')?'noi-b-bear':'noi-b-neutral');
+        }
+        const divEl = g('noi-mp-div-sig');
+        if (divEl && c.divergence && c.divergence!=='NONE') {
+          divEl.textContent = c.divergence.replace(/_/g,' '); divEl.className='noi-mp-badge noi-b-warn'; divEl.style.display='';
+        } else if (divEl) { divEl.style.display='none'; }
+        // CVD chart
+        if (_noiMpCharts.cvd && c.history) {
+          _noiMpCharts.cvd.data.labels = c.history.map(h=>h.ts);
+          _noiMpCharts.cvd.data.datasets[0].data = c.history.map(h=>h.cvd);
+          _noiMpCharts.cvd.update('none');
+        }
+      } else if (!isLive) {
+        ['noi-mp-cvd','noi-mp-bvol','noi-mp-svol','noi-mp-ticks'].forEach(k=>{const el=g(k);if(el)el.textContent='N/A';});
+        const sig=g('noi-mp-cvd-sig'); if(sig){sig.textContent='OFF HOURS';sig.className='noi-mp-badge noi-b-neutral';}
+      }
+
+      // ② VWAP
+      const vwapObj = snap.vwap;
+      if (vwapObj && isLive) {
+        const v = typeof vwapObj==='object' ? vwapObj : {vwap:vwapObj};
+        const ltp = snap.last_price || snap.price;
+        const vEl=g('noi-mp-vwap'); if(vEl&&v.vwap!=null) vEl.textContent=noiFmtMp(v.vwap);
+        const vupEl=g('noi-mp-vup'); if(vupEl&&v.upper_band!=null) vupEl.textContent=noiFmtMp(v.upper_band);
+        const vdnEl=g('noi-mp-vdn'); if(vdnEl&&v.lower_band!=null) vdnEl.textContent=noiFmtMp(v.lower_band);
+        const vtEl=g('noi-mp-vtrd');
+        if (vtEl) {
+          vtEl.textContent = v.vol_trend||'—';
+          vtEl.style.color = v.vol_trend==='RISING'?'#22c55e':v.vol_trend==='FALLING'?'#f43f5e':'#94a3b8';
+        }
+        const vSig=g('noi-mp-vwap-sig');
+        if (vSig) {
+          const sig = v.signal || (ltp&&v.vwap?(ltp>=v.vwap?'ABOVE VWAP':'BELOW VWAP'):'WAITING');
+          const isBull=sig.includes('BULL')||sig.includes('ABOVE');
+          const isBear=sig.includes('BEAR')||sig.includes('BELOW');
+          vSig.textContent=sig; vSig.className='noi-mp-badge '+(isBull?'noi-b-bull':isBear?'noi-b-bear':'noi-b-neutral');
+        }
+        // VWAP chart
+        if (_noiMpCharts.vwap && v.history) {
+          _noiMpCharts.vwap.data.labels = v.history.map(h=>h.ts);
+          _noiMpCharts.vwap.data.datasets[0].data = v.history.map(h=>h.vwap);
+          _noiMpCharts.vwap.data.datasets[1].data = v.history.map(h=>h.price);
+          _noiMpCharts.vwap.update('none');
+        }
+      } else if (!isLive) {
+        ['noi-mp-vwap','noi-mp-vup','noi-mp-vdn','noi-mp-vtrd'].forEach(k=>{const el=g(k);if(el)el.textContent='N/A';});
+        const sig=g('noi-mp-vwap-sig'); if(sig){sig.textContent='OFF HOURS';sig.className='noi-mp-badge noi-b-neutral';}
+      }
+
+      // ③ Order Book
+      const bk = snap.order_book || (snap.live&&snap.live.book);
+      if (bk && bk.bids && bk.asks && isLive) {
+        const bqEl=g('noi-mp-bq'), aqEl=g('noi-mp-aq');
+        const bidV=bk.total_bid_qty||bk.bids.reduce((s,r)=>s+(r.quantity||0),0);
+        const askV=bk.total_ask_qty||bk.asks.reduce((s,r)=>s+(r.quantity||0),0);
+        if(bqEl) bqEl.textContent=noiFmtMpK(bidV);
+        if(aqEl) aqEl.textContent=noiFmtMpK(askV);
+        const t5El=g('noi-mp-t5imb'); if(t5El) t5El.textContent=bk.top5_imbalance!=null?bk.top5_imbalance.toFixed(2):'—';
+        const fEl=g('noi-mp-fullimb'); if(fEl) fEl.textContent=bk.imbalance!=null?bk.imbalance.toFixed(2):'—';
+        const tot=(bidV||0)+(askV||0);
+        if (tot>0) {
+          const bp=Math.round((bidV/tot)*100);
+          const bpEl=g('noi-mp-bid-pct'); if(bpEl) bpEl.textContent=bp+'%';
+          const apEl=g('noi-mp-ask-pct'); if(apEl) apEl.textContent=(100-bp)+'%';
+          const bar=g('noi-mp-imb-bar');
+          if(bar){bar.style.width=bp+'%';bar.style.background=bp>=50?'#22c55e':'#f43f5e';}
+        }
+        const bkSig=g('noi-mp-book-sig');
+        if (bkSig) {
+          const sig=bk.signal||(bidV>askV?'BID DOM':askV>bidV?'ASK DOM':'BALANCED');
+          const isBull=sig.includes('BID')||sig.includes('BULL');
+          const isBear=sig.includes('ASK')||sig.includes('BEAR');
+          bkSig.textContent=sig; bkSig.className='noi-mp-badge '+(isBull?'noi-b-bull':isBear?'noi-b-bear':'noi-b-neutral');
+        }
+        _noiRenderMpBook(bk);
+      } else if (!isLive) {
+        ['noi-mp-bq','noi-mp-aq','noi-mp-t5imb','noi-mp-fullimb','noi-mp-bid-pct','noi-mp-ask-pct'].forEach(k=>{const el=g(k);if(el)el.textContent='N/A';});
+        const bkSig=g('noi-mp-book-sig'); if(bkSig){bkSig.textContent='OFF HOURS';bkSig.className='noi-mp-badge noi-b-neutral';}
+        const bkEl=g('noi-mp-book'); if(bkEl) bkEl.innerHTML='<div style="text-align:center;padding:10px;color:#64748b;font-size:8.5px;letter-spacing:1px">ORDER BOOK N/A DURING OFF HOURS</div>';
+        const bar=g('noi-mp-imb-bar'); if(bar){bar.style.width='50%';bar.style.background='rgba(255,255,255,.15)';}
+      }
+
+      // ④ OI + Volume
+      const oiVol = snap.oi_volume;
+      if (oiVol && isLive) {
+        const oiEl=g('noi-mp-oi'); if(oiEl&&oiVol.oi!=null) oiEl.textContent=noiFmtMpK(oiVol.oi);
+        const ochgEl=g('noi-mp-oichg');
+        if (ochgEl&&oiVol.oi_chg!=null) {
+          ochgEl.textContent=(oiVol.oi_chg>=0?'+':'')+noiFmtMpK(oiVol.oi_chg);
+          ochgEl.style.color=oiVol.oi_chg>0?'#22c55e':oiVol.oi_chg<0?'#f43f5e':'#94a3b8';
+        }
+        const volEl=g('noi-mp-oivol'); if(volEl&&oiVol.volume!=null) volEl.textContent=noiFmtMpK(oiVol.volume);
+        const oiSig=g('noi-mp-oi-sig');
+        if (oiSig&&oiVol.signal) {
+          const sig=oiVol.signal;
+          const isBull=sig.includes('BULL')||sig.includes('BUILD')||sig.includes('COVER');
+          const isBear=sig.includes('BEAR')||sig.includes('UNWIND')||sig.includes('SHORT');
+          oiSig.textContent=sig; oiSig.className='noi-mp-badge '+(isBull?'noi-b-bull':isBear?'noi-b-bear':'noi-b-neutral');
+        }
+        const descEl=g('noi-mp-oi-desc'); if(descEl) descEl.textContent=oiVol.description||'';
+        // OI chart
+        if (_noiMpCharts.oi && oiVol.history) {
+          _noiMpCharts.oi.data.labels = oiVol.history.map(h=>h.ts);
+          _noiMpCharts.oi.data.datasets[0].data = oiVol.history.map(h=>h.oi);
+          _noiMpCharts.oi.update('none');
+        }
+      } else if (!isLive && snap.premarket) {
+        const pm=snap.premarket;
+        const oiEl=g('noi-mp-oi'); if(oiEl) oiEl.textContent=noiFmtMpK(pm.oi)||'—';
+        const ochgEl=g('noi-mp-oichg'); if(ochgEl){ochgEl.textContent='N/A';ochgEl.style.color='#64748b';}
+        const volEl=g('noi-mp-oivol'); if(volEl) volEl.textContent=noiFmtMpK(pm.volume)||'—';
+        const oiSig=g('noi-mp-oi-sig'); if(oiSig){oiSig.textContent='CLOSED';oiSig.className='noi-mp-badge noi-b-neutral';}
+        const descEl=g('noi-mp-oi-desc'); if(descEl) descEl.textContent='Pre-market snapshot';
+      } else if (!oiVol) {
+        // Fallback: read from top-level snap fields
+        const oiEl=g('noi-mp-oi');
+        const oi=snap.oi??snap.premarket?.oi??snap.eod?.oi;
+        if(oiEl&&oi!=null) oiEl.textContent=noiFmtMpK(oi);
+        const vol=snap.volume??snap.premarket?.volume??snap.eod?.volume;
+        const volEl=g('noi-mp-oivol'); if(volEl&&vol!=null) volEl.textContent=noiFmtMpK(vol);
+      }
+    }
+
+    async function noiStartMp(sym) {
+      if (_noiMpSym===sym&&_noiMpTimer) {
+        // Re-init charts in case DOM was replaced (tab switch)
+        setTimeout(()=>_noiInitMpCharts(), 60);
+        return;
+      }
+      noiStopMp(); _noiMpSym=sym;
+      const isCmd=['CRUDEOILM','NATURALGAS','GOLD','SILVER'].includes(sym);
+      const exch=sym==='CRUDEOIL'?'NCO':(isCmd?'MCX':'NSE');
+      fetch('/market/api/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol:sym,exchange:exch})}).then(r=>r.json()).then(d=>{if(d&&d.token)_noiMpToken=d.token;}).catch(()=>{});
+      setTimeout(()=>{ _noiInitMpCharts(); noiPollMp(sym); }, 60);
+      _noiMpTimer=setInterval(()=>noiPollMp(sym),1500);
+    }
+
+    function noiStopMp() {
+      if(_noiMpTimer){clearInterval(_noiMpTimer);_noiMpTimer=null;}
+      _noiDestroyMpCharts();
+      if(_noiMpToken){fetch('/market/api/unsubscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:_noiMpToken})}).catch(()=>{});_noiMpToken=null;}
+      _noiMpSym=null;
+    }
+
+    /* Expose */
+    window.noiShow=noiShow;
+    window.noiStopAll=noiStopAll;
+  })();
+  </script>
 </body>
 
 </html>

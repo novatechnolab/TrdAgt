@@ -12660,6 +12660,7 @@ def futures_buildup_board():
             stocks.append({
                 "symbol":          symbol,
                 "ltp":             round(spot_ltp, 2),
+                "vwap":            round(float(sq.get("average_price") or 0.0), 2),
                 "spot_chg_pct":    round(spot_chg_pct, 2),
                 "fut_ltp":         round(fut_ltp, 2),
                 "fut_chg_pct":     round(fut_price_chg, 2),
