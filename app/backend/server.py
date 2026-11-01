@@ -12179,7 +12179,7 @@ def _get_fut_buildup_db_snapshot():
     return None
 
 def _save_fut_buildup_db_snapshot(payload):
-    """Save latest futures buildup snapshot to SQLite."""
+    """Save latest futures buildup snapshot to SQLite with non-zero VWAP preservation."""
     try:
         if not payload or not payload.get("stocks"):
             return
@@ -12195,6 +12195,18 @@ def _save_fut_buildup_db_snapshot(payload):
                 payload_json TEXT
             )
         """)
+        # Preserve valid non-zero VWAPs from prior snapshot if incoming quote had 0.0
+        cur.execute("SELECT payload_json FROM fno_futures_buildup_snapshot ORDER BY id DESC LIMIT 1")
+        prev_row = cur.fetchone()
+        if prev_row and prev_row[0]:
+            try:
+                prev_stocks = {s.get("symbol"): s.get("vwap") for s in json.loads(prev_row[0]).get("stocks", []) if s.get("vwap")}
+                for s in payload.get("stocks", []):
+                    if not s.get("vwap") and s.get("symbol") in prev_stocks:
+                        s["vwap"] = prev_stocks[s["symbol"]]
+            except Exception:
+                pass
+
         today_str = datetime.date.today().isoformat()
         now_str = datetime.datetime.now().strftime("%H:%M:%S")
         cur.execute(
@@ -12374,6 +12386,15 @@ def futures_buildup_board():
                         if sig and sig["date"] == today_str:
                             s["ce_sc_above_atm"] = sig["ce_sc_above_atm"]
             return jsonify(cached)
+
+    # Off-market hours / weekends: serve authoritative snapshot directly without querying live quotes
+    if not is_market_hours():
+        snapshot = _get_fut_buildup_db_snapshot()
+        if snapshot and snapshot.get("stocks"):
+            with _fut_buildup_lock:
+                _fut_buildup_cache["data"] = snapshot
+                _fut_buildup_cache["ts"]   = time.time()
+            return jsonify(snapshot)
 
     kite = get_kite()
     if not kite:

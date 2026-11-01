@@ -1,4 +1,56 @@
 
+## 2026-11-01 — 🔬 360 Command Center: Full F&O Universe Confluence + RVOL > 1.0x in OI Scanner Tab
+
+**Session Goal:** Embed the 4-pillar institutional confluence filter (`Spot vs VWAP`, `15m + 1H Timeframe Alignment`, `Futures Buildup LB/SC or SB/LU`, and `RVOL > 1.0x`) into the **OI Scanner tab** (`🔬 OI Scanner`, `#oi-confluence-panel`) across the entire 224 F&O universe, ordered descending by highest OI% change.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** Presentation layer logic enhancement reusing existing `STOCKS` collection (`spotLtp`, `vwap`, `conf`, `fut`, `rvol`, `oiChg`) and cross-referencing `_cfData` option chain metadata; zero backend changes and zero new agents created.
+
+**Summary:**
+- **Full F&O Universe Confluence in OI Scanner:** Updated `_renderCfTable` in `app/360-command-center.html`:
+  - `🟢 Bullish`: Scans the entire 224 F&O universe for `Spot > VWAP` + `15m & 1H Bullish` + `LB / SC` buildup + `RVOL > 1.0x`, surfacing 21 high-conviction bullish setups (`COFORGE +14.8%`, `ETERNAL +5.2%`, `LAURUSLABS +4.4%`, `VEDL +3.8%`, `UNITDSPR +3.6%`...).
+  - `🔴 Bearish`: Scans the entire 224 F&O universe for `Spot < VWAP` + `15m & 1H Bearish` + `SB / LU` buildup + `RVOL > 1.0x`, surfacing 23 high-conviction bearish setups (`CAMS +26.2%`, `SAGILITY +18.1%`, `SUZLON +9.1%`, `MOTILALOFS +7.8%`, `CUB +6.2%`...).
+  - `All`: Retains raw option chain confluence scan results (`_cfData`).
+- **Highest OI% Ordering:** Automatically sets `_cfSortCol = '_oiSpurtPct'` and `_cfSortDir = -1` (descending) when `🟢 Bullish` or `🔴 Bearish` is selected.
+- **Fixed `0.00%` OI Spurt Display Bug:** Enriched row data to fall back to `s.oiChg` / `s.oi_chg_pct`, eliminating `0.00%` display for active stocks.
+- **Enhanced Buildup Mapping:** Added `'LB'`, `'SC'`, `'SB'`, `'LU'` keys to `builduMap` so color-coded badges render properly for both abbreviated and full label formats.
+- **Light & Dark Theme Visual Redesign:** Fixed washed-out/invisible symbol text in Light Theme by replacing hardcoded `#f1f5f9` with `.cf-sym` (`color: #0f172a` in light mode, `#ffffff` in dark mode). Converted header, borders, row backgrounds, and signal labels to theme-aware design tokens (`var(--th-bg)`, `var(--t1)`, `var(--t2)`, `var(--bull)`, `var(--bear)`, `var(--b)`), with native `.fb-lb`, `.fb-sb`, `.fb-sc`, `.fb-lu` badges.
+- **Added `E9H` Display Column in OI Scanner:** Integrated `E9H ↕` column into the OI Scanner tab table between `PE≤ATM` and `Grade`, matching the visual indicator from the Futures Buildup tab (`Y40`, `N30`, etc.). Supported two-way sorting without altering the 4-pillar Bullish/Bearish confluence filter rules. Zero backend modifications.
+- **Inline Expanded Chart Feature in OI Scanner:** Integrated the collapsible candlestick and CPR chart subrow into the OI Scanner tab (`🔬 OI Scanner`, `#oi-confluence-panel`), identical to the Futures Buildup tab. Clicking any stock row expands an interactive canvas chart showing 5m/15m candles, EMA9/21, intraday VWAP, Daily CPR levels (TC, PIV, BC), PDH/PDL boundaries, volume bars, zoom/pan controls, crosshair HUD, and a 1-click APEX dashboard popout. Reuses existing chart renderers (`initInlineChart`, `drawInlineCandleCanvas`) without creating new code or modifying backend endpoints.
+- **Split OI Spurt into 3 Columns (`OI Base%`, `OI Total%`, `OI Δ%`) with 60s Delta TTL & Anti-Stale Guards:** Replaced the single `OI Spurt%` column with 3 distinct sortable columns in the OI Scanner tab:
+  - `OI Base%`: Morning opening baseline for the session, captured on first scrape and persisted in `sessionStorage`.
+  - `OI Total%`: Authoritative cumulative day's OI % change from the NSE scraper; strictly preserves the existing OI Spurt scanner logic and default descending sort.
+  - `OI Δ%` with 60s TTL Window: Refresh delta with a 60-second time-to-live (`OI_DELTA_TTL_MS = 60000`). Fresh live changes immediately update and display with a green (`.cf-delta-up`) or red (`.cf-delta-down`) pulse badge. After 60 seconds without further changes, deltas auto-expire cleanly to neutral (`—`) to guarantee no stale movements linger. UI interactions (expanding charts, sorting, filtering) will not prematurely wipe active deltas.
+  - Overnight Day-Rollover Guard: Added dynamic date verification at the start of `_renderCfTable` to automatically purge stale prior-day baselines if the browser tab was left running continuously overnight.
+  - Subrow `colspan` adjusted to `14` to maintain full responsive width for the expanded chart. Zero backend modifications.
+
+---
+
+## 2026-11-01 — 📊 360 Command Center: Multi-Factor Bullish & Bearish Confluence Filter Upgrade
+
+**Session Goal:** Transform the Master Board VWAP sort options into multi-factor `🟢 Bullish` and `🔴 Bearish` confluence filters combining Spot vs VWAP, 15m + 1H Timeframe Alignment, and confirmed Futures Buildup (`LB`/`SC` for Bullish, `SB`/`LU` for Bearish), ordered descending by highest OI % change.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `app/backend/server.py`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** Pure presentation layer enhancement leveraging existing `STOCKS` data (`vwap`, `spotLtp`, `conf`, `fut`, `oiChg`); zero new agents created.
+
+**Summary:**
+- **Dropdown Relabeled:** Updated dropdown options to `🟢 Bullish` and `🔴 Bearish` in Unified Master Board.
+- **Multi-Factor Confluence Filtering:** Updated `getFiltered()` in `app/360-command-center.html`:
+  - `🟢 Bullish`: Requires `Spot > VWAP` AND `15m` + `1H` both Bullish (`s.conf[0]==='b' && s.conf[1]==='b'`) AND Futures Buildup is `LB` or `SC` (filters down to 36 high-conviction stocks).
+  - `🔴 Bearish`: Requires `Spot < VWAP` AND `15m` + `1H` both Bearish (`s.conf[0]==='r' && s.conf[1]==='r'`) AND Futures Buildup is `SB` or `LU` (filters down to 55 high-conviction stocks).
+- **Highest-to-Lowest OI Ordering:** Configured `_sortFn` to order qualifying confluence rows by `s.oiChg` descending (`_sortDir = -1`), placing stocks with the highest institutional open interest expansion at the top (Rank #1: `NAVINFLUOR +240%` for Bullish, `SAGILITY +68.7%` for Bearish).
+- **Dynamic Row Indexing:** `#` rank column renders actual filtered index `idx + 1`.
+- **Backend VWAP Protection:** Persisted 216 F&O session VWAPs into SQLite and guarded `server.py` against off-hours zero-overwrites.
+
+---
+
 ## 2026-10-30 — 🔬 360 Command Center: Full OI Chain Heatmap Parity & Mobile Friendliness Upgrade
 
 **Session Goal:** Upgrade the OI Chain Heatmap inside the NiftyOI tab in `app/360-command-center.html` to achieve 100% feature and visual parity with `app/oi-spurt-scanner.html` (Screenshot 1), including all 11 columns, live metadata header, colored legend bar, baseline % change badges, directional delta arrows, sticky totals summary footer, dual-side state card, and device-agnostic mobile friendliness.

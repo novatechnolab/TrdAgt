@@ -5189,6 +5189,139 @@
         padding-bottom: 60px;
       }
     }
+
+    /* ══ OI Confluence Scanner (Device-Agnostic, Dark/Light Theme Aware) ══ */
+    .cf-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .cf-table thead {
+      position: sticky;
+      top: 0;
+      background: var(--th-bg, #0d1c37);
+      z-index: 2;
+      border-bottom: 1px solid var(--b, #18305d);
+    }
+    .cf-table th {
+      padding: 6px 6px;
+      color: var(--t2, #cbd5e1);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      text-align: left;
+    }
+    .cf-table tbody tr {
+      border-bottom: 1px solid var(--b, rgba(255, 255, 255, 0.05));
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .cf-table tbody tr:hover {
+      background: var(--row-hover) !important;
+    }
+    .cf-table td {
+      padding: 5px 6px;
+      vertical-align: middle;
+    }
+    .cf-table td.cf-rank {
+      color: var(--t3, #94a3b8);
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 10px;
+    }
+    .cf-table td.cf-sym {
+      font-weight: 800;
+      font-size: 11.5px;
+      color: var(--t1, #ffffff);
+      letter-spacing: 0.3px;
+    }
+    .cf-table tr.cf-row-bull-a {
+      background: rgba(34, 197, 94, 0.11);
+    }
+    .cf-table tr.cf-row-bull-b {
+      background: rgba(34, 197, 94, 0.05);
+    }
+    .cf-table tr.cf-row-bear-a {
+      background: rgba(239, 68, 68, 0.11);
+    }
+    .cf-table tr.cf-row-bear-b {
+      background: rgba(239, 68, 68, 0.05);
+    }
+    .cf-table tr.cf-row-neu {
+      background: transparent;
+    }
+
+    [data-theme="light"] .cf-table thead {
+      background: var(--th-bg, #f1f5f9) !important;
+      border-bottom: 1px solid var(--b, #cbd5e1) !important;
+    }
+    [data-theme="light"] .cf-table th {
+      color: var(--t1, #0f172a) !important;
+    }
+    [data-theme="light"] .cf-table td.cf-sym {
+      color: #0f172a !important;
+      font-weight: 800;
+    }
+    [data-theme="light"] .cf-table td.cf-rank {
+      color: var(--t2, #475569);
+    }
+    [data-theme="light"] .cf-table tbody tr {
+      border-bottom: 1px solid var(--b, #e2e8f0);
+    }
+    [data-theme="light"] .cf-table tr.cf-row-bull-a {
+      background: rgba(22, 163, 74, 0.10);
+    }
+    [data-theme="light"] .cf-table tr.cf-row-bull-b {
+      background: rgba(22, 163, 74, 0.04);
+    }
+    [data-theme="light"] .cf-table tr.cf-row-bear-a {
+      background: rgba(220, 38, 38, 0.09);
+    }
+    [data-theme="light"] .cf-table tr.cf-row-bear-b {
+      background: rgba(220, 38, 38, 0.04);
+    }
+
+    /* OI Spurt Split Columns & Live Delta Highlight */
+    .cf-delta-up {
+      color: #22c55e !important;
+      font-weight: 700;
+      background: rgba(34, 197, 94, 0.18);
+      padding: 1px 4px;
+      border-radius: 3px;
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      display: inline-block;
+      animation: cfDeltaPulse 1.5s ease-out;
+    }
+    .cf-delta-down {
+      color: #ef4444 !important;
+      font-weight: 700;
+      background: rgba(239, 68, 68, 0.18);
+      padding: 1px 4px;
+      border-radius: 3px;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      display: inline-block;
+      animation: cfDeltaPulse 1.5s ease-out;
+    }
+    .cf-delta-flat {
+      color: var(--t3, #94a3b8);
+      opacity: 0.6;
+    }
+    @keyframes cfDeltaPulse {
+      0% { transform: scale(1.08); box-shadow: 0 0 8px rgba(250, 204, 21, 0.6); }
+      100% { transform: scale(1); box-shadow: none; }
+    }
+
+    [data-theme="light"] .cf-delta-up {
+      color: #15803d !important;
+      background: rgba(34, 197, 94, 0.15);
+      border-color: rgba(34, 197, 94, 0.5);
+    }
+    [data-theme="light"] .cf-delta-down {
+      color: #b91c1c !important;
+      background: rgba(239, 68, 68, 0.15);
+      border-color: rgba(239, 68, 68, 0.5);
+    }
   </style>
   <script src="https://cdn.socket.io/4.7.2/socket.io.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -5254,8 +5387,8 @@
             <option value="spot">Spot%↓</option>
             <option value="below_tc">📉 Below TC</option>
             <option value="above_pivot">📈 Above Pivot</option>
-            <option value="vwap_above_spot">📈 VWAP &gt; Spot</option>
-            <option value="vwap_below_spot">📉 VWAP &lt; Spot</option>
+            <option value="vwap_below_spot">🟢 Bullish</option>
+            <option value="vwap_above_spot">🔴 Bearish</option>
           </select>
           <button class="ibtn" onclick="renderBoard()">↺</button>
         </div>
@@ -5319,28 +5452,30 @@
             </div>
             <!-- Results table -->
             <div id="cf-table-wrap" style="overflow-x:auto;overflow-y:auto;flex:1;min-height:0;">
-              <table style="width:100%;border-collapse:collapse;font-size:11px;white-space:nowrap;">
-                <thead style="position:sticky;top:0;background:#0f172a;z-index:2;">
-                  <tr id="cf-thead-row" style="color:#94a3b8;text-align:left;">
-                    <th style="padding:4px 6px;">#</th>
-                    <th class="cf-sortable" data-key="symbol" style="padding:4px 6px;cursor:pointer;">Symbol ↕</th>
-                    <th class="cf-sortable" data-key="spot_chg_pct" style="padding:4px 4px;cursor:pointer;">% Chg ↕</th>
-                    <th class="cf-sortable" data-key="_oiSpurtPct" style="padding:4px 4px;cursor:pointer;">OI Spurt% ↕
-                    </th>
-                    <th class="cf-sortable" data-key="fut_buildup" style="padding:4px 4px;cursor:pointer;">Fut ↕</th>
-                    <th class="cf-sortable" data-key="mkt_bias" style="padding:4px 4px;cursor:pointer;">MKT BIAS ↕</th>
-                    <th class="cf-sortable" data-key="book_strength" style="padding:4px 4px;cursor:pointer;">BOOK DEPTH ↕</th>
-                    <th style="padding:4px 4px;">CE≥ATM</th>
-                    <th style="padding:4px 4px;">PE≤ATM</th>
-                    <th class="cf-sortable" data-key="grade" style="padding:4px 4px;cursor:pointer;">Grade ↕</th>
-                    <th class="cf-sortable" data-key="bias" style="padding:4px 6px;cursor:pointer;">Signal ↕</th>
+              <table class="cf-table">
+                <thead>
+                  <tr id="cf-thead-row">
+                    <th style="padding:6px 6px;">#</th>
+                    <th class="cf-sortable" data-key="symbol" style="padding:6px 6px;cursor:pointer;">Symbol ↕</th>
+                    <th class="cf-sortable" data-key="spot_chg_pct" style="padding:6px 4px;cursor:pointer;">% Chg ↕</th>
+                    <th class="cf-sortable" data-key="oi_base_pct" style="padding:6px 4px;cursor:pointer;" title="Session Opening Baseline OI%">OI Base% ↕</th>
+                    <th class="cf-sortable" data-key="oi_total_pct" style="padding:6px 4px;cursor:pointer;" title="Total Current OI% Change (OI Spurt)">OI Total% ↕</th>
+                    <th class="cf-sortable" data-key="oi_delta_pct" style="padding:6px 4px;cursor:pointer;" title="OI% Change Since Last Refresh">OI Δ% ↕</th>
+                    <th class="cf-sortable" data-key="fut_buildup" style="padding:6px 4px;cursor:pointer;">Fut ↕</th>
+                    <th class="cf-sortable" data-key="mkt_bias" style="padding:6px 4px;cursor:pointer;">MKT BIAS ↕</th>
+                    <th class="cf-sortable" data-key="book_strength" style="padding:6px 4px;cursor:pointer;">BOOK DEPTH ↕</th>
+                    <th style="padding:6px 4px;">CE≥ATM</th>
+                    <th style="padding:6px 4px;">PE≤ATM</th>
+                    <th class="cf-sortable" data-key="e9h" style="padding:6px 4px;cursor:pointer;">E9H ↕</th>
+                    <th class="cf-sortable" data-key="grade" style="padding:6px 4px;cursor:pointer;">Grade ↕</th>
+                    <th class="cf-sortable" data-key="bias" style="padding:6px 6px;cursor:pointer;">Signal ↕</th>
                   </tr>
                 </thead>
                 <tbody id="cf-tbody"></tbody>
               </table>
-              <div id="cf-empty" style="display:none;padding:24px;text-align:center;color:#64748b;font-size:12px;">⚠️ No
+              <div id="cf-empty" style="display:none;padding:24px;text-align:center;color:var(--t3);font-size:12px;">⚠️ No
                 qualifying stocks. Market data required.</div>
-              <div id="cf-error-msg" style="display:none;padding:16px;text-align:center;color:#f87171;font-size:11px;">
+              <div id="cf-error-msg" style="display:none;padding:16px;text-align:center;color:var(--bear);font-size:11px;">
               </div>
             </div>
           </div>
@@ -6339,7 +6474,11 @@
         // FIX: always reset view state on open so chart shows latest candles
         if (_chartViewState && _chartViewState[sym]) delete _chartViewState[sym];
       }
-      renderBoard();
+      if (activeFilter === 'confluence') {
+        _renderCfTable(_cfData);
+      } else {
+        renderBoard();
+      }
     }
 
     function setBuildupSubFilter(code) {
@@ -6410,6 +6549,18 @@
         }
         return mpList;
       }
+
+      // Filter board strictly when Bullish / Bearish condition is selected
+      if (_sortCol === 'vwap_below_spot') {
+        d = d.filter(s => s.vwap > 0 && s.spotLtp > 0 && s.spotLtp > s.vwap &&
+                          s.conf && s.conf[0] === 'b' && s.conf[1] === 'b' &&
+                          (s.fut === 'LB' || s.fut === 'SC'));
+      } else if (_sortCol === 'vwap_above_spot') {
+        d = d.filter(s => s.vwap > 0 && s.spotLtp > 0 && s.vwap > s.spotLtp &&
+                          s.conf && s.conf[0] === 'r' && s.conf[1] === 'r' &&
+                          (s.fut === 'SB' || s.fut === 'LU'));
+      }
+
       return d;
     }
 
@@ -7046,8 +7197,8 @@
           score: s => calcScore(s),
           below_tc: s => s.tcBot === 'N' ? 1 : 0,
           above_pivot: s => s.pvtBot === 'Y' ? 1 : 0,
-          vwap_above_spot: s => (s.vwap && s.spotLtp && s.vwap > s.spotLtp) ? ((s.vwap - s.spotLtp) / s.spotLtp * 100) : -999999,
-          vwap_below_spot: s => (s.vwap && s.spotLtp && s.spotLtp > s.vwap) ? ((s.spotLtp - s.vwap) / s.spotLtp * 100) : -999999,
+          vwap_above_spot: s => (s.oiChg != null ? s.oiChg : -999999),
+          vwap_below_spot: s => (s.oiChg != null ? s.oiChg : -999999),
         }[_sortCol];
         if (_sortFn) rows.sort((a, b) => _sortDir * (_sortFn(a) - _sortFn(b)));
       }
@@ -7077,7 +7228,7 @@
         return;
       }
 
-      tbody.innerHTML = rows.map(s => {
+      tbody.innerHTML = rows.map((s, idx) => {
         const sc = calcScore(s), gc = gradeClass(sc), dir = rowDir(s), glow = rowGlow(s, sc);
         const sCls = s.spot > 0 ? 'bull' : s.spot < 0 ? 'bear' : '';
         const dCls = s.dxcnt > 0 ? 'bull' : s.dxcnt < 0 ? 'bear' : '';
@@ -7155,7 +7306,7 @@
         </tr>` : '';
 
           return `<tr class="${dir} ${glow} ${isChartOpen ? 'selected' : ''}" style="cursor:pointer;" onclick="toggleStockChart('${s.sym}')">
-        <td class="rank">${s.rank}</td><td class="sym">${expChartIcon}${s.sym}</td>
+        <td class="rank" title="Rank #${idx + 1}">${idx + 1}</td><td class="sym">${expChartIcon}${s.sym}</td>
         <td class="mono"><div class="gain-cell"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span>${sp}</div></td>
         <td class="mono"><span class="spot-badge ${fCls}">${futChgStr}</span></td>
         <td>${futBadge(s.fut)}</td>
@@ -7302,7 +7453,11 @@
       delete _chartVolAtOpen[sym];
       // Invalidate cache so initInlineChart re-fetches with new interval
       if (_chartCandlesCache[sym]) delete _chartCandlesCache[sym];
-      renderBoard();
+      if (activeFilter === 'confluence') {
+        _renderCfTable(_cfData);
+      } else {
+        renderBoard();
+      }
     }
 
     // stopInlineChartTickFeed defined below via Socket.IO emit
@@ -8088,6 +8243,22 @@
     let _cfRefreshTimer = null;
     let _cfLastFetch = 0;
     const CF_TTL_MS = 180000; // 3 minutes
+    const OI_DELTA_TTL_MS = 60000; // 60 seconds active delta window
+
+    // Session baseline & refresh delta state for OI Spurt
+    let _oiSessionBaselineMap = {}; // { sym: base_pct }
+    let _oiPrevRefreshMap = {};     // { sym: prev_pct }
+    let _oiDeltaHistory = {};       // { sym: { delta: number, ts: number } }
+    const _oiTodayStr = new Date().toDateString();
+    try {
+      if (sessionStorage.getItem('ts_oi_base_date') === _oiTodayStr) {
+        const saved = sessionStorage.getItem('ts_oi_session_baselines');
+        if (saved) _oiSessionBaselineMap = JSON.parse(saved);
+      } else {
+        sessionStorage.setItem('ts_oi_base_date', _oiTodayStr);
+        sessionStorage.removeItem('ts_oi_session_baselines');
+      }
+    } catch (e) {}
 
     // Sort state
     let _cfSortCol = null;   // key string or null (default backend order)
@@ -8116,10 +8287,10 @@
         if (!th.getAttribute('data-label')) th.setAttribute('data-label', base);
         if (key === _cfSortCol) {
           th.textContent = base + ' ' + (_cfSortDir === -1 ? '▼' : '▲');
-          th.style.color = '#38bdf8';
+          th.style.color = 'var(--acc, #38bdf8)';
         } else {
           th.textContent = base + ' ↕';
-          th.style.color = '#94a3b8';
+          th.style.color = '';
         }
       });
     }
@@ -8129,6 +8300,11 @@
       _cfGradeFilter = 'all'; // reset grade filter when bias changes
       document.querySelectorAll('#oi-confluence-panel .fbtn').forEach(b => b.classList.remove('on'));
       if (btn) btn.classList.add('on');
+      // When selecting Bullish or Bearish, default sort to highest OI% descending
+      if (bias === 'bull' || bias === 'bear') {
+        _cfSortCol = 'oi_total_pct';
+        _cfSortDir = -1;
+      }
       _renderCfTable(_cfData);
     }
 
@@ -8145,10 +8321,88 @@
       const errEl = document.getElementById('cf-error-msg');
       if (!tbody) return;
 
-      // Apply filters
-      let filtered = stocks || [];
-      if (_cfBias === 'bull') filtered = filtered.filter(s => s.bias === 'Bullish');
-      if (_cfBias === 'bear') filtered = filtered.filter(s => s.bias === 'Bearish');
+      // Day-rollover guard: purge prior-day baselines if tab was left open overnight
+      const _curDay = new Date().toDateString();
+      if (sessionStorage.getItem('ts_oi_base_date') !== _curDay) {
+        _oiSessionBaselineMap = {};
+        _oiPrevRefreshMap = {};
+        _oiDeltaHistory = {};
+        try {
+          sessionStorage.setItem('ts_oi_base_date', _curDay);
+          sessionStorage.removeItem('ts_oi_session_baselines');
+        } catch (e) {}
+      }
+
+      // Apply filters: Full F&O universe confluence when Bullish or Bearish is selected
+      let filtered = [];
+      const universe = (typeof STOCKS !== 'undefined' && Array.isArray(STOCKS) && STOCKS.length) ? STOCKS : [];
+      const cfMap = {};
+      (stocks || []).forEach(s => { cfMap[s.symbol] = s; });
+
+      if (_cfBias === 'bull') {
+        // Bullish Confluence: Spot > VWAP + 15m/1H Bullish + LB/SC + RVOL > 1.0x
+        const qualifying = universe.filter(s =>
+          s.vwap > 0 && s.spotLtp > 0 && s.spotLtp > s.vwap &&
+          s.conf && s.conf[0] === 'b' && s.conf[1] === 'b' &&
+          (s.fut === 'LB' || s.fut === 'SC') &&
+          (s.rvol || 0) > 1.0
+        );
+        filtered = qualifying.map(s => {
+          const cm = cfMap[s.sym] || {};
+          return {
+            symbol: s.sym,
+            spot_chg_pct: s.spot || 0,
+            oi_chg_pct: s.oiChg || 0,
+            _oiSpurtPct: s.oiChg || 0,
+            fut_buildup: s.fut === 'LB' ? 'Long Buildup' : 'Short Covering',
+            mkt_bias: s.mktBias || 'N/A',
+            book_strength: s.bookStr || 'N/A',
+            ce_above_atm: cm.ce_above_atm || '—',
+            pe_below_atm: cm.pe_below_atm || '—',
+            e9hText: s.e9hText || '—',
+            e9hCls: s.e9hCls || '',
+            grade: cm.grade || (s.rvol >= 1.5 ? 'A' : 'B'),
+            label: cm.label || (s.rvol >= 1.5 ? 'Strong Bullish' : 'Medium Bullish'),
+            bias: 'Bullish'
+          };
+        });
+      } else if (_cfBias === 'bear') {
+        // Bearish Confluence: Spot < VWAP + 15m/1H Bearish + SB/LU + RVOL > 1.0x
+        const qualifying = universe.filter(s =>
+          s.vwap > 0 && s.spotLtp > 0 && s.vwap > s.spotLtp &&
+          s.conf && s.conf[0] === 'r' && s.conf[1] === 'r' &&
+          (s.fut === 'SB' || s.fut === 'LU') &&
+          (s.rvol || 0) > 1.0
+        );
+        filtered = qualifying.map(s => {
+          const cm = cfMap[s.sym] || {};
+          return {
+            symbol: s.sym,
+            spot_chg_pct: s.spot || 0,
+            oi_chg_pct: s.oiChg || 0,
+            _oiSpurtPct: s.oiChg || 0,
+            fut_buildup: s.fut === 'SB' ? 'Short Buildup' : 'Long Unwinding',
+            mkt_bias: s.mktBias || 'N/A',
+            book_strength: s.bookStr || 'N/A',
+            ce_above_atm: cm.ce_above_atm || '—',
+            pe_below_atm: cm.pe_below_atm || '—',
+            e9hText: s.e9hText || '—',
+            e9hCls: s.e9hCls || '',
+            grade: cm.grade || (s.rvol >= 1.5 ? 'A' : 'B'),
+            label: cm.label || (s.rvol >= 1.5 ? 'Strong Bearish' : 'Medium Bearish'),
+            bias: 'Bearish'
+          };
+        });
+      } else {
+        filtered = (stocks || []).map(s => {
+          const stk = universe.find(x => x.sym === s.symbol);
+          return Object.assign({}, s, {
+            e9hText: stk ? (stk.e9hText || '—') : '—',
+            e9hCls: stk ? (stk.e9hCls || '') : ''
+          });
+        });
+      }
+
       if (_cfGradeFilter !== 'all') filtered = filtered.filter(s => s.grade === _cfGradeFilter);
 
       if (errEl) errEl.style.display = 'none';
@@ -8164,12 +8418,47 @@
       }
       if (emptyEl) emptyEl.style.display = 'none';
 
-      // Enrich each row with NSE OI Spurt % from global OI_SPURTS (same data as left bar scraper)
+      // Enrich each row with true OI Spurt % (fallback to s.oi_chg_pct or global OI_SPURTS)
+      let _oiBaseDirty = false;
+      const _nowTs = Date.now();
       filtered = filtered.map(function (s) {
-        var sp = (typeof OI_SPURTS !== 'undefined' && Array.isArray(OI_SPURTS))
-          ? (OI_SPURTS.find(function (x) { return x.sym === s.symbol; }) || null) : null;
-        return Object.assign({}, s, { _oiSpurtPct: sp ? sp.pct : 0 });
+        var pct = (s._oiSpurtPct != null && s._oiSpurtPct !== 0) ? s._oiSpurtPct : 0;
+        if (pct === 0) {
+          var sp = (typeof OI_SPURTS !== 'undefined' && Array.isArray(OI_SPURTS))
+            ? (OI_SPURTS.find(function (x) { return x.sym === s.symbol; }) || null) : null;
+          pct = (sp && sp.pct) ? sp.pct : (s.oi_chg_pct || 0);
+        }
+
+        // 1. Session baseline: capture first-seen value for today
+        if (_oiSessionBaselineMap[s.symbol] == null && pct !== 0) {
+          _oiSessionBaselineMap[s.symbol] = pct;
+          _oiBaseDirty = true;
+        }
+        var basePct = _oiSessionBaselineMap[s.symbol] != null ? _oiSessionBaselineMap[s.symbol] : pct;
+
+        // 2. Refresh delta with 60s TTL window
+        var prevPct = _oiPrevRefreshMap[s.symbol];
+        if (prevPct != null && Math.abs(pct - prevPct) >= 0.05) {
+          // Fresh live movement detected on this refresh!
+          var newDelta = +(pct - prevPct).toFixed(2);
+          _oiDeltaHistory[s.symbol] = { delta: newDelta, ts: _nowTs };
+        }
+
+        var deltaEntry = _oiDeltaHistory[s.symbol];
+        var isDeltaActive = deltaEntry && (_nowTs - deltaEntry.ts < OI_DELTA_TTL_MS);
+        var activeDelta = isDeltaActive ? deltaEntry.delta : 0;
+
+        return Object.assign({}, s, {
+          _oiSpurtPct: pct,
+          oi_total_pct: pct,
+          oi_base_pct: basePct,
+          oi_delta_pct: activeDelta,
+          oi_is_delta_active: isDeltaActive
+        });
       });
+      if (_oiBaseDirty) {
+        try { sessionStorage.setItem('ts_oi_session_baselines', JSON.stringify(_oiSessionBaselineMap)); } catch (e) {}
+      }
 
       // Apply sort
       if (_cfSortCol) {
@@ -8177,6 +8466,21 @@
         const _bookOrd = { STRONG_BUY_PRESSURE: 2, BUY_PRESSURE: 1, BALANCED: 0, SELL_PRESSURE: -1, STRONG_SELL_PRESSURE: -2, 'N/A': -99 };
         filtered = [...filtered].sort((a, b) => {
           let av = a[_cfSortCol], bv = b[_cfSortCol];
+          if (_cfSortCol === '_oiSpurtPct' || _cfSortCol === 'oi_total_pct') {
+            const aVal = a.oi_total_pct != null ? a.oi_total_pct : (a._oiSpurtPct || 0);
+            const bVal = b.oi_total_pct != null ? b.oi_total_pct : (b._oiSpurtPct || 0);
+            return _cfSortDir * (aVal - bVal);
+          }
+          if (_cfSortCol === 'oi_base_pct') {
+            const aVal = a.oi_base_pct != null ? a.oi_base_pct : 0;
+            const bVal = b.oi_base_pct != null ? b.oi_base_pct : 0;
+            return _cfSortDir * (aVal - bVal);
+          }
+          if (_cfSortCol === 'oi_delta_pct') {
+            const aVal = a.oi_delta_pct != null ? a.oi_delta_pct : 0;
+            const bVal = b.oi_delta_pct != null ? b.oi_delta_pct : 0;
+            return _cfSortDir * (aVal - bVal);
+          }
           if (_cfSortCol === 'mkt_bias') {
             const aVal = av || (typeof STOCKS !== 'undefined' && STOCKS.find(x => x.sym === a.symbol)?.mktBias) || 'N/A';
             const bVal = bv || (typeof STOCKS !== 'undefined' && STOCKS.find(x => x.sym === b.symbol)?.mktBias) || 'N/A';
@@ -8190,6 +8494,13 @@
             const aOrd = _bookOrd[aVal] != null ? _bookOrd[aVal] : -99;
             const bOrd = _bookOrd[bVal] != null ? _bookOrd[bVal] : -99;
             return _cfSortDir * (aOrd - bOrd);
+          }
+          if (_cfSortCol === 'e9h') {
+            const aMins = parseInt((a.e9hText || '').replace(/[^\d]/g, ''), 10) || 0;
+            const bMins = parseInt((b.e9hText || '').replace(/[^\d]/g, ''), 10) || 0;
+            const aSign = (a.e9hText || '').startsWith('Y') ? 1 : ((a.e9hText || '').startsWith('N') ? -1 : 0);
+            const bSign = (b.e9hText || '').startsWith('Y') ? 1 : ((b.e9hText || '').startsWith('N') ? -1 : 0);
+            return _cfSortDir * ((aSign * aMins) - (bSign * bMins));
           }
           // Numeric compare
           if (typeof av === 'number' && typeof bv === 'number') {
@@ -8209,48 +8520,167 @@
       _cfUpdateSortIndicators();
 
       const builduMap = {
-        'Long Buildup': { short: 'LB', cls: 'color:#22c55e;font-weight:700;' },
-        'Short Covering': { short: 'SC', cls: 'color:#eab308;font-weight:700;' },
-        'Short Buildup': { short: 'SB', cls: 'color:#ef4444;font-weight:700;' },
-        'Long Unwinding': { short: 'LU', cls: 'color:#f97316;font-weight:700;' },
+        'Long Buildup': { short: 'LB', cls: 'fb-lb' },
+        'Short Covering': { short: 'SC', cls: 'fb-sc' },
+        'Short Buildup': { short: 'SB', cls: 'fb-sb' },
+        'Long Unwinding': { short: 'LU', cls: 'fb-lu' },
+        'LB': { short: 'LB', cls: 'fb-lb' },
+        'SC': { short: 'SC', cls: 'fb-sc' },
+        'SB': { short: 'SB', cls: 'fb-sb' },
+        'LU': { short: 'LU', cls: 'fb-lu' },
       };
 
       tbody.innerHTML = filtered.map((s, i) => {
         const isBull = s.bias === 'Bullish';
+        const isBear = s.bias === 'Bearish';
         const isGradeA = s.grade === 'A';
-        const rowBg = isBull
-          ? (isGradeA ? 'background:rgba(34,197,94,0.12);' : 'background:rgba(34,197,94,0.06);')
-          : (isGradeA ? 'background:rgba(239,68,68,0.12);' : 'background:rgba(239,68,68,0.06);');
-        const chgColor = s.spot_chg_pct >= 0 ? '#22c55e' : '#ef4444';
-        const chgSign = s.spot_chg_pct >= 0 ? '+' : '';
-        const oiPct = s._oiSpurtPct || 0;
-        const oiColor = oiPct > 0 ? '#22c55e' : (oiPct < 0 ? '#ef4444' : '#64748b');
-        const oiSign = oiPct > 0 ? '+' : '';
-        const futMap = builduMap[s.fut_buildup] || { short: s.fut_buildup, cls: '' };
+        const isChartOpen = _activeChartStock === s.symbol;
+        const rowCls = isBull
+          ? (isGradeA ? 'cf-row-bull-a' : 'cf-row-bull-b')
+          : (isBear ? (isGradeA ? 'cf-row-bear-a' : 'cf-row-bear-b') : 'cf-row-neu');
+        const chgSign = s.spot_chg_pct > 0 ? '+' : '';
+        const chgCls = s.spot_chg_pct > 0 ? 'bull' : (s.spot_chg_pct < 0 ? 'bear' : 'neu');
+        const basePct = s.oi_base_pct != null ? s.oi_base_pct : (s.oi_total_pct || 0);
+        const baseSign = basePct > 0 ? '+' : '';
+        const baseCls = basePct > 0 ? 'bull' : (basePct < 0 ? 'bear' : 'neu');
+
+        const oiTotalPct = s.oi_total_pct != null ? s.oi_total_pct : (s._oiSpurtPct || 0);
+        const oiTotalSign = oiTotalPct > 0 ? '+' : '';
+        const oiTotalCls = oiTotalPct > 0 ? 'bull' : (oiTotalPct < 0 ? 'bear' : 'neu');
+
+        const activeDelta = s.oi_delta_pct != null ? s.oi_delta_pct : 0;
+        const isDeltaActive = s.oi_is_delta_active && Math.abs(activeDelta) >= 0.05;
+        let deltaHtml = '—';
+        if (isDeltaActive) {
+          const deltaSign = activeDelta > 0 ? '+' : '';
+          const deltaBadgeCls = activeDelta > 0 ? 'cf-delta-up' : 'cf-delta-down';
+          const deltaIcon = activeDelta > 0 ? '▲' : '▼';
+          deltaHtml = `<span class="${deltaBadgeCls}">${deltaIcon}${deltaSign}${activeDelta.toFixed(2)}%</span>`;
+        } else {
+          deltaHtml = `<span class="cf-delta-flat">—</span>`;
+        }
+
+        const futObj = builduMap[s.fut_buildup] || { short: s.fut_buildup, cls: '' };
         const mktBiasVal = s.mkt_bias || (typeof STOCKS !== 'undefined' && STOCKS.find(x => x.sym === s.symbol)?.mktBias) || 'N/A';
         const bookStrVal = s.book_strength || (typeof STOCKS !== 'undefined' && STOCKS.find(x => x.sym === s.symbol)?.bookStr) || 'N/A';
-        const ceMap = builduMap[s.ce_above_atm] || { short: s.ce_above_atm, cls: '' };
-        const peMap = builduMap[s.pe_below_atm] || { short: s.pe_below_atm, cls: '' };
+        const ceObj = builduMap[s.ce_above_atm] || { short: s.ce_above_atm, cls: '' };
+        const peObj = builduMap[s.pe_below_atm] || { short: s.pe_below_atm, cls: '' };
         const gradeBadge = isGradeA
           ? (isBull ? '🟢🟢🟢 A' : '🔴🔴🔴 A')
-          : (isBull ? '🟢🟢 B' : '🔴🔴 B');
-        const labelColor = isBull ? '#4ade80' : '#f87171';
+          : (isBull ? '🟢🟢 B' : (isBear ? '🔴🔴 B' : '⚪'));
+        const labelCls = isBull ? 'bull' : (isBear ? 'bear' : 'neu');
 
-        return `<tr style="border-bottom:1px solid rgba(255,255,255,0.04);cursor:pointer;${rowBg}"
-                    onclick="loadSymbolFromScanner('${s.symbol}')">
-          <td style="padding:5px 6px;color:#64748b;">${i + 1}</td>
-          <td style="padding:5px 6px;font-weight:700;color:#f1f5f9;">${s.symbol}</td>
-          <td style="padding:5px 4px;color:${chgColor};font-weight:600;">${chgSign}${s.spot_chg_pct.toFixed(2)}%</td>
-          <td style="padding:5px 4px;color:${oiColor};font-weight:600;">${oiSign}${oiPct.toFixed(2)}%</td>
-          <td style="padding:5px 4px;${futMap.cls}">${futMap.short}</td>
-          <td class="mono" style="padding:5px 4px;">${mktBiasBadge(mktBiasVal)}</td>
-          <td class="mono" style="padding:5px 4px;">${bookDepthBadge(bookStrVal)}</td>
-          <td style="padding:5px 4px;${ceMap.cls}">${ceMap.short}</td>
-          <td style="padding:5px 4px;${peMap.cls}">${peMap.short}</td>
-          <td style="padding:5px 4px;font-size:10px;">${gradeBadge}</td>
-          <td style="padding:5px 6px;color:${labelColor};font-size:10px;font-weight:600;">${s.label}</td>
-        </tr>`;
+        const futTag = futObj.cls ? `<span class="${futObj.cls}">${futObj.short}</span>` : `<span>${futObj.short || '—'}</span>`;
+        const ceTag = ceObj.cls ? `<span class="${ceObj.cls}">${ceObj.short}</span>` : `<span>${ceObj.short || '—'}</span>`;
+        const peTag = peObj.cls ? `<span class="${peObj.cls}">${peObj.short}</span>` : `<span>${peObj.short || '—'}</span>`;
+        const expChartIcon = isChartOpen
+          ? '<span style="color:var(--acc);margin-right:4px;font-size:9px;">▼</span>'
+          : '<span style="color:var(--t3);margin-right:4px;font-size:8px;">▶</span>';
+
+        let chartSubrowHtml = '';
+        if (isChartOpen) {
+          const stk = universe.find(x => x.sym === s.symbol) || s;
+          const pdhVal = stk.pdh;
+          const pdlVal = stk.pdl;
+          let pivVal = null, bcVal = null, tcVal = null;
+          if (pdhVal != null && pdlVal != null) {
+            const pdc = (stk.spotLtp && stk.spot) ? (stk.spotLtp / (1 + stk.spot / 100)) : (stk.spotLtp || (pdhVal + pdlVal) / 2);
+            pivVal = (pdhVal + pdlVal + pdc) / 3;
+            bcVal = (pdhVal + pdlVal) / 2;
+            tcVal = 2 * pivVal - bcVal;
+            if (tcVal < bcVal) { const tmp = tcVal; tcVal = bcVal; bcVal = tmp; }
+          }
+          const fmtNum = v => Number.isFinite(v) ? (v >= 100 ? v.toFixed(1) : v.toFixed(2)) : '—';
+          const pdhStr = fmtNum(pdhVal);
+          const pdlStr = fmtNum(pdlVal);
+          const tcStr = fmtNum(tcVal);
+          const pivStr = fmtNum(pivVal);
+          const bcStr = fmtNum(bcVal);
+          const spotPriceFormatted = stk.spotLtp ? stk.spotLtp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : (stk.ltp || 0).toLocaleString('en-IN');
+          const sCls = s.spot_chg_pct > 0 ? 'bull' : (s.spot_chg_pct < 0 ? 'bear' : '');
+
+          chartSubrowHtml = `
+            <tr class="chart-subrow">
+              <td colspan="14" style="padding:0;">
+                <div class="inline-chart-box">
+                  <div class="inline-chart-topbar">
+                    <div class="ichart-info">
+                      <span style="font-size:13px;">📊</span>
+                      <b style="color:var(--acc);font-size:12px;">${s.symbol}</b>
+                      <span class="ichart-badge ${sCls}">${s.fut_buildup || '—'} · ₹${spotPriceFormatted} (${s.spot_chg_pct > 0 ? '+' : ''}${s.spot_chg_pct.toFixed(2)}%)</span>
+                      <div class="ichart-levels">
+                        <span class="lvl-badge pdh" title="Previous Day High">PDH: ₹${pdhStr}</span>
+                        <span class="lvl-badge pdl" title="Previous Day Low">PDL: ₹${pdlStr}</span>
+                        <span class="lvl-badge tc" title="Top Central Pivot">TC: ₹${tcStr}</span>
+                        <span class="lvl-badge piv" title="Central Pivot">PIV: ₹${pivStr}</span>
+                        <span class="lvl-badge bc" title="Bottom Central Pivot">BC: ₹${bcStr}</span>
+                      </div>
+                    </div>
+                    <div class="ichart-actions">
+                      <div class="tf-btn-group">
+                        <button class="ichart-tf-btn ${_inlineChartTf === 5 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 5)">5m</button>
+                        <button class="ichart-tf-btn ${_inlineChartTf === 15 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 15)">15m</button>
+                      </div>
+                      <div class="tf-btn-group" style="display:inline-flex;align-items:center;">
+                        <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.symbol}', -1)" title="Zoom In (Fewer bars, wider view)">🔍+</button>
+                        <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.symbol}', 1)" title="Zoom Out (More bars, broader view)">🔍−</button>
+                        <button class="ichart-tf-btn" onclick="event.stopPropagation();resetInlineChartZoom('${s.symbol}')" title="Reset to default zoom">↺</button>
+                      </div>
+                      <a href="apex-dashboard.html?symbol=${encodeURIComponent(s.symbol)}" target="_blank" class="chart-popout-btn">↗ Full APEX Dashboard</a>
+                      <button class="ibtn" style="font-size:12px;padding:2px 6px;" onclick="event.stopPropagation();toggleStockChart('${s.symbol}')">✕</button>
+                    </div>
+                  </div>
+                  <div class="ichart-canvas-container" id="ichart-container-${s.symbol}">
+                    <div class="ichart-loading" id="ichart-loading-${s.symbol}">Loading ${s.symbol} intraday chart data...</div>
+                    <canvas id="ichart-canvas-${s.symbol}" class="ichart-canvas"></canvas>
+                    <div class="ichart-crosshair-hud" id="ichart-hud-${s.symbol}"></div>
+                  </div>
+                </div>
+              </td>
+            </tr>`;
+        }
+
+        return `<tr class="${rowCls} ${isChartOpen ? 'selected' : ''}" onclick="toggleStockChart('${s.symbol}')">
+          <td class="cf-rank">${i + 1}</td>
+          <td class="cf-sym">${expChartIcon}${s.symbol}</td>
+          <td class="mono ${chgCls}">${chgSign}${s.spot_chg_pct.toFixed(2)}%</td>
+          <td class="mono ${baseCls}">${baseSign}${basePct.toFixed(2)}%</td>
+          <td class="mono ${oiTotalCls}">${oiTotalSign}${oiTotalPct.toFixed(2)}%</td>
+          <td class="mono" style="text-align:center;">${deltaHtml}</td>
+          <td style="text-align:center;">${futTag}</td>
+          <td class="mono" style="padding:4px 3px;">${mktBiasBadge(mktBiasVal)}</td>
+          <td class="mono" style="padding:4px 3px;">${bookDepthBadge(bookStrVal)}</td>
+          <td style="text-align:center;">${ceTag}</td>
+          <td style="text-align:center;">${peTag}</td>
+          <td class="mono" style="font-size:10px;text-align:center;"><span class="${s.e9hCls}">${s.e9hText || '—'}</span></td>
+          <td style="font-size:10px;font-weight:700;">${gradeBadge}</td>
+          <td class="${labelCls}" style="font-size:10.5px;font-weight:800;">${s.label}</td>
+        </tr>${chartSubrowHtml}`;
       }).join('');
+
+      // Record current total values for next refresh cycle's delta comparison
+      filtered.forEach(function (s) {
+        _oiPrevRefreshMap[s.symbol] = s.oi_total_pct != null ? s.oi_total_pct : (s._oiSpurtPct || 0);
+      });
+
+      if (_activeChartStock) {
+        const activeStock = filtered.find(s => s.symbol === _activeChartStock);
+        if (activeStock) {
+          const stk = universe.find(x => x.sym === _activeChartStock) || activeStock;
+          const pdhVal = stk.pdh;
+          const pdlVal = stk.pdl;
+          let pivVal = null, bcVal = null, tcVal = null;
+          if (pdhVal != null && pdlVal != null) {
+            const pdc = (stk.spotLtp && stk.spot) ? (stk.spotLtp / (1 + stk.spot / 100)) : (stk.spotLtp || (pdhVal + pdlVal) / 2);
+            pivVal = (pdhVal + pdlVal + pdc) / 3;
+            bcVal = (pdhVal + pdlVal) / 2;
+            tcVal = 2 * pivVal - bcVal;
+            if (tcVal < bcVal) { const tmp = tcVal; tcVal = bcVal; bcVal = tmp; }
+          }
+          const levels = { pdh: pdhVal, pdl: pdlVal, tc: tcVal, piv: pivVal, bc: bcVal };
+          setTimeout(() => initInlineChart(_activeChartStock, levels), 20);
+        }
+      }
     }
 
     function loadConfluenceScan(force) {
@@ -8482,10 +8912,15 @@
 
     function sortBoard(col) {
       // Dropdown still sends legacy keys; map them to new keys
-      const legacyMap = { score: 'score', gain: 'gain', rvol: 'rvol', oiChg: 'oiChg', spot: 'spot', below_tc: 'below_tc', above_pivot: 'above_pivot', vwap_above_spot: 'vwap_above_spot', vwap_below_spot: 'vwap_below_spot' };
+      const legacyMap = { score: 'score', gain: 'gain', rvol: 'rvol', oiChg: 'oiChg', spot: 'spot', below_tc: 'below_tc', above_pivot: 'above_pivot', vwap_above_spot: 'vwap_above_spot', vwap_below_spot: 'vwap_below_spot', bullish: 'vwap_below_spot', bearish: 'vwap_above_spot' };
       const key = legacyMap[col] || col;
-      if (_sortCol === key) _sortDir *= -1;
-      else { _sortCol = key; _sortDir = -1; }
+      if (_sortCol === key) {
+        _sortDir *= -1;
+      } else {
+        _sortCol = key;
+        // Default to descending (-1) for highest to lowest
+        _sortDir = -1;
+      }
       renderBoard();
     }
 
