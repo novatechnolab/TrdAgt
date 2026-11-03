@@ -473,9 +473,19 @@
 
     /* LAYOUT */
     .lay {
-      display: grid;
-      grid-template-columns: 1fr 530px 250px;
+      display: flex;
+      flex-direction: row;
       overflow: hidden;
+      position: relative;
+      width: 100%;
+    }
+
+    #col-board {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
     }
 
     .col {
@@ -487,6 +497,202 @@
 
     .col:last-child {
       border-right: none;
+    }
+
+    /* ══ RIGHT DOCK WRAP (AUTO-HIDE FLYOUT FOR ALERT FEED & LIVE BREAKOUTS) ══ */
+    .right-dock-wrap {
+      position: relative;
+      flex: 0 0 38px;
+      width: 38px;
+      height: 100%;
+      display: flex;
+      flex-direction: row;
+      z-index: 100;
+      transition: flex-basis .22s cubic-bezier(.4, 0, .2, 1), width .22s cubic-bezier(.4, 0, .2, 1);
+    }
+
+    /* Collapsed vertical dock rail */
+    .dock-rail {
+      width: 38px;
+      min-width: 38px;
+      height: 100%;
+      background: var(--card);
+      border-left: 1px solid var(--b);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 6px 0;
+      gap: 6px;
+      user-select: none;
+      cursor: pointer;
+      z-index: 102;
+    }
+
+    .dock-rail:hover {
+      background: var(--card2);
+    }
+
+    .dock-rail-btn {
+      background: none;
+      border: none;
+      outline: none;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 2px;
+      width: 100%;
+      min-height: 44px;
+      color: var(--t2);
+      transition: color .15s ease, background .15s ease;
+      position: relative;
+    }
+
+    .dock-rail-btn:hover {
+      color: var(--t1);
+    }
+
+    .dock-rail-icon {
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .dock-rail-label {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      transform: rotate(180deg);
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      margin-top: 4px;
+      color: var(--t2);
+    }
+
+    .dock-rail-badge {
+      font-size: 7.5px;
+      font-weight: 700;
+      font-family: var(--mono);
+      background: rgba(59, 130, 246, 0.2);
+      color: #60a5fa;
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      padding: 1px 3px;
+      border-radius: 8px;
+      margin-top: 2px;
+      max-width: 32px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .dock-rail-sep {
+      width: 20px;
+      height: 1px;
+      background: var(--b);
+      margin: 2px 0;
+    }
+
+    /* In-flow flyout container (auto-adjusts side-by-side with Main Board) */
+    .dock-flyout {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      border-left: 1px solid var(--bhi, var(--b));
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 105;
+      pointer-events: none;
+    }
+
+    /* Top bar inside flyout */
+    .dock-flyout-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 10px;
+      background: var(--tb-bg, var(--card));
+      border-bottom: 1px solid var(--b);
+      flex-shrink: 0;
+      height: 32px;
+    }
+
+    .dock-flyout-title {
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--t1);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dock-flyout-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dock-flyout-cols {
+      display: flex;
+      flex-direction: row;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      width: 100%;
+    }
+
+    .dock-flyout-cols #col-alerts {
+      flex: 1.8 1 0;
+      min-width: 280px;
+      height: 100%;
+      border-right: 1px solid var(--b);
+      background: var(--bg);
+    }
+
+    .dock-flyout-cols #col-panels {
+      flex: 1 1 0;
+      min-width: 220px;
+      height: 100%;
+      background: var(--bg);
+      border-right: none;
+    }
+
+    /* Expanded state (on hover or active): in-flow push, auto-adjusts with Main Board */
+    .right-dock-wrap.expanded,
+    .right-dock-wrap:hover:not(.mobile-mode),
+    .right-dock-wrap.pinned {
+      flex: 0 0 clamp(560px, 48vw, 780px) !important;
+      width: clamp(560px, 48vw, 780px) !important;
+    }
+
+    .right-dock-wrap.expanded .dock-rail,
+    .right-dock-wrap:hover:not(.mobile-mode) .dock-rail,
+    .right-dock-wrap.pinned .dock-rail {
+      display: none !important;
+    }
+
+    .right-dock-wrap.expanded .dock-flyout,
+    .right-dock-wrap:hover:not(.mobile-mode) .dock-flyout,
+    .right-dock-wrap.pinned .dock-flyout {
+      position: relative !important;
+      display: flex !important;
+      width: 100% !important;
+      transform: none !important;
+      box-shadow: none !important;
+      pointer-events: auto !important;
+    }
+
+    #dock-flyout-pin-btn.pinned {
+      background: var(--acc, #3b82f6) !important;
+      color: #ffffff !important;
+      border-color: var(--acc, #3b82f6) !important;
     }
 
     /* COL HEADER */
@@ -4765,13 +4971,23 @@
     }
 
     /* Tablet: 768–1199px */
-    @media (max-width:1199px) {
-      .lay {
-        grid-template-columns: 1fr 380px;
+    @media (max-width:1199px) and (min-width:768px) {
+      .right-dock-wrap.expanded,
+      .right-dock-wrap:hover:not(.mobile-mode),
+      .right-dock-wrap.pinned {
+        flex: 0 0 clamp(460px, 52vw, 620px) !important;
+        width: clamp(460px, 52vw, 620px) !important;
       }
 
-      .rp.col {
-        display: none;
+      .dock-flyout-cols #col-alerts {
+        flex: 1.5 1 0 !important;
+        min-width: 250px !important;
+      }
+
+      .dock-flyout-cols #col-panels {
+        flex: 1 1 0 !important;
+        min-width: 200px !important;
+        display: flex !important;
       }
 
       .hz-cards {
@@ -4852,10 +5068,64 @@
       }
 
       .lay {
-        grid-template-columns: 1fr !important;
+        flex-direction: column !important;
+        position: relative !important;
         height: calc(100vh - 44px - 50px) !important;
         height: calc(100dvh - 44px - 50px) !important;
         overflow: hidden !important;
+      }
+
+      .right-dock-wrap {
+        position: absolute !important;
+        right: 0 !important;
+        top: 0 !important;
+        bottom: 0 !important;
+        width: 34px !important;
+        z-index: 80 !important;
+      }
+
+      .right-dock-wrap.mobile-full {
+        position: relative !important;
+        width: 100% !important;
+        flex: 1 !important;
+      }
+
+      .right-dock-wrap.mobile-full .dock-rail {
+        display: none !important;
+      }
+
+      .right-dock-wrap.mobile-full .dock-flyout {
+        position: relative !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        transform: none !important;
+        box-shadow: none !important;
+        pointer-events: auto !important;
+      }
+
+      .dock-flyout {
+        width: 90vw !important;
+        max-width: 480px !important;
+      }
+
+      .dock-flyout-cols {
+        flex-direction: column !important;
+      }
+
+      .dock-flyout-cols #col-alerts,
+      .dock-flyout-cols #col-panels {
+        width: 100% !important;
+        max-width: 100% !important;
+        flex: 1 !important;
+        border-right: none !important;
+      }
+
+      #right-dock-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, .55);
+        z-index: 104;
+        -webkit-tap-highlight-color: transparent;
       }
 
       .col {
@@ -5424,12 +5694,8 @@
             <button class="fbtn" id="fbtn-premgainv1" onclick="fil('premgainv1',this)">🔥 PremGain v1</button>
             <button class="fbtn" onclick="fil('futbld',this)">📈 Futures Buildup</button>
             <button class="fbtn" onclick="fil('heatmap',this)">🗺️ NSE Heatmap</button>
-            <button class="fbtn" onclick="fil('bull',this)">🟢 Bullish ≥4</button>
-            <button class="fbtn" onclick="fil('bear',this)">🔴 Bearish ≥4</button>
             <button class="fbtn" onclick="fil('oi',this)">⚡ OI≥15%</button>
-            <button class="fbtn" onclick="fil('prem',this)">🔥 Gain≥100%</button>
             <button class="fbtn" onclick="fil('aligned',this)">✅ TF Aligned</button>
-            <button class="fbtn" onclick="fil('maxpain',this)">🎯 Max Pain Dev</button>
             <button class="fbtn" onclick="fil('watchlist',this)">📋 Watch List</button>
             <button class="fbtn" onclick="fil('confluence',this)">🔬 OI Scanner</button>
             <button class="fbtn" id="fbtn-volimbalance" onclick="fil('volimbalance',this)">⚖️ Vol Imbalance</button>
@@ -5632,111 +5898,155 @@
       </div>
     </div>
 
-    <!-- COL 2: ALERT FEED -->
-    <div class="col" id="col-alerts">
-      <div class="ch">
-        <div class="ct">⚡ Alert Feed</div>
-        <div style="display:flex;gap:5px;align-items:center;">
-          <span style="font-size:9px;color:var(--t2);">Quality:</span>
-          <select class="sel" id="qf" onchange="renderAlerts()">
-            <option value="all">All</option>
-            <option value="A">A+ Only</option>
-            <option value="AB">A + B</option>
-          </select>
-          <button class="ibtn" onclick="clearAlerts()">✕</button>
+    <!-- ══ RIGHT DOCK: AUTO-HIDE FLYOUT (ALERT FEED & LIVE BREAKOUTS) ══ -->
+    <div class="right-dock-wrap" id="right-dock-wrap">
+
+      <!-- COLLAPSED VERTICAL DOCK RAIL (HOVER / TOUCH TRIGGER) -->
+      <div class="dock-rail" id="dock-rail" title="Move mouse here or tap to expand Alert Feed & Live Breakouts">
+        <button class="dock-rail-btn" id="dock-pin-btn" onclick="toggleRightDockPin(event)" title="Pin / Unpin Panels">
+          <span class="dock-pin-icon" id="dock-pin-icon">📌</span>
+        </button>
+        <div class="dock-rail-sep"></div>
+        <button class="dock-rail-btn dock-rail-item" id="dock-rail-btn-alerts" onclick="toggleRightDockOpen(true, 'alerts')" title="⚡ Alert Feed">
+          <span class="dock-rail-icon">⚡</span>
+          <span class="dock-rail-label">ALERTS</span>
+          <span class="dock-rail-badge" id="dock-rail-alerts-badge">0</span>
+        </button>
+        <div class="dock-rail-sep"></div>
+        <button class="dock-rail-btn dock-rail-item" id="dock-rail-btn-breakouts" onclick="toggleRightDockOpen(true, 'breakouts')" title="🚀 Live Breakouts">
+          <span class="dock-rail-icon">🚀</span>
+          <span class="dock-rail-label">BREAKOUTS</span>
+          <span class="dock-rail-badge" id="dock-rail-brk-badge">0</span>
+        </button>
+      </div>
+
+      <!-- EXPANDABLE OVERLAY FLYOUT -->
+      <div class="dock-flyout" id="dock-flyout">
+        <div class="dock-flyout-topbar">
+          <div class="dock-flyout-title">
+            <span>⚡ ALERTS &amp; LIVE BREAKOUTS</span>
+          </div>
+          <div class="dock-flyout-actions">
+            <button class="fbtn" id="dock-flyout-pin-btn" onclick="toggleRightDockPin(event)" title="Pin open (lock layout in 3 columns)">
+              <span id="dock-flyout-pin-icon">📌</span> <span id="dock-flyout-pin-text">Pin Open</span>
+            </button>
+            <button class="ibtn dock-flyout-close-btn" onclick="toggleRightDockOpen(false)" title="Close / Auto-Hide">✕</button>
+          </div>
+        </div>
+
+        <div class="dock-flyout-cols">
+          <!-- COL 2: ALERT FEED -->
+          <div class="col" id="col-alerts">
+            <div class="ch">
+              <div class="ct">⚡ Alert Feed</div>
+              <div style="display:flex;gap:5px;align-items:center;">
+                <span style="font-size:9px;color:var(--t2);">Quality:</span>
+                <select class="sel" id="qf" onchange="renderAlerts()">
+                  <option value="all">All</option>
+                  <option value="A">A+ Only</option>
+                  <option value="AB">A + B</option>
+                </select>
+                <button class="ibtn" onclick="clearAlerts()">✕</button>
+              </div>
+            </div>
+            <div class="tabs" id="atabs">
+              <div class="tab on" onclick="aTab('prem',this)">🔥 Prem Spikes</div>
+              <div class="tab" onclick="aTab('fut_spikes',this)">⚡ Fut Spikes</div>
+              <div class="tab" onclick="aTab('bb',this)">📊 Bulls/Bears</div>
+              <div class="tab" onclick="aTab('brk_events',this)">📡 Breakouts</div>
+              <div class="tab" onclick="aTab('oi_heatmap',this)">🔥 OI Heatmap</div>
+              <div class="tab" onclick="aTab('bup',this)">📈 B/U Shift</div>
+              <div class="tab" onclick="aTab('ema_conv',this)">📉 PreCross</div>
+              <div class="tab" onclick="aTab('mkt_profiler',this)">📊 Mkt Profiler</div>
+              <div class="tab" onclick="aTab('premgainv1',this)">📈 Prem Gain</div>
+            </div>
+            <div class="cb" id="afeed" style="padding:6px;"></div>
+            <div id="mp-profiler-wrap" style="display:none;height:100%;overflow:hidden;position:relative;"></div>
+          </div>
+
+          <!-- COL 3: RIGHT PANEL -->
+          <div class="rp col" id="col-panels">
+            <div class="rp-section" style="flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
+              <div class="rp-sh"><span>🚀 Live Breakouts</span><span class="cbadge" id="brk-cnt">0</span></div>
+              <div style="overflow-y:auto;overflow-x:hidden;flex:1;" id="brk-body">
+                <div class="empty" style="padding:16px 8px;">
+                  <div class="ei">⚡</div>
+                  <div class="et">No active breakouts</div>
+                  <div class="es">Scanning EMA crossovers</div>
+                </div>
+              </div>
+            </div>
+            <div class="rp-section" style="flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
+              <div class="rp-sh"><span>🏹 Squeeze Watchlist</span><span class="cbadge" id="squeeze-cnt">0</span></div>
+              <div style="overflow-y:auto;overflow-x:hidden;flex:1;" id="squeeze-body">
+                <div style="padding:8px;font-size:9px;color:var(--t2);text-align:center;">No active squeezes</div>
+              </div>
+            </div>
+            <div class="rp-section" style="flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
+              <div class="rp-sh"><span>🌀 EMA Coil Watchlist</span><span class="cbadge" id="coil-cnt">0</span></div>
+              <div style="overflow-y:auto;overflow-x:hidden;flex:1;" id="coil-body">
+                <div style="padding:8px;font-size:9px;color:var(--t2);text-align:center;">No EMA coil stocks</div>
+              </div>
+            </div>
+            <div style="flex-shrink:0;border-top:1px solid var(--b);background:var(--ch-bg);">
+              <div class="rp-section" style="padding:5px 8px;border-bottom:1px solid var(--b);">
+                <div
+                  style="font-size:8px;font-weight:700;color:var(--t1);margin-bottom:3px;text-transform:uppercase;letter-spacing:.06em;display:flex;justify-content:space-between;">
+                  <span>Confluence Rules</span>
+                  <span style="font-size:7.5px;color:var(--t3);">A:8-10 · B:5-7 · C:0-4</span>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;font-size:7.5px;color:var(--t2);">
+                  <div style="display:flex;justify-content:space-between;"><span>TF Align</span><b class="bull">+3</b></div>
+                  <div style="display:flex;justify-content:space-between;"><span>OI Spurt</span><b class="pur">+2</b></div>
+                  <div style="display:flex;justify-content:space-between;"><span>RVOL/FH</span><b class="cyn">+1</b></div>
+                  <div style="display:flex;justify-content:space-between;"><span>Fut/DX/Drift</span><b class="amb">+1</b>
+                  </div>
+                </div>
+              </div>
+              <div style="padding:5px 8px;">
+                <div
+                  style="font-size:8px;font-weight:700;color:var(--t1);margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em;">
+                  Session Stats</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+                  <div
+                    style="background:var(--card);border:1px solid var(--b);border-radius:var(--rs);padding:4px;text-align:center;">
+                    <div style="font-size:7px;color:var(--t2);font-weight:600;">ALERTS TODAY</div>
+                    <div style="font-size:13px;font-weight:800;color:var(--bull);font-family:var(--mono);line-height:1.1;"
+                      id="stat-alerts">0</div>
+                    <div style="font-size:7px;color:var(--t3);" id="stat-alerts-sub">A: 0 · B: 0 · C: 0</div>
+                  </div>
+                  <div
+                    style="background:var(--card);border:1px solid var(--b);border-radius:var(--rs);padding:4px;text-align:center;">
+                    <div style="font-size:7px;color:var(--t2);font-weight:600;">OI SPURTS</div>
+                    <div style="font-size:13px;font-weight:800;color:var(--pur);font-family:var(--mono);line-height:1.1;"
+                      id="stat-spurts">0</div>
+                    <div style="font-size:7px;color:var(--t3);" id="stat-spurts-sub">≥15%: 0 stocks</div>
+                  </div>
+                  <div
+                    style="background:var(--card);border:1px solid var(--b);border-radius:var(--rs);padding:4px;text-align:center;">
+                    <div style="font-size:7px;color:var(--t2);font-weight:600;">LONG B/U</div>
+                    <div style="font-size:13px;font-weight:800;color:var(--bull);font-family:var(--mono);line-height:1.1;"
+                      id="stat-lb">0</div>
+                    <div style="font-size:7px;color:var(--t3);" id="stat-lb-sub">L: 0 · M: 0</div>
+                  </div>
+                  <div
+                    style="background:var(--card);border:1px solid var(--b);border-radius:var(--rs);padding:4px;text-align:center;">
+                    <div style="font-size:7px;color:var(--t2);font-weight:600;">SHORT B/U</div>
+                    <div style="font-size:13px;font-weight:800;color:var(--bear);font-family:var(--mono);line-height:1.1;"
+                      id="stat-sb">0</div>
+                    <div style="font-size:7px;color:var(--t3);">Bear Conv.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="tabs" id="atabs">
-        <div class="tab on" onclick="aTab('prem',this)">🔥 Prem Spikes</div>
-        <div class="tab" onclick="aTab('fut_spikes',this)">⚡ Fut Spikes</div>
-        <div class="tab" onclick="aTab('bb',this)">📊 Bulls/Bears</div>
-        <div class="tab" onclick="aTab('brk_events',this)">📡 Breakouts</div>
-        <div class="tab" onclick="aTab('oi_heatmap',this)">🔥 OI Heatmap</div>
-        <div class="tab" onclick="aTab('bup',this)">📈 B/U Shift</div>
-        <div class="tab" onclick="aTab('ema_conv',this)">📉 PreCross</div>
-        <div class="tab" onclick="aTab('mkt_profiler',this)">📊 Mkt Profiler</div>
-        <div class="tab" onclick="aTab('premgainv1',this)">📈 Prem Gain</div>
-      </div>
-      <div class="cb" id="afeed" style="padding:6px;"></div>
-      <div id="mp-profiler-wrap" style="display:none;height:100%;overflow:hidden;position:relative;"></div>
+
     </div>
 
-    <!-- COL 3: RIGHT PANEL -->
-    <div class="rp col" id="col-panels">
-      <div class="rp-section" style="flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
-        <div class="rp-sh"><span>🚀 Live Breakouts</span><span class="cbadge" id="brk-cnt">0</span></div>
-        <div style="overflow-y:auto;overflow-x:hidden;flex:1;" id="brk-body">
-          <div class="empty" style="padding:16px 8px;">
-            <div class="ei">⚡</div>
-            <div class="et">No active breakouts</div>
-            <div class="es">Scanning EMA crossovers</div>
-          </div>
-        </div>
-      </div>
-      <div class="rp-section" style="flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
-        <div class="rp-sh"><span>🏹 Squeeze Watchlist</span><span class="cbadge" id="squeeze-cnt">0</span></div>
-        <div style="overflow-y:auto;overflow-x:hidden;flex:1;" id="squeeze-body">
-          <div style="padding:8px;font-size:9px;color:var(--t2);text-align:center;">No active squeezes</div>
-        </div>
-      </div>
-      <div class="rp-section" style="flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden;">
-        <div class="rp-sh"><span>🌀 EMA Coil Watchlist</span><span class="cbadge" id="coil-cnt">0</span></div>
-        <div style="overflow-y:auto;overflow-x:hidden;flex:1;" id="coil-body">
-          <div style="padding:8px;font-size:9px;color:var(--t2);text-align:center;">No EMA coil stocks</div>
-        </div>
-      </div>
-      <div style="flex-shrink:0;border-top:1px solid var(--b);background:var(--ch-bg);">
-        <div class="rp-section" style="padding:5px 8px;border-bottom:1px solid var(--b);">
-          <div
-            style="font-size:8px;font-weight:700;color:var(--t1);margin-bottom:3px;text-transform:uppercase;letter-spacing:.06em;display:flex;justify-content:space-between;">
-            <span>Confluence Rules</span>
-            <span style="font-size:7.5px;color:var(--t3);">A:8-10 · B:5-7 · C:0-4</span>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;font-size:7.5px;color:var(--t2);">
-            <div style="display:flex;justify-content:space-between;"><span>TF Align</span><b class="bull">+3</b></div>
-            <div style="display:flex;justify-content:space-between;"><span>OI Spurt</span><b class="pur">+2</b></div>
-            <div style="display:flex;justify-content:space-between;"><span>RVOL/FH</span><b class="cyn">+1</b></div>
-            <div style="display:flex;justify-content:space-between;"><span>Fut/DX/Drift</span><b class="amb">+1</b>
-            </div>
-          </div>
-        </div>
-        <div style="padding:5px 8px;">
-          <div
-            style="font-size:8px;font-weight:700;color:var(--t1);margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em;">
-            Session Stats</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
-            <div
-              style="background:var(--card);border:1px solid var(--b);border-radius:var(--rs);padding:4px;text-align:center;">
-              <div style="font-size:7px;color:var(--t2);font-weight:600;">ALERTS TODAY</div>
-              <div style="font-size:13px;font-weight:800;color:var(--bull);font-family:var(--mono);line-height:1.1;"
-                id="stat-alerts">0</div>
-              <div style="font-size:7px;color:var(--t3);" id="stat-alerts-sub">A: 0 · B: 0 · C: 0</div>
-            </div>
-            <div
-              style="background:var(--card);border:1px solid var(--b);border-radius:var(--rs);padding:4px;text-align:center;">
-              <div style="font-size:7px;color:var(--t2);font-weight:600;">OI SPURTS</div>
-              <div style="font-size:13px;font-weight:800;color:var(--pur);font-family:var(--mono);line-height:1.1;"
-                id="stat-spurts">0</div>
-              <div style="font-size:7px;color:var(--t3);" id="stat-spurts-sub">≥15%: 0 stocks</div>
-            </div>
-            <div
-              style="background:var(--card);border:1px solid var(--b);border-radius:var(--rs);padding:4px;text-align:center;">
-              <div style="font-size:7px;color:var(--t2);font-weight:600;">LONG B/U</div>
-              <div style="font-size:13px;font-weight:800;color:var(--bull);font-family:var(--mono);line-height:1.1;"
-                id="stat-lb">0</div>
-              <div style="font-size:7px;color:var(--t3);" id="stat-lb-sub">L: 0 · M: 0</div>
-            </div>
-            <div
-              style="background:var(--card);border:1px solid var(--b);border-radius:var(--rs);padding:4px;text-align:center;">
-              <div style="font-size:7px;color:var(--t2);font-weight:600;">SHORT B/U</div>
-              <div style="font-size:13px;font-weight:800;color:var(--bear);font-family:var(--mono);line-height:1.1;"
-                id="stat-sb">0</div>
-              <div style="font-size:7px;color:var(--t3);">Bear Conv.</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <!-- Mobile Backdrop for Tap-Outside-to-Close -->
+    <div id="right-dock-backdrop" onclick="toggleRightDockOpen(false)" style="display:none;"></div>
   </div>
 
   <script>
@@ -8333,74 +8643,82 @@
         } catch (e) {}
       }
 
-      // Apply filters: Full F&O universe confluence when Bullish or Bearish is selected
+      // Apply filters: Full F&O universe confluence when Bullish, Bearish, or All is selected
       let filtered = [];
       const universe = (typeof STOCKS !== 'undefined' && Array.isArray(STOCKS) && STOCKS.length) ? STOCKS : [];
       const cfMap = {};
       (stocks || []).forEach(s => { cfMap[s.symbol] = s; });
 
+      function formatUniverseStock(s, bias) {
+        const cm = cfMap[s.sym] || {};
+        const isBull = bias === 'Bullish';
+        return {
+          symbol: s.sym,
+          spot_chg_pct: s.spot || 0,
+          oi_chg_pct: s.oiChg || 0,
+          _oiSpurtPct: s.oiChg || 0,
+          fut_buildup: isBull
+            ? (s.fut === 'LB' ? 'Long Buildup' : 'Short Covering')
+            : (s.fut === 'SB' ? 'Short Buildup' : 'Long Unwinding'),
+          mkt_bias: s.mktBias || 'N/A',
+          book_strength: s.bookStr || 'N/A',
+          ce_above_atm: cm.ce_above_atm || '—',
+          pe_below_atm: cm.pe_below_atm || '—',
+          e9hText: s.e9hText || '—',
+          e9hCls: s.e9hCls || '',
+          grade: cm.grade || (s.rvol >= 1.5 ? 'A' : 'B'),
+          label: cm.label || (s.rvol >= 1.5 ? ('Strong ' + bias) : ('Medium ' + bias)),
+          bias: bias
+        };
+      }
+
+      const isBullQualifying = s =>
+        s.vwap > 0 && s.spotLtp > 0 && s.spotLtp > s.vwap &&
+        s.conf && s.conf[0] === 'b' && s.conf[1] === 'b' &&
+        (s.fut === 'LB' || s.fut === 'SC') &&
+        (s.rvol || 0) > 1.0;
+
+      const isBearQualifying = s =>
+        s.vwap > 0 && s.spotLtp > 0 && s.vwap > s.spotLtp &&
+        s.conf && s.conf[0] === 'r' && s.conf[1] === 'r' &&
+        (s.fut === 'SB' || s.fut === 'LU') &&
+        (s.rvol || 0) > 1.0;
+
       if (_cfBias === 'bull') {
         // Bullish Confluence: Spot > VWAP + 15m/1H Bullish + LB/SC + RVOL > 1.0x
-        const qualifying = universe.filter(s =>
-          s.vwap > 0 && s.spotLtp > 0 && s.spotLtp > s.vwap &&
-          s.conf && s.conf[0] === 'b' && s.conf[1] === 'b' &&
-          (s.fut === 'LB' || s.fut === 'SC') &&
-          (s.rvol || 0) > 1.0
-        );
-        filtered = qualifying.map(s => {
-          const cm = cfMap[s.sym] || {};
-          return {
-            symbol: s.sym,
-            spot_chg_pct: s.spot || 0,
-            oi_chg_pct: s.oiChg || 0,
-            _oiSpurtPct: s.oiChg || 0,
-            fut_buildup: s.fut === 'LB' ? 'Long Buildup' : 'Short Covering',
-            mkt_bias: s.mktBias || 'N/A',
-            book_strength: s.bookStr || 'N/A',
-            ce_above_atm: cm.ce_above_atm || '—',
-            pe_below_atm: cm.pe_below_atm || '—',
-            e9hText: s.e9hText || '—',
-            e9hCls: s.e9hCls || '',
-            grade: cm.grade || (s.rvol >= 1.5 ? 'A' : 'B'),
-            label: cm.label || (s.rvol >= 1.5 ? 'Strong Bullish' : 'Medium Bullish'),
-            bias: 'Bullish'
-          };
-        });
+        filtered = universe.filter(isBullQualifying).map(s => formatUniverseStock(s, 'Bullish'));
       } else if (_cfBias === 'bear') {
         // Bearish Confluence: Spot < VWAP + 15m/1H Bearish + SB/LU + RVOL > 1.0x
-        const qualifying = universe.filter(s =>
-          s.vwap > 0 && s.spotLtp > 0 && s.vwap > s.spotLtp &&
-          s.conf && s.conf[0] === 'r' && s.conf[1] === 'r' &&
-          (s.fut === 'SB' || s.fut === 'LU') &&
-          (s.rvol || 0) > 1.0
-        );
-        filtered = qualifying.map(s => {
-          const cm = cfMap[s.sym] || {};
-          return {
-            symbol: s.sym,
-            spot_chg_pct: s.spot || 0,
-            oi_chg_pct: s.oiChg || 0,
-            _oiSpurtPct: s.oiChg || 0,
-            fut_buildup: s.fut === 'SB' ? 'Short Buildup' : 'Long Unwinding',
-            mkt_bias: s.mktBias || 'N/A',
-            book_strength: s.bookStr || 'N/A',
-            ce_above_atm: cm.ce_above_atm || '—',
-            pe_below_atm: cm.pe_below_atm || '—',
-            e9hText: s.e9hText || '—',
-            e9hCls: s.e9hCls || '',
-            grade: cm.grade || (s.rvol >= 1.5 ? 'A' : 'B'),
-            label: cm.label || (s.rvol >= 1.5 ? 'Strong Bearish' : 'Medium Bearish'),
-            bias: 'Bearish'
-          };
-        });
+        filtered = universe.filter(isBearQualifying).map(s => formatUniverseStock(s, 'Bearish'));
       } else {
-        filtered = (stocks || []).map(s => {
-          const stk = universe.find(x => x.sym === s.symbol);
-          return Object.assign({}, s, {
-            e9hText: stk ? (stk.e9hText || '—') : '—',
-            e9hCls: stk ? (stk.e9hCls || '') : ''
-          });
+        // 'All' tab: Union of all qualifying criteria (Bullish confluence + Bearish confluence + backend option-chain scan)
+        const seen = new Set();
+        const combined = [];
+
+        universe.filter(isBullQualifying).forEach(s => {
+          seen.add(s.sym);
+          combined.push(formatUniverseStock(s, 'Bullish'));
         });
+
+        universe.filter(isBearQualifying).forEach(s => {
+          if (!seen.has(s.sym)) {
+            seen.add(s.sym);
+            combined.push(formatUniverseStock(s, 'Bearish'));
+          }
+        });
+
+        (stocks || []).forEach(s => {
+          if (!seen.has(s.symbol)) {
+            seen.add(s.symbol);
+            const stk = universe.find(x => x.sym === s.symbol);
+            combined.push(Object.assign({}, s, {
+              e9hText: stk ? (stk.e9hText || '—') : '—',
+              e9hCls: stk ? (stk.e9hCls || '') : ''
+            }));
+          }
+        });
+
+        filtered = combined;
       }
 
       if (_cfGradeFilter !== 'all') filtered = filtered.filter(s => s.grade === _cfGradeFilter);
@@ -11809,6 +12127,7 @@
       setT('stat-lb-sub', `SC: ${scs} · LU: ${lus}`);
       setT('stat-sb', sbs);
       setT('stat-sb-sub', `Flat: ${flats} · Total: ${STOCKS.length}`);
+      if (typeof updateRightDockBadges === 'function') updateRightDockBadges();
     }
 
     /* CLOCK */
@@ -11834,6 +12153,7 @@
 
     document.addEventListener('DOMContentLoaded', () => {
       initTheme();
+      initRightDock();
       startClock();
       renderBoard(); renderOIBoard(); renderDockedOISpurt(); renderAlerts();
       fixHeight(); window.addEventListener('resize', fixHeight);
@@ -13306,21 +13626,145 @@
   </div>
 
   <script>
-    /* === MOBILE COLUMN NAV === */
+    /* === MOBILE COLUMN NAV & RIGHT DOCK CONTROLLER === */
     let _activeMobileColIdx = 0;
     let _pendingBoardRender = false;
+    let _rightDockCollapseTimer = null;
+    let _rightDockPinned = false;
+
+    function initRightDock() {
+      const wrap = document.getElementById('right-dock-wrap');
+      const savedPin = localStorage.getItem('ts_right_dock_pinned');
+
+      if (savedPin === '1') {
+        _setRightDockPinned(true);
+      }
+
+      if (wrap) {
+        wrap.addEventListener('mouseenter', () => {
+          if (window.innerWidth <= 767 || _rightDockPinned) return;
+          if (_rightDockCollapseTimer) {
+            clearTimeout(_rightDockCollapseTimer);
+            _rightDockCollapseTimer = null;
+          }
+          wrap.classList.add('expanded');
+          updateRightDockBadges();
+        });
+
+        wrap.addEventListener('mouseleave', () => {
+          if (window.innerWidth <= 767 || _rightDockPinned) return;
+          if (_rightDockCollapseTimer) clearTimeout(_rightDockCollapseTimer);
+          _rightDockCollapseTimer = setTimeout(() => {
+            wrap.classList.remove('expanded');
+          }, 300);
+        });
+      }
+      updateRightDockBadges();
+    }
+
+    function toggleRightDockOpen(forceOpen, focusTab) {
+      const wrap = document.getElementById('right-dock-wrap');
+      const backdrop = document.getElementById('right-dock-backdrop');
+      if (!wrap) return;
+      const isMobile = window.innerWidth <= 767;
+
+      if (forceOpen === undefined) {
+        forceOpen = !wrap.classList.contains('expanded');
+      }
+
+      if (forceOpen) {
+        wrap.classList.add('expanded');
+        if (isMobile && backdrop) backdrop.style.display = 'block';
+        updateRightDockBadges();
+      } else {
+        wrap.classList.remove('expanded');
+        if (backdrop) backdrop.style.display = 'none';
+      }
+    }
+
+    function toggleRightDockPin(e) {
+      if (e) e.stopPropagation();
+      _setRightDockPinned(!_rightDockPinned);
+    }
+
+    function _setRightDockPinned(pinned) {
+      _rightDockPinned = !!pinned;
+      const wrap = document.getElementById('right-dock-wrap');
+      const btn = document.getElementById('dock-flyout-pin-btn');
+      const pinText = document.getElementById('dock-flyout-pin-text');
+      const railPin = document.getElementById('dock-pin-icon');
+
+      if (wrap) {
+        wrap.classList.toggle('pinned', _rightDockPinned);
+        if (_rightDockPinned) wrap.classList.remove('expanded');
+      }
+
+      if (btn) btn.classList.toggle('pinned', _rightDockPinned);
+      if (pinText) pinText.textContent = _rightDockPinned ? 'Pinned' : 'Pin Open';
+      if (railPin) railPin.style.opacity = _rightDockPinned ? '1' : '0.5';
+
+      try {
+        localStorage.setItem('ts_right_dock_pinned', _rightDockPinned ? '1' : '0');
+      } catch (err) {}
+
+      if (typeof fixHeight === 'function') fixHeight();
+    }
+
+    function updateRightDockBadges() {
+      const aBadge = document.getElementById('dock-rail-alerts-badge');
+      const bBadge = document.getElementById('dock-rail-brk-badge');
+      const statAlerts = document.getElementById('stat-alerts');
+      const brkCnt = document.getElementById('brk-cnt');
+
+      if (aBadge && statAlerts) aBadge.textContent = statAlerts.textContent || '0';
+      if (bBadge && brkCnt) bBadge.textContent = brkCnt.textContent || '0';
+    }
 
     function showMobileCol(idx, isManualSwitch = false) {
       if (window.innerWidth > 767) return;
       _activeMobileColIdx = idx;
-      const cols = document.querySelectorAll('#main-lay > .col');
-      cols.forEach((c, i) => {
-        c.classList.toggle('mcol-active', i === idx);
-      });
+      const boardCol = document.getElementById('col-board');
+      const alertsCol = document.getElementById('col-alerts');
+      const panelsCol = document.getElementById('col-panels');
+      const rightWrap = document.getElementById('right-dock-wrap');
+      const backdrop = document.getElementById('right-dock-backdrop');
+
+      if (backdrop) backdrop.style.display = 'none';
+
+      if (idx === 0) {
+        // Board
+        if (boardCol) boardCol.classList.add('mcol-active');
+        if (alertsCol) alertsCol.classList.remove('mcol-active');
+        if (panelsCol) panelsCol.classList.remove('mcol-active');
+        if (rightWrap) {
+          rightWrap.classList.remove('mobile-full');
+          rightWrap.classList.remove('expanded');
+        }
+      } else if (idx === 1) {
+        // Alerts
+        if (boardCol) boardCol.classList.remove('mcol-active');
+        if (alertsCol) alertsCol.classList.add('mcol-active');
+        if (panelsCol) panelsCol.classList.remove('mcol-active');
+        if (rightWrap) {
+          rightWrap.classList.add('mobile-full');
+          rightWrap.classList.add('expanded');
+        }
+      } else if (idx === 2) {
+        // Panels
+        if (boardCol) boardCol.classList.remove('mcol-active');
+        if (alertsCol) alertsCol.classList.remove('mcol-active');
+        if (panelsCol) panelsCol.classList.add('mcol-active');
+        if (rightWrap) {
+          rightWrap.classList.add('mobile-full');
+          rightWrap.classList.add('expanded');
+        }
+      }
+
       [0, 1, 2].forEach(i => {
         const btn = document.getElementById('mcn-' + i);
         if (btn) btn.classList.toggle('active', i === idx);
       });
+
       // Fix #12: clear NEW badge when user switches to Board column
       if (idx === 0) {
         const boardBtn = document.getElementById('mcn-0');
@@ -13339,17 +13783,18 @@
 
     /* On resize (e.g. virtual keyboard open/close), update visibility classes without wiping DOM */
     window.addEventListener('resize', () => {
+      const boardCol = document.getElementById('col-board');
+      const alertsCol = document.getElementById('col-alerts');
+      const panelsCol = document.getElementById('col-panels');
+      const rightWrap = document.getElementById('right-dock-wrap');
+
       if (window.innerWidth > 767) {
-        document.querySelectorAll('#main-lay > .col').forEach(c => c.classList.add('mcol-active'));
+        if (boardCol) boardCol.classList.add('mcol-active');
+        if (alertsCol) alertsCol.classList.add('mcol-active');
+        if (panelsCol) panelsCol.classList.add('mcol-active');
+        if (rightWrap) rightWrap.classList.remove('mobile-full');
       } else {
-        const cols = document.querySelectorAll('#main-lay > .col');
-        cols.forEach((c, i) => {
-          c.classList.toggle('mcol-active', i === _activeMobileColIdx);
-        });
-        [0, 1, 2].forEach(i => {
-          const btn = document.getElementById('mcn-' + i);
-          if (btn) btn.classList.toggle('active', i === _activeMobileColIdx);
-        });
+        showMobileCol(_activeMobileColIdx);
       }
     });
 

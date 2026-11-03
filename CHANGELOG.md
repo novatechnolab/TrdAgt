@@ -3510,3 +3510,46 @@ Added to `evaluate_signals()`:
 - **`noiStartMp()` / `noiStopMp()`:** Charts initialised on start, re-healed on tab-switch, destroyed on stop.
 
 **Agent Reuse Decision:** Extended existing NiftyOI inline engine (no new agent). Same `/market/api/all` + `/market/api/snapshot/` endpoints as OI Spurt Scanner.
+
+## 2026-11-03 — 🧹 360 Command Center: Remove 4 Unused Filter Tabs from Unified Master Board
+
+**Session Goal:** Lighten the Unified Master Board filter bar by removing 4 low-utility tabs: `🟢 Bullish ≥4`, `🔴 Bearish ≥4`, `🔥 Gain≥100%`, and `🎯 Max Pain Dev`.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** Pure HTML-only button removal; zero JS, backend, or CSS changes. No new agents required.
+
+**Summary:**
+- Removed 4 `<button class="fbtn">` elements from the Master Board filter bar (`<div class="fb">`): `fil('bull')`, `fil('bear')`, `fil('prem')`, `fil('maxpain')`.
+- Full call-chain verified: none of the 4 filter types (`'bull'`, `'bear'`, `'prem'`, `'maxpain'`) are set programmatically elsewhere. All remaining `'bull'`/`'bear'`/`'prem'` string references are CSS class names or Alert Feed tab identifiers — completely separate namespaces with zero impact on any other tab.
+- All remaining tabs (`🔥 PremGain`, `🔥 PremGain v1`, `📈 Futures Buildup`, `🗺️ NSE Heatmap`, `⚡ OI≥15%`, `✅ TF Aligned`, `📋 Watch List`, `🔬 OI Scanner`, `⚖️ Vol Imbalance`, `🔬 NiftyOI`) fully unaffected.
+
+---
+
+
+## 2026-11-03 — OI Scanner Backend Bug Fixes (H1, H3, M1)
+
+**Session Goal:** Fix 3 confirmed OI scanner backend bugs after full analysis + audit.
+
+**Files Changed:**
+- `app/backend/oi_scanner_routes.py`
+- `app/backend/confluence_scanner.py`
+
+**Summary:**
+
+### H1 — `oi_change` corrected to use EOD baseline (`oi_scanner_routes.py`)
+- **Problem:** `oi_change` field in `/api/oi/options-chain` was computed as `oi_day_high − current_oi` (always ≥ 0, showed "drop from intraday OI peak" — misleading as conventional OI change).
+- **Fix:** Load EOD OI baseline from SQLite (`options_eod_baseline` table) once per chain request. `oi_change` now = `current_oi − EOD_baseline_oi` (true buildup/unwind vs previous close). Falls back to 0 for new-series strikes without a baseline record.
+- **Lines changed:** Inserted `_eod_baseline_chain` load block after L329; replaced `oi_chg` formula at L397–399.
+
+### H3 — Confluence scanner: new-series strikes now classified correctly (`confluence_scanner.py`)
+- **Problem:** When `prev_oi = 0` (new weekly expiry Monday, new listings), `oi_chg` was hard-set to 0. This made `_buildup_label` return `"flat"` for all new-series strikes, silently excluding them from Gate 2/3 dominant signal voting. Confluence grades were computed on incomplete data every Monday.
+- **Fix:** When `prev_oi = 0`, fall back to `oi_day_low` (Kite intraday open OI) as the baseline: `oi_chg = oi − oi_day_low`. Correctly captures intraday buildup for fresh series. Applied in both `fetch_option_chain_atm` (L261–264) and `scan_all_stocks` (L412–415).
+
+### M1 — Removed duplicate `LTTS` from `FNO_SYMBOLS` (`oi_scanner_routes.py`)
+- **Problem:** `"LTTS"` appeared in both the IT/Tech block (L31) and the Infra/Capital Goods block (L52), causing double scan entries and duplicate alert rows.
+- **Fix:** Removed `"LTTS"` from L52 (Infra block). Added inline comment. Remains in IT/Tech at L31.
+
+**Agent reuse decision:** Modified existing `oi_scanner_routes.py` and `confluence_scanner.py` directly — no new agents created. Changes are isolated to option chain data enrichment and confluence scoring logic. No impact on futures buildup, alert feed, or other scanner routes.

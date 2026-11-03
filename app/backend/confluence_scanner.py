@@ -258,7 +258,10 @@ def fetch_option_chain_atm(kite, symbol: str, spot_ltp: float, window: int = N_S
             ltp  = float(q.get("last_price", 0) or 0)
             prev = float(q.get("ohlc", {}).get("close") or q.get("close_price") or 0.0)
             prev_oi = baseline_map.get(inst["tradingsymbol"], 0)
-            oi_chg = (oi - prev_oi) if prev_oi > 0 else 0
+            # H3 FIX: when EOD baseline absent (new series/listing),
+            # fall back to oi_day_low as intraday open baseline.
+            oi_day_low_fb = int(q.get("oi_day_low", 0) or 0)
+            oi_chg = (oi - prev_oi) if prev_oi > 0 else (oi - oi_day_low_fb)
             by_strike[inst["strike"]][inst["instrument_type"]] = {
                 "ltp": ltp,
                 "prev_ltp": prev,
@@ -406,7 +409,10 @@ def scan_all_stocks(fut_cache_stocks: list, kite, spurt_history: dict = None,
             ltp  = float(q.get("last_price", 0) or 0)
             prev = float(q.get("ohlc", {}).get("close") or q.get("close_price") or 0.0)
             prev_oi = baseline_map.get(inst["tradingsymbol"], 0)
-            oi_chg  = (oi - prev_oi) if prev_oi > 0 else 0
+            # H3 FIX: when EOD baseline absent (new series/listing),
+            # fall back to oi_day_low as intraday open baseline.
+            oi_day_low_fb = int(q.get("oi_day_low", 0) or 0)
+            oi_chg = (oi - prev_oi) if prev_oi > 0 else (oi - oi_day_low_fb)
             by_strike[inst["strike"]][inst["instrument_type"]] = {
                 "ltp": ltp, "prev_ltp": prev, "oi": oi, "oi_chg": oi_chg,
             }

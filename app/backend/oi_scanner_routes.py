@@ -49,7 +49,7 @@ FNO_SYMBOLS = [
     "AUROPHARMA", "BIOCON", "ALKEM", "TORNTPHARM", "ABBOTINDIA",
     "IPCALAB", "APOLLOHOSP", "MAXHEALTH",
     # ── Infra / Capital Goods ──
-    "LT", "LTTS", "ABB", "SIEMENS", "BHEL", "CUMMINSIND",
+    "LT", "ABB", "SIEMENS", "BHEL", "CUMMINSIND",         # LTTS is in IT/Tech block
     "HAVELLS", "VOLTAS", "POLYCAB", "APLAPOLLO",
     # ── Cement ──
     "ULTRACEMCO", "GRASIM", "AMBUJACEM", "ACC", "SHREECEM",
@@ -328,6 +328,35 @@ def options_chain():
         spot_prev = float(spot_q.get('ohlc', {}).get('close', spot_q.get('close_price', spot_price)))
         if not spot_prev: spot_prev = spot_price
 
+        # H1 FIX: Load EOD OI baseline from SQLite once for this chain request.
+        # oi_change will be current_oi - EOD_baseline_oi (true buildup/unwind vs prev close).
+        # Falls back gracefully to 0 when baseline is absent (new series, new listing).
+        _eod_baseline_chain = {}
+        try:
+            import sqlite3 as _sqlite3, os as _os
+            _db_path = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "tradesignal_cache.db")
+            if _os.path.exists(_db_path):
+                _ts_syms = [s[t]["tradingsymbol"] for s in nearby for t in ("CE","PE") if s[t]]
+                if _ts_syms:  # guard: empty list → invalid SQL IN ()
+                    _ph = ",".join("?" * len(_ts_syms))
+                    _conn = _sqlite3.connect(_db_path)
+                    try:
+                        _cur  = _conn.cursor()
+                        _cur.execute("SELECT MAX(date) FROM options_eod_baseline WHERE date <= ?",
+                                     (date.today().isoformat(),))
+                        _dr = _cur.fetchone()
+                        _base_date = _dr[0] if _dr and _dr[0] else date.today().isoformat()
+                        _cur.execute(
+                            f"SELECT tradingsymbol, eod_oi FROM options_eod_baseline "
+                            f"WHERE date = ? AND tradingsymbol IN ({_ph})",
+                            [_base_date] + _ts_syms
+                        )
+                        _eod_baseline_chain = dict(_cur.fetchall())
+                    finally:
+                        _conn.close()
+        except Exception:
+            pass
+
         T      = trading_time_to_expiry(target)
         T_days = (target - today).days
         r      = RISK_FREE_RATE
@@ -368,7 +397,9 @@ def options_chain():
                           for p in (1,2,3)}
                 
                 oi_chg_from_low = oi - oi_day_low
-                oi_chg = int(q.get("oi_day_high",0) or 0) - oi
+                # H1 FIX: oi_change = current_oi - EOD_baseline_oi
+                # (buildup vs prev close; 0 when baseline absent for new series)
+                oi_chg = oi - _eod_baseline_chain.get(inst["tradingsymbol"], 0)
                 
                 oi_trend = "Increasing" if oi_chg_from_low > (oi_day_low * 0.02) else "Reducing" if oi_chg_from_low < -(oi_day_low * 0.02) else "Flat"
                 if oi_day_low == 0: oi_trend = "Increasing" if oi_chg_from_low > 0 else "Flat"
