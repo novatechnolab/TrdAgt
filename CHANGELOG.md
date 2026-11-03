@@ -1,4 +1,22 @@
 
+## 2026-11-04 — 📱 360 Command Center: Mobile Dock Rail Hidden Fix
+
+**Session Goal:** Fix vertical ALERTS/BREAKOUTS rail appearing on mobile Board view and obscuring the SCORE column.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** Pure CSS presentation-layer fix. No backend changes, no new agents, no structural HTML changes.
+
+**Root Cause:** Commit `6ff6b26` introduced the right-dock system. When the user rejected editor changes, the file was truncated mid-content (at line 13,211 of 15,852), losing all dock JS function definitions (`initRightDock`, `showMobileCol`, `toggleRightDockPin`, etc.) and the mobile bottom nav HTML, while leaving the `initRightDock()` call at line 12156 — causing `Uncaught ReferenceError: initRightDock is not defined`. File was restored cleanly via `git checkout HEAD -- app/360-command-center.html`.
+
+**Summary:**
+- **Restored `360-command-center.html` from HEAD:** File was truncated due to a partial editor rejection. Restored via `git checkout HEAD`.
+- **Mobile dock rail hidden by default (2-line CSS fix):** In the `@media (max-width:767px)` block, added `display: none !important` to `.right-dock-wrap` and `display: flex !important` to `.right-dock-wrap.mobile-full`. On the Board tab (default), the 34px vertical rail is now hidden entirely — SCORE column is fully visible. On Alerts/Panels tabs, the bottom nav applies `.mobile-full` which overrides to `display: flex`, showing full-screen content. Desktop/tablet unaffected.
+
+---
+
 ## 2026-11-01 — 🔬 360 Command Center: Full F&O Universe Confluence + RVOL > 1.0x in OI Scanner Tab
 
 **Session Goal:** Embed the 4-pillar institutional confluence filter (`Spot vs VWAP`, `15m + 1H Timeframe Alignment`, `Futures Buildup LB/SC or SB/LU`, and `RVOL > 1.0x`) into the **OI Scanner tab** (`🔬 OI Scanner`, `#oi-confluence-panel`) across the entire 224 F&O universe, ordered descending by highest OI% change.
@@ -3553,3 +3571,13 @@ Added to `evaluate_signals()`:
 - **Fix:** Removed `"LTTS"` from L52 (Infra block). Added inline comment. Remains in IT/Tech at L31.
 
 **Agent reuse decision:** Modified existing `oi_scanner_routes.py` and `confluence_scanner.py` directly — no new agents created. Changes are isolated to option chain data enrichment and confluence scoring logic. No impact on futures buildup, alert feed, or other scanner routes.
+
+## 2026-11-04 — Mobile Board Fix: SCORE column no longer clipped by dock rail
+
+**Session Goal:** Fix SCORE column hidden under auto-hide dock rail in mobile Board view.
+
+**Files Changed:**
+- `app/360-command-center.html`
+
+**Summary:**
+On mobile (< 767px), `.right-dock-wrap` is `position: absolute; right: 0; width: 34px` — it floats over `#col-board` which fills full width. The 34px rail was covering the rightmost table column (SCORE). Added `padding-right: 34px !important` to `.lay` in the `@media (max-width:767px)` block. This reserves the rail space in the layout so the board content stops before the rail. Alerts/Panels tabs unaffected (rail becomes `position: relative; width: 100%` in those views). Pure CSS fix — no JS changes.
