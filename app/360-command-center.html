@@ -8107,7 +8107,12 @@
 
         // FIX #1: use server-authoritative market status for cache freshness, not client clock
         const marketIsOpen = _serverMarketOpen !== null ? _serverMarketOpen : isMarketOpen();
-        if (!marketIsOpen || (Date.now() - (cached.lastFetch || 0) < 30000)) {
+        // Guard: skip re-fetch if last candle is within current timeframe period (not fetch-time based)
+        // Works correctly for both 5m (guard=310s) and 15m (guard=910s)
+        const lastCandleTs = cached.candles[cached.candles.length - 1]?.timestamp || 0;
+        const tfMs = (_inlineChartTf || 5) * 60 * 1000;
+        const candleIsRecent = (Date.now() - lastCandleTs) < tfMs + 10000;
+        if (!marketIsOpen || candleIsRecent) {
           startInlineChartTickFeed(sym);
           attachChartMouseHandlers(sym, container, canvas);
           return;

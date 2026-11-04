@@ -1,4 +1,26 @@
 
+## 2026-11-04 — 📊 360 Command Center: Inline Chart Cache Guard Fix (Stale Candles on Board Refresh)
+
+**Session Goal:** Fix stale candle data in inline charts (OI Scanner + Master Board) — chart not updating with latest candles on board refresh or row expand.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** Pure frontend JS fix. No backend changes, no new agents.
+
+**Root Cause:** The cache guard in `initInlineChart()` used `Date.now() - cached.lastFetch < 30000` (fetch-time based, 30s). The board auto-refreshes every 30s via `fetchBoard()` → `renderBoard()` → `initInlineChart()`. This created a race condition where the guard would almost always trigger, preventing the chart from ever fetching updated candles after the initial load. Additionally, after a server restart the cache had stale data (e.g. KFINTECH: 2 candles from 09:23 AM only) that was never refreshed.
+
+**Fix:** Replaced the 30s fetch-time guard with a **timeframe-aware candle-staleness check**:
+- Guard threshold = `_inlineChartTf * 60s + 10s` (1 candle period + 10s buffer)
+- 5m chart: guard = 310s — skip re-fetch only if last candle started < 5.2 min ago
+- 15m chart: guard = 910s — skip re-fetch only if last candle started < 15.2 min ago
+- Stale chart (last candle hours ago): always re-fetches on expand or board refresh
+
+**Adversity Audit:** 10 scenarios tested — all safe. One accepted low-risk: illiquid/circuit stocks re-fetch every 30s while chart is open (data identical, negligible API load).
+
+---
+
 ## 2026-11-04 — 📱 360 Command Center: Mobile Dock Rail Hidden Fix
 
 **Session Goal:** Fix vertical ALERTS/BREAKOUTS rail appearing on mobile Board view and obscuring the SCORE column.
