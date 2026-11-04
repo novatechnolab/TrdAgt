@@ -1,4 +1,37 @@
 
+## 2026-11-04 — 🔥 360 Command Center: Hot Panel Added to OI Scanner Tab (Desktop 62/38 Split & Mobile Responsive)
+
+**Session Goal:** Add the PREM SPIKES Hot Panel to the OI Scanner (`🔬 OI Scanner`, `#oi-confluence-panel`) tab, matching the 62/38 split and card interaction logic from PremGain v1, with mobile responsive stacking.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** Pure presentation layer addition. Reused existing `PREM_ALERTS` feed and `renderPremHotPanel()` rendering logic across both PremGain v1 and OI Scanner without creating new agents, backend endpoints, or duplicated JS functions.
+
+**Summary:**
+- **HTML Split Layout:** Restructured `#oi-confluence-panel` to house `#oi-cf-split` containing a 62% left table pane (`#oi-table-pane`) with `#cf-table-wrap`, and a 38% right Hot Panel pane (`#oi-hot-panel.hot-panel-wrap`) containing the live `#oi-hot-list` and `#oi-hot-count`.
+- **Mobile Responsive Layout:** Added mobile media query rules (`@media (max-width:767px)`) mirroring PremGain v1 — `#oi-cf-split` switches to vertical stack (`flex-direction: column !important; overflow-y: auto !important`), with table min-height set to `52vh` and Hot Panel min-height to `40vh`.
+- **Shared Live Feed Rendering:** Extended `renderPremHotPanel()` to seamlessly populate both `#premgainv1-hot-list` and `#oi-hot-list`. Wired invocation to `_renderCfTable()` and `fetchPremSpikes()` when `activeFilter === 'confluence'`.
+
+---
+
+## 2026-11-04 — 📈 360 Command Center: Live Chart Invalidation & &refresh=1 Cache Bypass on Click
+
+**Session Goal:** Ensure inline candlestick & CPR charts always display the full, latest running session data immediately upon clicking/expanding any stock row (e.g. UNOMINDA showing full 72 candles up to day's close instead of morning-only candles).
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** Pure frontend presentation-layer fix. Reused existing `/api/historical` backend endpoint with `refresh=1` parameter to bypass partial SQLite caches without creating new agents or backend routes.
+
+**Summary:**
+- **In-Memory Cache Invalidation on Row Click:** In `toggleStockChart(sym)`, added `delete _chartCandlesCache[sym]` so that manually expanding any stock row discards stale in-memory candles from earlier in the trading day.
+- **Backend Cache Bypass (`&refresh=1`):** In `initInlineChart(sym)`, appended `&refresh=1` to the `/api/historical` fetch URL, instructing the backend to bypass SQLite morning snapshots and fetch the complete, up-to-the-minute historical candle array from Kite.
+
+---
+
 ## 2026-11-04 — 📊 360 Command Center: Inline Chart Cache Guard Fix (Stale Candles on Board Refresh)
 
 **Session Goal:** Fix stale candle data in inline charts (OI Scanner + Master Board) — chart not updating with latest candles on board refresh or row expand.
