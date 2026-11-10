@@ -1,4 +1,23 @@
 
+## 2026-11-10 — 🔥 PremGain: 20% Hot Panel Integration & Interactive Cursor Stock Focus
+
+**Session Goal:** Integrate a dedicated, device-agnostic 20% Hot Panel into the PremGain tab (`🔥 PremGain`) of `app/360-command-center.html`, maintaining complete isolation from other tabs, preserving the side-by-side Live Candlestick & CPR chart in expanded rows, and implementing cursor-level stock row navigation and auto-expansion without triggering modal timeline popups.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse & Zero-Mock Discipline:** 100% frontend presentation refinement. Zero backend modifications, zero synthetic data introduced. Leveraged existing live Kite data, option gainers feeds, and WebSocket alert streams (`PREM_ALERTS`).
+
+**Summary:**
+- **20% Hot Panel Layout (`.premgain-hot-panel-20`):** Added a right-side Hot Panel occupying at most 20% width (`flex: 0 0 20%; max-width: 20%; min-width: 210px;`) inside `#board-body`, while the PremGain table pane takes the remaining 80%.
+- **Zero Impact on Other Tabs:** Bound the Hot Panel display strictly to `activeFilter === 'all'`. Switching to Futures Buildup, NSE Heatmap, OI≥15%, TF Aligned, Max Pain, OI Scanner, Vol Imbalance, or NiftyOI hides `#premgain-hot-panel`, allowing the table pane to occupy 100% full width.
+- **Stock Focus & Auto-Expansion (`focusStockInPremGain`):** When clicking an alert card in the PremGain Hot Panel, it bypasses the milestone timeline popup (`openPremiumMilestones`), smoothly scrolls the stock row into view with an eye-catching focus pulse (`.row-focus-pulse`), and automatically triggers `toggleStockContracts` to expand its option contracts and live intraday candlestick/CPR chart.
+- **Preserved Side-by-Side Chart Architecture:** The expanded row contracts list and live candlestick/CPR chart remain 100% intact with zero changes to canvas sizing, tick feeds, or technical pivot overlays.
+- **Mobile Responsiveness:** Configured `@media (max-width: 768px)` rules under `#board-body.premgain-split-active` to switch to a vertical split (52vh scrollable table on top, 40vh Hot Panel on bottom) with touch scrolling and ergonomic tap targets.
+
+---
+
 ## 2026-11-09 — 🛡️ NiftyOI: Resilient Cache Retention & Traffic Isolation (OI Spurt Architecture Parity)
 
 **Session Goal:** Eliminate the Kite API timeout (`HTTPSConnectionPool Read timed out (read timeout=7)`) and accidental UI wipeouts on the NiftyOI tab in 360 Command Center, achieving 100% technical architecture parity with OI Spurt Scanner via frontend-only resilience and connection isolation.
