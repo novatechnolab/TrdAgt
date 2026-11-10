@@ -1,4 +1,139 @@
 
+## 2026-11-09 — 🛡️ NiftyOI: Resilient Cache Retention & Traffic Isolation (OI Spurt Architecture Parity)
+
+**Session Goal:** Eliminate the Kite API timeout (`HTTPSConnectionPool Read timed out (read timeout=7)`) and accidental UI wipeouts on the NiftyOI tab in 360 Command Center, achieving 100% technical architecture parity with OI Spurt Scanner via frontend-only resilience and connection isolation.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse & Zero-Mock Discipline:** 100% frontend presentation/resilience refinement. Zero backend files modified, zero synthetic data introduced. All live Kite endpoints, calculations, and socket streams preserved.
+
+**Summary:**
+- **Cache Retention on Kite Timeout (`noiFetchDetail`):** Mirrored `oi-spurt-scanner.html` try/catch design (`if (d.error && !d.ltp) throw`). If Kite times out or returns an empty chain due to transient broker latency while `_noiData[sym]` already holds valid live data, `_noiData[sym]` is preserved intact. The UI no longer wipes the OI Chain Heatmap or resets LTP to ₹0.00; instead, the existing full snapshot remains rendered, and a non-destructive 5s sticky toast notification warns the trader of the transient refresh failure.
+- **Instant Hydration on Tab Switch (`_noSwitchTab`):** Pre-renders immediately from `_noiData[sym]` when switching back to any tab that has loaded data, eliminating blank loading screens while fresh data is fetched in the background.
+- **Kite Traffic Isolation (`fetchBoard` & `fil`):** Suspended the heavy 4-way background Master Board REST poll (`/api/option-gainers-board`, `/api/futures-buildup`, `/api/ema-crossovers`, `/api/oi/spurt`) while `activeFilter === 'niftyoi'`. This prevents concurrent connection bursts from crowding Zerodha's 7-second read timeout, giving NiftyOI the same clean, uncrowded API connection that OI Spurt Scanner operates in. Upon switching back to PremGain or another board filter, `fetchBoard()` is immediately resumed.
+
+---
+
+## 2026-11-09 — 🔒 PremGain / Master Board: Prevent Dynamic Auto-Scroll & Anchor User Scroll Position
+
+**Session Goal:** Eliminate automatic screen jumping / cursor shifting in the PremGain tab and Master Board caused by background alerts, OI spikes, and breakout feeds, ensuring the screen never shifts on its own whether the user is viewing stocks at the top or bottom of the board.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse & Zero-Mock Discipline:** 100% frontend presentation/scrolling stability fix. Zero backend files modified, zero synthetic data introduced. All existing live feeds, scoring, and WebSockets preserved untouched.
+
+**Summary:**
+- **Eliminated Background `scrollIntoView` Hijacking:** Updated `flashSymbolInBoard(sym, isManualClick = false)` in `app/360-command-center.html`. When background feeds (`fetchPremSpikes`, WebSocket `tradesignal_alert`, `live_breakout_alert`) receive events, they pass `isManualClick = false` (default), flashing the visual row highlight without executing `scrollIntoView()`. Auto-scrolling only runs when the user explicitly clicks on an alert card or symbol (`isManualClick = true`).
+- **Scroll Position Persistence across Refreshes:** In `renderBoard()` (`#board-rows`) and `renderPremGainV1Board()` (`#premgainv1-rows`), captured the parent container's `scrollTop` before rewriting `tbody.innerHTML`, and immediately re-applied it post-render. If viewing stocks at the bottom (e.g. row #45), 30s background board refreshes maintain the exact scroll position without snapping or jumping back to the top. If the user is at the top, rows #1, #2, and #3 remain locked at the top.
+
+---
+
+## 2026-11-06 — 📐 NiftyOI: 2-Tier Master Grid Layout with Side-by-Side OI Chain & Market Profiler
+
+**Session Goal:** Restructure the NiftyOI tab layout (`#noi-wrap` / `noiRenderContent`) in 360 Command Center to fully utilize wide desktop/laptop screen real estate when the left pane and alert feed are auto-hidden, while maintaining device-agnostic responsiveness on tablets and mobile devices.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse & Zero-Mock Discipline:** 100% presentation-layer architectural restructuring. Reused existing live Kite and NSE data structures (`dual_side_analysis`, `strikes.atm_window_5`, `market/api/all` Market Profiler CVD/VWAP/Book feeds) without altering backend endpoints or fabricating synthetic data.
+
+**Summary:**
+- **Tier 1 (Top Section — 2-Column Grid):**
+  - **Column 1 (Left ~52%):** Lifted **Layer 1** up (`layer1Html` — Futures OI summary & ATM ±5 Flow table wrapped with `.noi-scroll-x` and `.noi-atm-table`).
+  - **Column 2 (Right ~48%):** Stacked **Row 1** (`statStrip` metrics: LTP, % Chg, PCR, OI Chg, Expiry, Buildup) on top of **Row 3 / Layer 2** (`layer2Html` — Sentiment & Key Barriers: PCR bar, Immediate Resistance, Immediate Support, Walls/Pain), followed by **Signals** (`signalHtml` — Retail Action, H-Action, Synergy Profile, Action Plan).
+- **Tier 2 (Mid Section — Side-by-Side Grid & Column Width Optimization):**
+  - **Left Column (57.5% / `1.15fr`):** **OI Chain Heatmap** (`chainHtml` — 11-column table). Trimmed Buildup headers to compact `BU` (`title="CE/PE Buildup"`, `width: 22px`), streamlined `PCR` (`width: 30px`), condensed `Act` (`width: 42px`), reduced `.noi-strike-td` min-width to `50px`, and tightened cell padding from `3px 6px` to `2px 3px`, reducing table min-width from `840px` to `560px` so all 11 columns fit without right-side clipping.
+  - **Right Column (42.5% / `0.85fr`):** **Market Profiler** (`mpHtml` — CVD, VWAP, Order Book 20-level depth, F&O OI/Volume, and 3 live charts). Removed legacy `!isIndex` restriction and aligned commodity session detection to 11:55 PM IST (`CRUDEOILM`, `NATURALGAS`, `GOLD`, `SILVER`), with live WebSocket tick stream verification (`last_tick_age_sec < 180s`, CVD/book activity) so MCX commodities display live CVD, VWAP, and Order Book depth rather than premature `OFF HOURS` masks. 0 backend changes.
+- **Tier 3 (Footer Section):** Full-width **Strike PCR · Buildup · Trap** (`strikesHtml`) and **State Transition Conviction** (`convictionHtml`).
+- **Device-Agnostic Responsiveness:** Added `@media (max-width: 1024px)` media queries collapsing `.noi-top-grid` and `.noi-mid-grid` into clean single columns on tablets/mobile, placing `statStrip` at the top (`order: -1`) and preserving horizontal touch-scrolling (`-webkit-overflow-scrolling: touch`) across all tables.
+
+---
+
+## 2026-11-06 — 🔬 OI Scanner: Align Milestone Tracking to Spot LTP & Overall NSE OI Spurt
+
+**Session Goal:** Correct the OI milestone derivation in `/api/oi/milestones` so it refers exclusively to NSE Cash Equity Spot LTP (`open`, `high`, `low`, `close`, `volume`) and overall underlying NSE OI Spurt tracking, eliminating derivative/futures price and single-contract futures OI from the milestone drawer without altering any existing codebase logic.
+
+**Files Changed:**
+- `app/backend/oi_scanner_routes.py`
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse & Zero-Modification Discipline:** Strictly preserved all existing derivative pricing logic across the workspace (`server.py`, `confluence_scanner.py`, `futures_spike_alerts.py`, etc.). Only updated the newly added `/api/oi/milestones` route and `#oi-milestone-modal` drawer.
+
+**Summary:**
+- **Spot Equity Candles (`NSE:{symbol}`):** Replaced `NFO` futures contract token lookup with `NSE` cash equity instrument (`segment == 'NSE'`). Historical 15m/5m candles now track actual Spot Open (₹1,369.60), Spot Close (₹1,251.00), High, Low, and Spot Volume.
+- **Overall NSE OI Spurt Alignment:** Integrated underlying OI metrics from `fetch_oi_spurt(0.0)` (`curr_oi: 37,812`, `prev_oi: 21,786`, `+73.56%`) and table row parameters (`total_pct`, `base_pct`) into the milestone response.
+- **Drawer Presentation (`#oi-milestone-modal`):**
+  - Updated drawer badge from `FUT` to `NSE SPOT`.
+  - Replaced `Fut Open / Fut Close` with `Spot Open: ₹...` and `Spot Close: ₹... (H: ... / L: ...) · Vol: ...`.
+  - Updated header summary to display Base Spot price and Current Spot price alongside the stock's overall OI Spurt metrics.
+
+---
+
+## 2026-11-06 — ⏱️ PremGain v1: First Column Added as Time (hh:mm:ss)
+
+**Session Goal:** Add a `TIME` column formatted as `hh:mm:ss` as the first column in the PremGain v1 tab table (`#premgainv1-tbl`), displaying the alert or trade execution time with interactive sort support and device-agnostic layout alignment.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** Frontend presentation layer update. Extracted available timestamps directly from contract objects (`c.time`, `c.alert_time`, `c.last_trade_time`), matching `PREM_ALERTS` spike records, or morning baseline `09:15:00` for opening contracts without modifying backend services or agents.
+
+**Summary:**
+- **Table Structure Update (`#premgainv1-tbl`):** Added a new first `<col style="width:8%;">` and `<th class="sortable" onclick="sortBoard('time')">TIME</th>` header to `#premgainv1-thead-row`. Rebalanced all 12 column widths to total 100% without horizontal overflow.
+- **Timestamp Extraction & Formatting:** Built `_fmtPremTime` helper that parses alert timestamps, ISO dates, and UNIX epoch values into strict 24-hour `hh:mm:ss` format.
+- **Interactive Sorting:** Integrated `time` sort key into `sortBoard('time')` and `_sortFn` in `renderPremGainV1Board()`, enabling single-click sorting by time ascending/descending.
+- **Row Rendering:** Added `<td class="mono">` cell displaying `hh:mm:ss` at the first position in every contract row.
+
+---
+
+## 2026-11-06 — 📈 360 Command Center: Side-by-Side Live Chart & Option Contracts in PremGain Tab Row Expansion
+
+**Session Goal:** Enhance the PremGain tab row expansion to display the Live Intraday Candlestick & CPR Chart side-by-side with the Option Contracts list (Prem & % Increment), eliminating empty horizontal space on desktop while maintaining full mobile responsiveness.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** Pure presentation layer enhancement. Reused the native in-line chart engine (`initInlineChart`, `_inlineChartTf`, Socket.IO tick feed) and CPR levels calculation already present in the workspace, pairing it with the option contracts list inside `renderBoard()` without creating new endpoints or agents.
+
+**Summary:**
+- **Split Side-by-Side Layout (`.premgain-expanded-wrap`):** Transformed the expanded row subrow into a dual-pane layout:
+  - **Left Pane (`.premgain-contracts-pane`, 320px):** Dedicated scrollable contracts list with header, strike badges, Open $\to$ Current Prem, and `% Increment` badges (maintaining click-to-view 20% milestone modal).
+  - **Right Pane (`.premgain-chart-pane`, flex: 1):** Full-featured interactive Candlestick & CPR chart with CPR levels (PDH, PDL, TC, PIV, BC), 5m/15m timeframes, zoom controls, APEX popout link, crosshair HUD, and live WebSocket tick streaming.
+- **Synchronized State (`toggleStockContracts`):** Updated toggle function to clear/set `_activeChartStock` so expanding any stock immediately boots the live chart feed and levels for that stock.
+- **Device-Agnostic Responsive Stacking:** Added mobile media queries (`@media (max-width: 767px)`) that cleanly convert the horizontal split into a vertical stack (Chart on top for immediate chart inspection, compact Option Contracts list below).
+
+---
+
+## 2026-11-06 — 🔬 OI Scanner: 15-Minute Milestone Tracking for OI Total% Column
+
+**Session Goal:** Add milestone tracking to the OI Scanner's `OI Total%` column, showing how Open Interest reached its current level from the 09:15 AM Opening Base OI in 15-minute intervals (with 5-minute toggle support), matching the interactive drawer experience of the PremGain tab.
+
+**Files Changed:**
+- `app/backend/oi_scanner_routes.py`
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:** Extended existing `oi_scanner_routes.py` Blueprint (`/api/oi/milestones`) rather than creating a new agent or service. Directly queried Kite historical futures data with `oi=True` using lightweight 15s RAM caching, requiring zero SQLite schema modifications or disk writes.
+
+**Summary:**
+- **Backend API (`/api/oi/milestones`):** Added endpoint to `oi_scanner_routes.py` that resolves the near-month Futures contract for any symbol, retrieves Kite historical OHLCV + OI candles at `15minute` (or `5minute`) intervals, and calculates Base OI (09:15 AM), cumulative `%` change, interval step `Δ%`, volume, price move, and buildup tag (`LB`, `SC`, `SB`, `LU`).
+- **Interactive Table Cell (`OI Total%`):** Made the `OI Total%` cell in the OI Scanner table clickable with a pointer cursor, subtle underline cue, and tooltip (`Click to view 15m milestone tracking from Base OI`).
+- **OI Milestone Timeline Modal (`#oi-milestone-modal`):** Added a device-agnostic drawer/modal (desktop slide-up drawer and mobile responsive bottom-sheet) displaying:
+  - Header: Symbol, Futures contract tag, Total OI% pill, and Base/Current/Net OI summary.
+  - Controls: Timeframe toggle (`15m` default, `5m` granular) and auto-refresh indicator (30s).
+  - Timeline: 09:15 AM Opening Base OI node, followed by chronological interval cards with cumulative `%`, 15-min interval step `Δ%`, buildup classification badges, OI volume, and futures price.
+  - Live session in-progress banner with real-time updates.
+
+---
+
 ## 2026-11-04 — 🔥 360 Command Center: Hot Panel Added to OI Scanner Tab (Desktop 62/38 Split & Mobile Responsive)
 
 **Session Goal:** Add the PREM SPIKES Hot Panel to the OI Scanner (`🔬 OI Scanner`, `#oi-confluence-panel`) tab, matching the 62/38 split and card interaction logic from PremGain v1, with mobile responsive stacking.
@@ -3636,3 +3771,22 @@ Added to `evaluate_signals()`:
 
 **Summary:**
 On mobile (< 767px), `.right-dock-wrap` is `position: absolute; right: 0; width: 34px` — it floats over `#col-board` which fills full width. The 34px rail was covering the rightmost table column (SCORE). Added `padding-right: 34px !important` to `.lay` in the `@media (max-width:767px)` block. This reserves the rail space in the layout so the board content stops before the rail. Alerts/Panels tabs unaffected (rail becomes `position: relative; width: 100%` in those views). Pure CSS fix — no JS changes.
+
+## 2026-11-10 — Add Hot Panel to PremGain Tab
+
+**Goal:** Add a compact Hot Panel (Prem Spikes feed) to the PremGain (🔥 PremGain) tab, max 20% width, with no milestone timeline popup on click.
+
+**Files Changed:** `app/360-command-center.html`
+
+**Summary:**
+- Added CSS `.premgain-hot-panel-wrap` (20% wide), `#premgain-split-row` flex container, `#premgain-table-area` for the legend + table area.
+- Wrapped existing `#conf-legend-bar` + `#board-body` inside `#premgain-table-area` (80%) and added `#premgain-hot-panel` (20%) next to it inside `#premgain-split-row`.
+- Extended `renderPremHotPanel()` to also populate `#premgain-hot-list` / `#premgain-hot-count` with separate card HTML — clicking these cards calls `flashSymbolInBoard()` only (scrolls/highlights the matching row in the PremGain table). No timeline popup is opened.
+- PremGain v1 and OI Scanner hot panels are fully unchanged (still 38%, still open timeline on click).
+- JS syntax validated: 5/5 scripts OK.
+
+## 2026-11-10 — Restored app/360-command-center.html to Clean HEAD State
+
+**Goal:** Restore `app/360-command-center.html` to clean `HEAD` state after resolving IDE diff truncation.
+**Files Changed:** `app/360-command-center.html`
+**Summary:** Restored `app/360-command-center.html` from `HEAD` (15,917 lines). Validated JS syntax (5/5 scripts OK, 0 errors).

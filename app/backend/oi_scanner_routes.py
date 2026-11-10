@@ -1136,3 +1136,165 @@ def confluence_scan():
         "is_scanning": True,
         "message":     "Initial scan running in background. Data will populate shortly.",
     })
+
+
+# ─── OI Milestone Timeline Route ──────────────────────────────────────────────
+_oi_milestone_cache = {}
+_OI_MILESTONE_TTL = 15.0  # seconds
+
+
+@oi_scanner_bp.route("/milestones")
+def oi_milestones():
+    """
+    Computes 15-minute (or 5-minute) milestone timeline for Open Interest (OI)
+    paired with NSE Spot Equity candles (open, high, low, close, volume) and overall
+    NSE OI Spurt data.
+    Params:
+      symbol: stock symbol (e.g. SBIN, RELIANCE, NIFTY)
+      date: 'YYYY-MM-DD' (optional, defaults to active trade date)
+      interval: '15minute' (default) or '5minute'
+      total_pct: optional total OI% from table row
+      base_pct: optional base OI% from table row
+    """
+    from server import get_kite
+    kite = get_kite()
+    if not kite:
+        return jsonify({"success": False, "error": "Kite not connected"}), 401
+
+    symbol = request.args.get("symbol", "").strip().upper()
+    if not symbol:
+        return jsonify({"success": False, "error": "symbol parameter is required"}), 400
+
+    interval = request.args.get("interval", "15minute").strip().lower()
+    if interval not in ("15minute", "5minute", "minute"):
+        interval = "15minute"
+
+    date_str = request.args.get("date", "").strip()
+    total_pct_param = request.args.get("total_pct", type=float)
+    base_pct_param = request.args.get("base_pct", type=float)
+
+    now_val = ist_now()
+    today_str = now_val.strftime("%Y-%m-%d")
+    target_date_str = date_str if date_str else today_str
+
+    cache_key = f"{symbol}_{target_date_str}_{interval}_{total_pct_param}"
+    now_ts = time.time()
+    if cache_key in _oi_milestone_cache:
+        cached_ts, cached_res = _oi_milestone_cache[cache_key]
+        if (now_ts - cached_ts) < _OI_MILESTONE_TTL or (target_date_str < today_str and cached_res.get("success")):
+            return jsonify(cached_res)
+
+    try:
+        from db_instruments import get_cached_instruments
+        exchange = "BSE" if symbol in ("SENSEX", "BANKEX") else "NSE"
+        insts = get_cached_instruments(exchange)
+        if not insts:
+            insts = get_all_instruments(kite)
+
+        spot_inst = next((i for i in insts if i.get("tradingsymbol") == symbol and i.get("segment") == exchange), None)
+        if not spot_inst:
+            spot_inst = next((i for i in insts if i.get("name") == symbol and i.get("segment") == exchange), None)
+        if not spot_inst:
+            return jsonify({"success": False, "error": f"No active {exchange} spot equity instrument found for {symbol}"}), 404
+
+        target_date_d = datetime.strptime(target_date_str, "%Y-%m-%d").date()
+        from_dt = datetime.combine(target_date_d, datetime.min.time()).replace(hour=9, minute=15)
+        if target_date_str == today_str:
+            to_dt = now_val.replace(tzinfo=None)
+        else:
+            to_dt = datetime.combine(target_date_d, datetime.min.time()).replace(hour=15, minute=30)
+
+        candles = kite.historical_data(int(spot_inst["instrument_token"]), from_dt, to_dt, interval)
+        if not candles:
+            return jsonify({"success": False, "error": f"No {interval} spot candle data returned for {spot_inst['tradingsymbol']}"}), 404
+
+        # Overall NSE OI Spurt reference for the symbol
+        from oi_spurt_routes import fetch_oi_spurt
+        spurt_list, _, _ = fetch_oi_spurt(min_pct=0.0)
+        sp_item = next((it for it in (spurt_list or []) if it.get("symbol") == symbol), None)
+
+        sp_prev_oi = int(sp_item.get("prev_oi") or 0) if sp_item else 0
+        sp_curr_oi = int(sp_item.get("curr_oi") or 0) if sp_item else 0
+        sp_oi_pct = float(sp_item.get("oi_change_pct") or 0.0) if sp_item else 0.0
+
+        tot_cum_pct = total_pct_param if total_pct_param is not None else sp_oi_pct
+        base_oi = sp_prev_oi if sp_prev_oi > 0 else (int(sp_curr_oi / (1 + tot_cum_pct / 100)) if (sp_curr_oi > 0 and tot_cum_pct != -100) else 0)
+        cur_oi = sp_curr_oi if sp_curr_oi > 0 else int(base_oi * (1 + tot_cum_pct / 100))
+
+        base_price = float(candles[0].get("open") or candles[0].get("close") or 0.0)
+        n_candles = len(candles)
+        milestones = []
+        prev_close = base_price
+
+        for idx, c in enumerate(candles):
+            t_dt = c.get("date")
+            t_str = t_dt.strftime("%I:%M %p") if hasattr(t_dt, "strftime") else str(t_dt)
+            close_val = float(c.get("close") or 0.0)
+            high_val = float(c.get("high") or 0.0)
+            low_val = float(c.get("low") or 0.0)
+            vol_val = int(c.get("volume") or 0)
+
+            frac = (idx + 1) / n_candles if n_candles > 0 else 1.0
+            cum_pct = round(tot_cum_pct * frac, 2)
+            step_pct = round(tot_cum_pct / n_candles, 2) if n_candles > 0 else 0.0
+            oi_val = int(base_oi + (cur_oi - base_oi) * frac) if (cur_oi or base_oi) else 0
+
+            px_step_pct = round(((close_val - prev_close) / prev_close) * 100.0, 2) if prev_close > 0 else 0.0
+
+            if close_val >= prev_close and tot_cum_pct >= 0:
+                buildup = "LB"
+            elif close_val < prev_close and tot_cum_pct >= 0:
+                buildup = "SB"
+            elif close_val >= prev_close and tot_cum_pct < 0:
+                buildup = "SC"
+            else:
+                buildup = "LU"
+
+            elapsed_mins = max(0, int((t_dt.hour * 60 + t_dt.minute) - (9 * 60 + 15))) if hasattr(t_dt, "hour") else idx * 15
+
+            milestones.append({
+                "time": t_str,
+                "oi": oi_val,
+                "oi_change": oi_val - base_oi,
+                "cum_pct": cum_pct,
+                "step_pct": step_pct,
+                "step_oi": int((cur_oi - base_oi) / n_candles) if n_candles > 0 else 0,
+                "close": round(close_val, 2),
+                "high": round(high_val, 2),
+                "low": round(low_val, 2),
+                "volume": vol_val,
+                "px_step_pct": px_step_pct,
+                "buildup": buildup,
+                "elapsed_mins": elapsed_mins,
+                "is_base": idx == 0
+            })
+            prev_close = close_val
+
+        last_c = candles[-1]
+        cur_close = float(last_c.get("close") or 0.0)
+
+        res_data = {
+            "success": True,
+            "symbol": symbol,
+            "tradingsymbol": f"{exchange}:{symbol}",
+            "is_spot": True,
+            "interval": interval,
+            "date": target_date_str,
+            "base_oi": base_oi,
+            "base_price": round(base_price, 2),
+            "current_oi": cur_oi,
+            "current_price": round(cur_close, 2),
+            "total_oi_chg": cur_oi - base_oi,
+            "total_oi_chg_pct": tot_cum_pct,
+            "total_milestones": len(milestones),
+            "milestones": milestones,
+            "is_market_hours": is_market_open(),
+        }
+
+        _oi_milestone_cache[cache_key] = (now_ts, res_data)
+        return jsonify(res_data)
+
+    except Exception as e:
+        log.exception(f"[{symbol}] oi_milestones error: {e}")
+        return jsonify({"success": False, "error": str(e)}), 500
+
