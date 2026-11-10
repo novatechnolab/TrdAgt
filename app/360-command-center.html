@@ -2925,6 +2925,53 @@
       padding: 2px 0;
     }
 
+    /* PremGain Expanded Split Layout (Side-by-side Contracts + Live Chart) */
+    .premgain-expanded-wrap {
+      display: flex;
+      flex-direction: row;
+      width: 100%;
+      min-height: 360px;
+      background: rgba(4, 9, 22, 0.45);
+      border-bottom: 1px solid var(--b);
+    }
+
+    .premgain-contracts-pane {
+      width: 320px;
+      max-width: 340px;
+      flex: 0 0 320px;
+      border-right: 1px solid var(--b);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      max-height: 420px;
+      background: rgba(10, 18, 38, 0.25);
+    }
+
+    .premgain-pane-hdr {
+      padding: 6px 12px;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--t2);
+      border-bottom: 1px solid var(--b);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.02);
+      flex-shrink: 0;
+    }
+
+    .premgain-contracts-pane .option-card {
+      padding: 6px 12px;
+    }
+
+    .premgain-chart-pane {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
     .option-card {
       display: flex;
       align-items: center;
@@ -5231,6 +5278,24 @@
         box-sizing: border-box !important;
       }
 
+      /* PremGain Expanded Split on Mobile (Stack vertically) */
+      .premgain-expanded-wrap {
+        flex-direction: column !important;
+        min-height: auto !important;
+      }
+      .premgain-contracts-pane {
+        width: 100% !important;
+        max-width: 100% !important;
+        flex: 1 0 auto !important;
+        border-right: none !important;
+        border-top: 1px solid var(--b) !important;
+        max-height: 260px !important;
+      }
+      .premgain-chart-pane {
+        width: 100% !important;
+        min-height: 320px !important;
+      }
+
       /* Inline Chart on Mobile */
       .inline-chart-box {
         padding: 4px 2px 8px !important;
@@ -6814,8 +6879,19 @@
     let _activeChartStock = null;
 
     function toggleStockContracts(sym) {
-      if (_expandedStocks.has(sym)) _expandedStocks.delete(sym);
-      else _expandedStocks.add(sym);
+      if (_expandedStocks.has(sym)) {
+        _expandedStocks.delete(sym);
+        if (_activeChartStock === sym) {
+          stopInlineChartTickFeed();
+          _activeChartStock = null;
+        }
+      } else {
+        _expandedStocks.clear(); // single row expansion for clean layout & chart
+        _expandedStocks.add(sym);
+        _activeChartStock = sym;
+        if (_chartViewState && _chartViewState[sym]) delete _chartViewState[sym];
+        if (_chartCandlesCache && _chartCandlesCache[sym]) delete _chartCandlesCache[sym];
+      }
       renderBoard();
     }
 
@@ -7698,12 +7774,27 @@
         const futChgStr = `${futChgVal > 0 ? '+' : ''}${futChgVal.toFixed(2)}%`;
         const expIcon = (s.hasOptionGain) ? `<span style="display:inline-block;font-size:8px;margin-right:4px;color:var(--t2);transform:${isExp ? 'rotate(90deg)' : 'none'};transition:transform .15s;">▶</span>` : '';
 
-        const subrowHtml = isExp ? (
-          (s.contracts && s.contracts.length)
-            ? `<tr class="contracts-subrow">
-        <td colspan="16" style="padding:0;">
-          <div class="contracts-container">
-            ${s.contracts.map(c => {
+        let subrowHtml = '';
+        if (isExp) {
+          const pdhVal = s.pdh;
+          const pdlVal = s.pdl;
+          let pivVal = null, bcVal = null, tcVal = null;
+          if (pdhVal != null && pdlVal != null) {
+            const pdc = (s.spotLtp && s.spot) ? (s.spotLtp / (1 + s.spot / 100)) : (s.spotLtp || (pdhVal + pdlVal) / 2);
+            pivVal = (pdhVal + pdlVal + pdc) / 3;
+            bcVal = (pdhVal + pdlVal) / 2;
+            tcVal = 2 * pivVal - bcVal;
+            if (tcVal < bcVal) { const tmp = tcVal; tcVal = bcVal; bcVal = tmp; }
+          }
+          const pdhStr = fmtNum(pdhVal);
+          const pdlStr = fmtNum(pdlVal);
+          const tcStr = fmtNum(tcVal);
+          const pivStr = fmtNum(pivVal);
+          const bcStr = fmtNum(bcVal);
+          const spotPriceFormatted = s.spotLtp ? s.spotLtp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : (s.ltp ? s.ltp.toLocaleString('en-IN') : '—');
+
+          const contractsListHtml = (s.contracts && s.contracts.length)
+            ? s.contracts.map(c => {
               const gainVal = c.gain_pct != null ? +c.gain_pct : 0;
               const isStale = !!c.ltp_stale;
               const gClass = isStale ? 'gain-stale' : (gainVal >= 100 ? 'gain-fire' : (gainVal >= 50 ? 'gain-rocket' : 'gain-up'));
@@ -7736,12 +7827,69 @@
                   <span class="gain-badge ${gClass}">${emoji} ${isStale ? 'STALE' : '+' + gPct + '%'}</span>
                 </div>
               </div>`;
-            }).join('')}
-          </div>
-        </td>
-      </tr>`
-            : `<tr class="contracts-subrow"><td colspan="16" style="padding:10px 16px;color:var(--t2);font-size:10px;text-align:center;">⏳ Loading premium contracts… refresh in a moment.</td></tr>`
-        ) : '';
+            }).join('')
+            : `<div style="padding:20px;text-align:center;color:var(--t2);font-size:11px;">⏳ Loading premium contracts… refresh in a moment.</div>`;
+
+          subrowHtml = `
+            <tr class="contracts-subrow">
+              <td colspan="16" style="padding:0;">
+                <div class="premgain-expanded-wrap">
+                  <!-- LEFT: Option Contracts (Prem & % Increment) -->
+                  <div class="premgain-contracts-pane">
+                    <div class="premgain-pane-hdr">
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <span>📋</span>
+                        <span style="font-weight:700;color:var(--t1);">OPTION CONTRACTS</span>
+                        <span class="hot-panel-cond-tag" style="font-size:8.5px;padding:1px 5px;">${s.contracts ? s.contracts.length : 0} STRIKES</span>
+                      </div>
+                      <span style="font-size:8.5px;color:var(--t3);font-family:var(--mono);">CLICK FOR TIMELINE</span>
+                    </div>
+                    <div class="contracts-container" style="flex:1;overflow-y:auto;">
+                      ${contractsListHtml}
+                    </div>
+                  </div>
+
+                  <!-- RIGHT: Live Candlestick & CPR Chart -->
+                  <div class="premgain-chart-pane">
+                    <div class="inline-chart-box" style="border:none;background:transparent;padding:6px 10px 8px;">
+                      <div class="inline-chart-topbar" style="margin-bottom:6px;">
+                        <div class="ichart-info">
+                          <span style="font-size:13px;">📊</span>
+                          <b style="color:var(--acc);font-size:12px;">${s.sym}</b>
+                          <span class="ichart-badge ${sCls}">${s.fut || '—'} · &#8377;${spotPriceFormatted} (${s.spot > 0 ? '+' : ''}${s.spot}%)</span>
+                          <div class="ichart-levels">
+                            <span class="lvl-badge pdh" title="Previous Day High">PDH: &#8377;${pdhStr}</span>
+                            <span class="lvl-badge pdl" title="Previous Day Low">PDL: &#8377;${pdlStr}</span>
+                            <span class="lvl-badge tc" title="Top Central Pivot">TC: &#8377;${tcStr}</span>
+                            <span class="lvl-badge piv" title="Pivot Level">PIV: &#8377;${pivStr}</span>
+                            <span class="lvl-badge bc" title="Bottom Central Pivot">BC: &#8377;${bcStr}</span>
+                          </div>
+                        </div>
+                        <div class="ichart-actions">
+                          <div class="tf-btn-group">
+                            <button class="ichart-tf-btn ${_inlineChartTf === 5 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 5)">5m</button>
+                            <button class="ichart-tf-btn ${_inlineChartTf === 15 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 15)">15m</button>
+                          </div>
+                          <div class="tf-btn-group" style="display:inline-flex;align-items:center;">
+                            <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.sym}', -1)" title="Zoom In">🔍+</button>
+                            <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.sym}', 1)" title="Zoom Out">🔍−</button>
+                            <button class="ichart-tf-btn" onclick="event.stopPropagation();resetInlineChartZoom('${s.sym}')" title="Reset Zoom">↺</button>
+                          </div>
+                          <a href="apex-dashboard.html?symbol=${encodeURIComponent(s.sym)}" target="_blank" class="chart-popout-btn">↗ Full APEX Dashboard</a>
+                          <button class="ibtn" style="font-size:12px;padding:2px 6px;" onclick="event.stopPropagation();toggleStockContracts('${s.sym}')">✕</button>
+                        </div>
+                      </div>
+                      <div class="ichart-canvas-container" id="ichart-container-${s.sym}" style="min-height:300px;height:320px;">
+                        <div class="ichart-loading" id="ichart-loading-${s.sym}">Loading ${s.sym} intraday chart data...</div>
+                        <canvas id="ichart-canvas-${s.sym}" class="ichart-canvas"></canvas>
+                        <div class="ichart-crosshair-hud" id="ichart-hud-${s.sym}"></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </td>
+            </tr>`;
+        }
 
         return `<tr class="${dir} ${glow} ${isExp ? 'selected' : ''}" style="cursor:pointer;" onclick="toggleStockContracts('${s.sym}')">
       <td class="rank">${s.rank}</td><td class="sym">${expIcon}${s.sym}</td>

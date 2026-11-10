@@ -3790,3 +3790,40 @@ On mobile (< 767px), `.right-dock-wrap` is `position: absolute; right: 0; width:
 **Goal:** Restore `app/360-command-center.html` to clean `HEAD` state after resolving IDE diff truncation.
 **Files Changed:** `app/360-command-center.html`
 **Summary:** Restored `app/360-command-center.html` from `HEAD` (15,917 lines). Validated JS syntax (5/5 scripts OK, 0 errors).
+
+## 2026-11-10 — Clean Addition of Hot Panel in PremGain Tab
+
+**Session Goal:** Add compact Hot Panel (Prem Spikes feed) to the PremGain tab (`🔥 PremGain`), strictly ≤ 20% width, with no milestone timeline popup on card click, leaving all other tabs unaffected.
+
+**Files Changed:** `app/360-command-center.html`
+
+**Summary of Changes:**
+- **CSS:** Added `.premgain-hot-panel-wrap` (fixed 20% width, flex: 0 0 20%), `#premgain-split-row` (flex-direction: row), `#premgain-table-area` (flex: 1), and mobile responsive rules (`max-width: 767px`).
+- **DOM:** Wrapped `#conf-legend-bar` + `#board-body` into `#premgain-table-area` (80% left side) and created `#premgain-hot-panel` (20% right side) with `#premgain-hot-count` and `#premgain-hot-list`.
+- **JS Lifecycle & Tab Isolation:**
+  - In `renderBoard()`: `#premgain-hot-panel` is displayed (`flex`) ONLY when `activeFilter === 'all'`. On all other tabs (`Futures Buildup`, `NSE Heatmap`, `OI≥15%`, `TF Aligned`, `Watch List`, `OI Scanner`, `Vol Imbalance`, `NiftyOI`, `PremGain v1`), `#premgain-hot-panel` is strictly hidden (`none`).
+  - In `renderBoard()`: calls `renderPremHotPanel()` on `activeFilter === 'all'` so alerts populate immediately upon tab activation.
+  - In `fetchPremSpikes()`: triggers `renderPremHotPanel()` when on `activeFilter === 'all'` upon arrival of new alerts.
+  - In `_loadEodAlertSummary()`: calls `renderPremHotPanel()` when `PREM_ALERTS` are populated from EOD snapshot.
+- **Card Click Behavior:** Cards rendered in `#premgain-hot-list` execute `flashSymbolInBoard(sym, true)` to point the cursor and scroll to that stock in the PremGain table. No timeline popup is opened. PremGain v1 and OI Scanner hot panels remain unchanged.
+- **Verification:** Verified full line count (16,051 lines intact, no truncation); Node.js validated all 5 script blocks (0 errors).
+
+## 2026-11-10 — Restored app/360-command-center.html to Git HEAD
+
+**Goal:** Restore `app/360-command-center.html` to clean `HEAD` state per user request.
+**Files Changed:** `app/360-command-center.html`
+**Summary:** Restored `app/360-command-center.html` completely from git `HEAD` (MD5: `d2cb0df65ca082988e2693cb40f766e3`, 15,917 lines).
+
+## 2026-11-10 — Restored Side-by-Side Live Intraday Chart in PremGain Row Expansion
+
+**Session Goal:** Restore the side-by-side Live Intraday Candlestick & CPR Chart next to the Option Contracts list when expanding any stock row in the PremGain tab (`🔥 PremGain`).
+
+**Files Changed:** `app/360-command-center.html`
+
+**Summary of Changes:**
+- **CSS:** Restored `.premgain-expanded-wrap`, `.premgain-contracts-pane` (320px scrollable contracts list), and `.premgain-chart-pane` (flex: 1 live chart container) alongside mobile responsive stacking rules (`@media (max-width: 767px)`).
+- **JS State Synchronization:** Restored `toggleStockContracts(sym)` to clear/set `_activeChartStock = sym` and clean up chart view state/cache upon expansion, or stop the tick feed on collapse.
+- **Side-by-Side Subrow (`subrowHtml`):** Restored the dual-pane subrow inside `renderBoard()`:
+  - Left pane displays the full Option Contracts list with strike badges, flow prices, and gain % badges.
+  - Right pane mounts the live Candlestick & CPR chart with canvas `#ichart-canvas-${s.sym}`, levels (PDH, PDL, TC, PIV, BC), 5m/15m timeframe toggles, zoom in/out, and APEX dashboard popout.
+- **Verification:** Node.js validated all 5 script blocks (0 errors). File intact at 16,065 lines.
