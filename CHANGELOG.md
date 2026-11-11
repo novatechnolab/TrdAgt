@@ -1,4 +1,22 @@
 
+## 2026-11-11 — 🔒 PremGain / Master Board: Symbol-Anchored View Lock & Session Persistence
+
+**Session Goal:** Ensure the cursor, scroll position, and active expanded stock view are 100% preserved during background data refreshes and full page reloads in `app/360-command-center.html`.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse & Zero-Mock Discipline:** 100% frontend presentation/scrolling stability fix. Zero backend modifications, zero synthetic data introduced. All live feeds, scoring, and WebSockets preserved untouched.
+
+**Summary:**
+- **Symbol-Anchored View Lock (`renderBoard`):** Tagged all table rows with `id="row-${s.sym}"` and `data-sym="${s.sym}"`. Rather than relying on fragile raw pixel offsets that drift when data shifts, the renderer anchors the viewport directly to the active expanded stock (or top visible stock). Implemented a multi-phase restoration pipeline (immediate + `requestAnimationFrame` + post-reflow timeouts) to eliminate Firefox/Chrome layout clamping.
+- **Eliminated 60px Chart Container Jump:** Aligned `.ichart-canvas-container` styling to `min-height: 380px; height: 380px;`, matching the desktop canvas rendering height and eliminating the 60px vertical layout shift on every chart render.
+- **Full Page Reload Persistence (`sessionStorage`):** Stored active expanded stock in `sessionStorage` (`ts_expanded_stock`) on expansion and cleared on collapse. On browser page reload (F5), the expanded stock is automatically re-hydrated and the viewport smoothly re-anchored.
+- **Eliminated Background `scrollIntoView` Jumps (`flashSymbolInBoard`):** Background alerts (`fetchPremSpikes`, WebSocket `tradesignal_alert`, `live_breakout_alert`) pass `isManualClick = false` (default), flashing the visual highlight without triggering `scrollIntoView()`. Centering only executes on explicit user clicks.
+
+---
+
 ## 2026-11-10 — 🔥 PremGain: 20% Hot Panel Integration & Interactive Cursor Stock Focus
 
 **Session Goal:** Integrate a dedicated, device-agnostic 20% Hot Panel into the PremGain tab (`🔥 PremGain`) of `app/360-command-center.html`, maintaining complete isolation from other tabs, preserving the side-by-side Live Candlestick & CPR chart in expanded rows, and implementing cursor-level stock row navigation and auto-expansion without triggering modal timeline popups.

@@ -6942,6 +6942,13 @@
     let _subBuildupFilter = 'all'; // 'all' | 'LB' | 'SB' | 'SC' | 'LU' | 'FLAT'
     let _expandedStocks = new Set();
     let _activeChartStock = null;
+    try {
+      const _savedExp = sessionStorage.getItem('ts_expanded_stock');
+      if (_savedExp) {
+        _expandedStocks.add(_savedExp);
+        _activeChartStock = _savedExp;
+      }
+    } catch (e) {}
 
     function toggleStockContracts(sym) {
       if (_expandedStocks.has(sym)) {
@@ -6950,10 +6957,12 @@
           stopInlineChartTickFeed();
           _activeChartStock = null;
         }
+        try { sessionStorage.removeItem('ts_expanded_stock'); } catch (e) {}
       } else {
         _expandedStocks.clear(); // single row expansion for clean layout & chart
         _expandedStocks.add(sym);
         _activeChartStock = sym;
+        try { sessionStorage.setItem('ts_expanded_stock', sym); } catch (e) {}
         if (_chartViewState && _chartViewState[sym]) delete _chartViewState[sym];
         if (_chartCandlesCache && _chartCandlesCache[sym]) delete _chartCandlesCache[sym];
       }
@@ -7831,6 +7840,24 @@
       const tbody = document.getElementById('board-rows');
       if (!tbody) return;
 
+      const tablePane = document.getElementById('board-table-pane') || document.getElementById('board-body');
+      const prevScrollTop = tablePane ? tablePane.scrollTop : 0;
+      const prevScrollLeft = tablePane ? tablePane.scrollLeft : 0;
+
+      // Identify anchor symbol: prefer active expanded stock, or topmost visible stock row
+      let anchorSym = _activeChartStock;
+      let anchorOffset = 0;
+      if (!anchorSym && tablePane && prevScrollTop > 0) {
+        const existingRows = tbody.querySelectorAll('tr[data-sym]');
+        for (const r of existingRows) {
+          if (r.offsetTop + r.offsetHeight > prevScrollTop) {
+            anchorSym = r.getAttribute('data-sym');
+            anchorOffset = r.offsetTop - prevScrollTop;
+            break;
+          }
+        }
+      }
+
       const emptyColspan = isFutBld ? 18 : 17;
       if (rows.length === 0) {
         if (_boardLoading || STOCKS.length === 0) {
@@ -7929,7 +7956,7 @@
           </td>
         </tr>` : '';
 
-          return `<tr class="${dir} ${glow} ${isChartOpen ? 'selected' : ''}" style="cursor:pointer;" onclick="toggleStockChart('${s.sym}')">
+          return `<tr class="${dir} ${glow} ${isChartOpen ? 'selected' : ''}" id="row-${s.sym}" data-sym="${s.sym}" style="cursor:pointer;" onclick="toggleStockChart('${s.sym}')">
         <td class="rank" title="Rank #${idx + 1}">${idx + 1}</td><td class="sym">${expChartIcon}${s.sym}</td>
         <td class="mono"><div class="gain-cell"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span>${sp}</div></td>
         <td class="mono"><span class="spot-badge ${fCls}">${futChgStr}</span></td>
@@ -8060,7 +8087,7 @@
                           <button class="ibtn" style="font-size:12px;padding:2px 6px;" onclick="event.stopPropagation();toggleStockContracts('${s.sym}')">✕</button>
                         </div>
                       </div>
-                      <div class="ichart-canvas-container" id="ichart-container-${s.sym}" style="min-height:300px;height:320px;">
+                      <div class="ichart-canvas-container" id="ichart-container-${s.sym}" style="min-height:380px;height:380px;">
                         <div class="ichart-loading" id="ichart-loading-${s.sym}">Loading ${s.sym} intraday chart data...</div>
                         <canvas id="ichart-canvas-${s.sym}" class="ichart-canvas"></canvas>
                         <div class="ichart-crosshair-hud" id="ichart-hud-${s.sym}"></div>
@@ -8072,7 +8099,7 @@
             </tr>`;
         }
 
-        return `<tr class="${dir} ${glow} ${isExp ? 'selected' : ''}" style="cursor:pointer;" onclick="toggleStockContracts('${s.sym}')">
+        return `<tr class="${dir} ${glow} ${isExp ? 'selected' : ''}" id="row-${s.sym}" data-sym="${s.sym}" style="cursor:pointer;" onclick="toggleStockContracts('${s.sym}')">
       <td class="rank">${s.rank}</td><td class="sym">${expIcon}${s.sym}</td>
       <td class="mono"><div class="gain-cell"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span></div></td>
       <td>${futBadge(s.fut)}</td>
@@ -8090,6 +8117,33 @@
       <td><span class="${gc}">${sc}</span></td>
     </tr>${subrowHtml}`;
       }).join('');
+
+      // Anchor and preserve exact view and cursor position across refreshes
+      const restoreScroll = () => {
+        if (!tablePane) return;
+        if (anchorSym) {
+          const anchorEl = document.getElementById(`row-${anchorSym}`);
+          if (anchorEl) {
+            if (_activeChartStock === anchorSym) {
+              // Ensure expanded stock row and its chart remain comfortably pinned in view
+              tablePane.scrollTop = Math.max(0, anchorEl.offsetTop - 10);
+              return;
+            } else if (anchorOffset !== 0) {
+              tablePane.scrollTop = Math.max(0, anchorEl.offsetTop - anchorOffset);
+              return;
+            }
+          }
+        }
+        if (prevScrollTop > 0 || prevScrollLeft > 0) {
+          tablePane.scrollTop = prevScrollTop;
+          tablePane.scrollLeft = prevScrollLeft;
+        }
+      };
+
+      restoreScroll();
+      requestAnimationFrame(restoreScroll);
+      setTimeout(restoreScroll, 25);
+      setTimeout(restoreScroll, 80);
 
       if (_activeChartStock) {
         const activeStock = rows.find(s => s.sym === _activeChartStock);
@@ -12960,7 +13014,7 @@
       el.textContent = `${nStocks} Stocks · ${nContracts} Contracts · ${nGainers} Gainers`;
     }
 
-    function flashSymbolInBoard(sym) {
+    function flashSymbolInBoard(sym, isManualClick = false) {
       if (!sym) return;
       const targetSym = sym.trim().toUpperCase();
       let matched = false;
@@ -12968,7 +13022,8 @@
         const symCell = r.cells[1];
         if (symCell && symCell.textContent.toUpperCase().includes(targetSym)) {
           r.classList.add('selected');
-          if (!matched) {
+          // Only auto-scroll if the user explicitly clicked an item, NEVER on background refresh/alerts
+          if (isManualClick && !matched) {
             r.scrollIntoView({ behavior: 'smooth', block: 'center' });
             matched = true;
           }
