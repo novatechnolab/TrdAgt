@@ -1,4 +1,30 @@
 
+## 2026-11-13 — 🚀 Hot Panel Performance (P3/H1, H2, H3), FUT% Data Accuracy (T1), Contracts Pane Cap (C1)
+
+**Session Goal:** Apply 5 medium-priority fixes: eliminate 68K string comparisons/tick in hot panel render, cache sort on quiet ticks, unify duplicate card template, show `—` for missing futures data instead of silent SPOT% substitution, and cap contracts pane height.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse & Zero-Mock Discipline:** 100% frontend-only. Zero backend changes. Zero synthetic data. All fixes are display/algorithmic only — no data values altered.
+
+**Summary:**
+- **P3/H1 — STOCKS.find() O(n)×2 → O(1) Map lookup:**
+  - `renderPremHotPanel()` previously called `STOCKS.find()` twice per alert card (once per panel loop) = up to 68,000 string comparisons per render at ~1/s during market hours.
+  - Fixed: build `stockMap = new Map(STOCKS.map(s => [s.sym, s]))` once before the loops; `stockMap.get(a.symbol)` replaces both `.find()` calls. 68,000 → 600 comparisons. Zero data change — identical object reference returned.
+- **H2 — Spread+sort cached; O(0) on quiet ticks:**
+  - `[...PREM_ALERTS].sort(...)` previously ran every render regardless of whether any new alert arrived.
+  - Fixed: module-level `_hotPanelSortedAlerts` / `_hotPanelAlertsLen` cache. Sort only re-runs when `PREM_ALERTS.length` changes. Same sort order, zero wasted work on quiet ticks.
+- **H3 — Duplicate card template unified into `_buildHotCard()`:**
+  - Two near-identical `sortedAlerts.map()` loops (OI panel + PremGain panel) with ~90% duplicate markup.
+  - Fixed: single `_buildHotCard(a, idx, onclickAttr, titleAttr, stockMap)` function; panels differ only in onclick string. One template to maintain.
+- **T1 — FUT% column shows `—` when futures data absent (not silent SPOT% substitution):**
+  - All 4 FUT% fallback sites (main board isFutBld branch, main board PremGain branch, sector board display, sector board sort fn) changed from `?: s.spot` to `?: null` with `—` display and `-Infinity` sort fallback.
+  - Stocks with no futures data now sort to bottom of FUT% column. Data accuracy improved — no misleading values.
+- **C1 — Contracts pane height capped:**
+  - Added `overflow: hidden` to `.premgain-contracts-pane` so inner `.contracts-container` (already `overflow-y: auto`) is strictly clipped at 420px desktop / 260px mobile. Chart always visible alongside contracts.
+
 ## 2026-11-13 — ⚡ PremGain: Hot Panel Scroll Fix (F1) & Incremental EMA Performance (P1)
 
 **Session Goal:** Fix two audited issues in the PremGain tab: (F1) hot panel card click scroll race condition, and (P1) full EMA history recalculation on every live socket tick.

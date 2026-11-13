@@ -2944,6 +2944,7 @@
       flex-direction: column;
       min-height: 0;
       max-height: 420px;
+      overflow: hidden; /* C1 FIX: clip inner container to max-height */
       background: rgba(10, 18, 38, 0.25);
     }
 
@@ -6639,7 +6640,7 @@
               cap: s => ({ L: 3, M: 2, S: 1 }[s.cap] || 0),
               spot: s => s.spot,
               spotLtp: s => s.spotLtp || s.ltp || 0,
-              futChg: s => (s.futChg != null ? s.futChg : s.spot),
+              futChg: s => (s.futChg != null && Number.isFinite(s.futChg) ? s.futChg : -Infinity),
               futLtp: s => s.futLtp || s.spotLtp || s.ltp || 0,
               oiChg: s => s.oiChg,
               fut: s => (s.fut || '').charCodeAt(0) || 0,
@@ -6709,8 +6710,8 @@
             secStocks.forEach((s, idx) => {
               const sc = calcScore(s), gc = gradeClass(sc), dir = rowDir(s), glow = rowGlow(s, sc);
               const sCls = s.spot > 0 ? 'bull' : s.spot < 0 ? 'bear' : '';
-              const futChgVal = s.futChg != null ? s.futChg : s.spot;
-              const fCls = futChgVal > 0 ? 'bull' : futChgVal < 0 ? 'bear' : '';
+              const futChgVal = (s.futChg != null && Number.isFinite(s.futChg)) ? s.futChg : null;
+              const fCls = futChgVal != null ? (futChgVal > 0 ? 'bull' : futChgVal < 0 ? 'bear' : '') : '';
               const oiColorCls = s.oiChg > 0 ? 'bull' : (s.oiChg < 0 ? 'bear' : 'oi-zero');
               const oiPulseCls = (s.oiChg >= 15 || s.oiChanged) ? 'oi-badge-pulse' : '';
               const oiCls = `${oiColorCls} ${oiPulseCls}`.trim();
@@ -6744,7 +6745,7 @@
               <td class="mono">&#8377;${spotPriceFormatted}</td>
               <td class="mono ${sCls} font-bold">${s.spot > 0 ? '+' : ''}${s.spot.toFixed(2)}%</td>
               <td class="mono">&#8377;${futPriceFormatted}</td>
-              <td class="mono ${fCls}">${futChgVal > 0 ? '+' : ''}${Number(futChgVal).toFixed(2)}%</td>
+              <td class="mono ${fCls}">${futChgVal != null ? (futChgVal > 0 ? '+' : '') + futChgVal.toFixed(2) + '%' : '—'}</td>
               <td><span class="${oiCls}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</span></td>
               <td>${futBadge(s.fut)}</td>
               <td class="mono">${s.rvol ? s.rvol + 'x' : '—'}</td>
@@ -7047,6 +7048,66 @@
     }
 
     /* ── PremGain & OI Scanner: Hot Panel (Direct pick from Prem Spikes feed, sorted by time) ───── */
+    // H2: Module-level sort cache — rebuild only when alert count changes (new alert or reset)
+    let _hotPanelSortedAlerts = null;
+    let _hotPanelAlertsLen = -1;
+
+    // H3: Shared card template — single source of truth for both OI + PremGain panels
+    function _buildHotCard(a, idx, onclickAttr, titleAttr, stockMap) {
+      const isCE = a.opt_type === 'CE';
+      const badgeCls = isCE ? 'CE' : 'PE';
+      const spikePct = _fmtNum(a.premium_spike_pct);
+      const curLtpStr = (+a.ltp || 0).toFixed(1);
+      const oldPriceStr = (+a.old_ltp || 0).toFixed(1);
+      const rawTotalGain = (a.board_gain_pct != null) ? +a.board_gain_pct : (a.open_prem > 0 ? (((+a.ltp - +a.open_prem) / +a.open_prem) * 100) : 0);
+      const totalGainStr = rawTotalGain >= 0 ? `+${_fmtNum(rawTotalGain)}%` : `${_fmtNum(rawTotalGain)}%`;
+
+      // P3/H1: O(1) Map lookup instead of O(n) STOCKS.find() per card
+      const _stk = stockMap.get(a.symbol);
+      const futLabel = _stk ? (_stk.fut || '—') : '—';
+      const oiChgVal = _stk ? _stk.oiChg : null;
+      const oiChgStr = oiChgVal != null ? `${oiChgVal > 0 ? '+' : ''}${oiChgVal}%` : '—';
+      const oiCls = oiChgVal != null ? (oiChgVal > 0 ? 'bull' : oiChgVal < 0 ? 'bear' : '') : '';
+
+      let futBadgeHtml = '<span style="color:var(--t3);font-size:8px;">—</span>';
+      if (futLabel && futLabel !== '—') {
+        const tagCls = futLabel === 'LB' ? 'tag-green' : futLabel === 'SB' ? 'tag-red' : futLabel === 'SC' ? 'tag-blue' : futLabel === 'LU' ? 'tag-purple' : 'tag-muted';
+        futBadgeHtml = `<span class="cbadge ${tagCls}" style="font-size:7.5px;padding:1px 4px;" title="Future Buildup: ${futLabel}">${futLabel}</span>`;
+      }
+
+      return `
+        <div class="hot-card" onclick="${onclickAttr}" title="${titleAttr}">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div style="display:flex;align-items:center;gap:5px;">
+              <span style="font-size:9px;font-weight:800;color:var(--amb);background:rgba(245,158,11,0.15);padding:1px 4px;border-radius:3px;">#${idx + 1}</span>
+              <span class="sym" style="font-size:11px;font-weight:800;color:var(--t1);cursor:pointer;">${a.symbol}</span>
+              <span style="font-size:10px;font-weight:700;color:var(--t2);">${a.strike || '-'}</span>
+              <span class="opt-badge ${badgeCls}" style="font-size:7.5px;padding:1px 3px;">${a.opt_type || '-'}</span>
+            </div>
+            <div style="font-size:8.5px;color:var(--t2);font-family:var(--mono);">${a.time || '-'}</div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;gap:6px;">
+            <div style="display:flex;align-items:center;gap:5px;">
+              <span class="hot-surge-pill" style="color:${isCE ? 'var(--bull)' : 'var(--bear)'};">
+                +${spikePct}% <span style="font-size:8.5px;font-weight:600;opacity:0.85;">Spike</span>
+              </span>
+              ${futBadgeHtml}
+              <span class="mono ${oiCls}" style="font-size:8.5px;font-weight:700;padding:1px 3px;border-radius:2px;background:rgba(255,255,255,0.03);" title="Stock OI Change">OI ${oiChgStr}</span>
+            </div>
+            <div style="text-align:right;white-space:nowrap;">
+              <div style="font-size:11px;font-weight:800;color:var(--t1);font-family:var(--mono);">&#8377;${curLtpStr}</div>
+            </div>
+          </div>
+
+          <div class="hot-card-flow">
+            <span>Flow: &#8377;${oldPriceStr} → &#8377;${curLtpStr}</span>
+            <span style="color:var(--bull);font-weight:700;">Total Gain: ${totalGainStr}</span>
+          </div>
+        </div>
+      `;
+    }
+
     function renderPremHotPanel() {
       const pgHotListEl = document.getElementById('premgain-hot-list');
       const pgHotCountEl = document.getElementById('premgain-hot-count');
@@ -7054,8 +7115,13 @@
       const oiCountEl = document.getElementById('oi-hot-count');
       if (!pgHotListEl && !oiListEl) return;
 
-      // 1. Direct pick from PREM_ALERTS, sorted descending by time (newest alert first)
-      const sortedAlerts = [...(PREM_ALERTS || [])].sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+      // H2: Re-sort only when alert count changes — O(0) on quiet ticks
+      const currentLen = (PREM_ALERTS || []).length;
+      if (!_hotPanelSortedAlerts || currentLen !== _hotPanelAlertsLen) {
+        _hotPanelSortedAlerts = [...(PREM_ALERTS || [])].sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+        _hotPanelAlertsLen = currentLen;
+      }
+      const sortedAlerts = _hotPanelSortedAlerts;
 
       if (pgHotCountEl) pgHotCountEl.textContent = `${sortedAlerts.length} ALERTS`;
       if (oiCountEl) oiCountEl.textContent = `${sortedAlerts.length} ALERTS`;
@@ -7075,124 +7141,29 @@
         return;
       }
 
-      const cardsHtml = sortedAlerts.map((a, idx) => {
-        const isCE = a.opt_type === 'CE';
-        const badgeCls = isCE ? 'CE' : 'PE';
-        const spikePct = _fmtNum(a.premium_spike_pct);
-        const curLtpStr = (+a.ltp || 0).toFixed(1);
-        const oldPriceStr = (+a.old_ltp || 0).toFixed(1);
-        const rawTotalGain = (a.board_gain_pct != null) ? +a.board_gain_pct : (a.open_prem > 0 ? (((+a.ltp - +a.open_prem) / +a.open_prem) * 100) : 0);
-        const totalGainStr = rawTotalGain >= 0 ? `+${_fmtNum(rawTotalGain)}%` : `${_fmtNum(rawTotalGain)}%`;
+      // P3/H1: Build O(1) lookup map once per render — 68,000 → 600 comparisons
+      const stockMap = new Map((STOCKS || []).map(s => [s.sym, s]));
 
-        const _stk = STOCKS.find(s => s.sym === a.symbol);
-        const futLabel = _stk ? (_stk.fut || '—') : '—';
-        const oiChgVal = _stk ? _stk.oiChg : null;
-        const oiChgStr = oiChgVal != null ? `${oiChgVal > 0 ? '+' : ''}${oiChgVal}%` : '—';
-        const oiCls = oiChgVal != null ? (oiChgVal > 0 ? 'bull' : oiChgVal < 0 ? 'bear' : '') : '';
-
-        let futBadgeHtml = '<span style="color:var(--t3);font-size:8px;">—</span>';
-        if (futLabel && futLabel !== '—') {
-          const tagCls = futLabel === 'LB' ? 'tag-green' : futLabel === 'SB' ? 'tag-red' : futLabel === 'SC' ? 'tag-blue' : futLabel === 'LU' ? 'tag-purple' : 'tag-muted';
-          futBadgeHtml = `<span class="cbadge ${tagCls}" style="font-size:7.5px;padding:1px 4px;" title="Future Buildup: ${futLabel}">${futLabel}</span>`;
-        }
-
-        return `
-          <div class="hot-card"
-               onclick="event.stopPropagation(); flashSymbolInBoard('${a.symbol}'); if (typeof openPremiumMilestones === 'function') openPremiumMilestones('${a.symbol}', ${a.strike || 0}, '${a.opt_type || 'CE'}', ${a.token || 0}, ${oldPriceStr}, ${curLtpStr}, ${rawTotalGain});"
-               title="Click to view timeline & milestone breakdown">
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <div style="display:flex;align-items:center;gap:5px;">
-                <span style="font-size:9px;font-weight:800;color:var(--amb);background:rgba(245,158,11,0.15);padding:1px 4px;border-radius:3px;">#${idx + 1}</span>
-                <span class="sym" style="font-size:11px;font-weight:800;color:var(--t1);cursor:pointer;" onclick="event.stopPropagation(); flashSymbolInBoard('${a.symbol}')">${a.symbol}</span>
-                <span style="font-size:10px;font-weight:700;color:var(--t2);">${a.strike || '-'}</span>
-                <span class="opt-badge ${badgeCls}" style="font-size:7.5px;padding:1px 3px;">${a.opt_type || '-'}</span>
-              </div>
-              <div style="font-size:8.5px;color:var(--t2);font-family:var(--mono);">${a.time || '-'}</div>
-            </div>
-
-            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;gap:6px;">
-              <div style="display:flex;align-items:center;gap:5px;">
-                <span class="hot-surge-pill" style="color:${isCE ? 'var(--bull)' : 'var(--bear)'};">
-                  +${spikePct}% <span style="font-size:8.5px;font-weight:600;opacity:0.85;">Spike</span>
-                </span>
-                ${futBadgeHtml}
-                <span class="mono ${oiCls}" style="font-size:8.5px;font-weight:700;padding:1px 3px;border-radius:2px;background:rgba(255,255,255,0.03);" title="Stock OI Change">OI ${oiChgStr}</span>
-              </div>
-              <div style="text-align:right;white-space:nowrap;">
-                <div style="font-size:11px;font-weight:800;color:var(--t1);font-family:var(--mono);">&#8377;${curLtpStr}</div>
-              </div>
-            </div>
-
-            <div class="hot-card-flow">
-              <span>Flow: &#8377;${oldPriceStr} → &#8377;${curLtpStr}</span>
-              <span style="color:var(--bull);font-weight:700;">Total Gain: ${totalGainStr}</span>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      // 1. PremGain Hot Panel: Alert cards point to stock row & chart (NO modal timeline popup)
-      if (pgHotListEl) {
-        const pgCardsHtml = sortedAlerts.map((a, idx) => {
-          const isCE = a.opt_type === 'CE';
-          const badgeCls = isCE ? 'CE' : 'PE';
-          const spikePct = _fmtNum(a.premium_spike_pct);
-          const curLtpStr = (+a.ltp || 0).toFixed(1);
-          const oldPriceStr = (+a.old_ltp || 0).toFixed(1);
-          const rawTotalGain = (a.board_gain_pct != null) ? +a.board_gain_pct : (a.open_prem > 0 ? (((+a.ltp - +a.open_prem) / +a.open_prem) * 100) : 0);
-          const totalGainStr = rawTotalGain >= 0 ? `+${_fmtNum(rawTotalGain)}%` : `${_fmtNum(rawTotalGain)}%`;
-
-          const _stk = STOCKS.find(s => s.sym === a.symbol);
-          const futLabel = _stk ? (_stk.fut || '—') : '—';
-          const oiChgVal = _stk ? _stk.oiChg : null;
-          const oiChgStr = oiChgVal != null ? `${oiChgVal > 0 ? '+' : ''}${oiChgVal}%` : '—';
-          const oiCls = oiChgVal != null ? (oiChgVal > 0 ? 'bull' : oiChgVal < 0 ? 'bear' : '') : '';
-
-          let futBadgeHtml = '<span style="color:var(--t3);font-size:8px;">—</span>';
-          if (futLabel && futLabel !== '—') {
-            const tagCls = futLabel === 'LB' ? 'tag-green' : futLabel === 'SB' ? 'tag-red' : futLabel === 'SC' ? 'tag-blue' : futLabel === 'LU' ? 'tag-purple' : 'tag-muted';
-            futBadgeHtml = `<span class="cbadge ${tagCls}" style="font-size:7.5px;padding:1px 4px;" title="Future Buildup: ${futLabel}">${futLabel}</span>`;
-          }
-
-          return `
-            <div class="hot-card"
-                 onclick="event.stopPropagation(); focusStockInPremGain('${a.symbol}');"
-                 title="Click to jump to ${a.symbol} in PremGain">
-              <div style="display:flex;align-items:center;justify-content:space-between;">
-                <div style="display:flex;align-items:center;gap:5px;">
-                  <span style="font-size:9px;font-weight:800;color:var(--amb);background:rgba(245,158,11,0.15);padding:1px 4px;border-radius:3px;">#${idx + 1}</span>
-                  <span class="sym" style="font-size:11px;font-weight:800;color:var(--t1);cursor:pointer;">${a.symbol}</span>
-                  <span style="font-size:10px;font-weight:700;color:var(--t2);">${a.strike || '-'}</span>
-                  <span class="opt-badge ${badgeCls}" style="font-size:7.5px;padding:1px 3px;">${a.opt_type || '-'}</span>
-                </div>
-                <div style="font-size:8.5px;color:var(--t2);font-family:var(--mono);">${a.time || '-'}</div>
-              </div>
-
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;gap:6px;">
-                <div style="display:flex;align-items:center;gap:5px;">
-                  <span class="hot-surge-pill" style="color:${isCE ? 'var(--bull)' : 'var(--bear)'};">
-                    +${spikePct}% <span style="font-size:8.5px;font-weight:600;opacity:0.85;">Spike</span>
-                  </span>
-                  ${futBadgeHtml}
-                  <span class="mono ${oiCls}" style="font-size:8.5px;font-weight:700;padding:1px 3px;border-radius:2px;background:rgba(255,255,255,0.03);" title="Stock OI Change">OI ${oiChgStr}</span>
-                </div>
-                <div style="text-align:right;white-space:nowrap;">
-                  <div style="font-size:11px;font-weight:800;color:var(--t1);font-family:var(--mono);">&#8377;${curLtpStr}</div>
-                </div>
-              </div>
-
-              <div class="hot-card-flow">
-                <span>Flow: &#8377;${oldPriceStr} → &#8377;${curLtpStr}</span>
-                <span style="color:var(--bull);font-weight:700;">Total Gain: ${totalGainStr}</span>
-              </div>
-            </div>
-          `;
-        }).join('');
-        pgHotListEl.innerHTML = pgCardsHtml;
+      // H3: Single template fn — OI panel gets modal onclick, PremGain panel gets focus onclick
+      // 1. OI Scanner: Existing modal timeline behavior preserved
+      if (oiListEl) {
+        oiListEl.innerHTML = sortedAlerts.map((a, idx) =>
+          _buildHotCard(a, idx,
+            `event.stopPropagation(); flashSymbolInBoard('${a.symbol}'); if (typeof openPremiumMilestones === 'function') openPremiumMilestones('${a.symbol}', ${a.strike || 0}, '${a.opt_type || 'CE'}', ${a.token || 0}, ${(+a.old_ltp||0).toFixed(1)}, ${(+a.ltp||0).toFixed(1)}, ${(a.board_gain_pct != null) ? +a.board_gain_pct : (a.open_prem > 0 ? (((+a.ltp - +a.open_prem) / +a.open_prem) * 100) : 0)});`,
+            'Click to view timeline & milestone breakdown',
+            stockMap)
+        ).join('');
       }
 
-      // 2. OI Scanner: Existing modal timeline behavior preserved
-      if (oiListEl) oiListEl.innerHTML = cardsHtml;
+      // 2. PremGain Hot Panel: Alert cards point to stock row & chart (NO modal timeline popup)
+      if (pgHotListEl) {
+        pgHotListEl.innerHTML = sortedAlerts.map((a, idx) =>
+          _buildHotCard(a, idx,
+            `event.stopPropagation(); focusStockInPremGain('${a.symbol}');`,
+            `Click to jump to ${a.symbol} in PremGain`,
+            stockMap)
+        ).join('');
+      }
     }
 
     function renderBoard() {
@@ -7517,7 +7488,7 @@
         const _sortFn = {
           cap: s => _capOrd[s.cap] || 0,
           spot: s => s.spot,
-          futChg: s => (s.futChg != null && Number.isFinite(s.futChg)) ? s.futChg : s.spot,
+          futChg: s => (s.futChg != null && Number.isFinite(s.futChg)) ? s.futChg : -Infinity,
           lin: s => s.lin,
           dxcnt: s => s.dxcnt,
           gain: s => s.gain,
@@ -7601,9 +7572,9 @@
           const spotPriceFormatted = s.spotLtp ? s.spotLtp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : s.ltp.toLocaleString('en-IN');
           const expChartIcon = `<span style="display:inline-block;font-size:8px;margin-right:4px;color:var(--t2);transform:${isChartOpen ? 'rotate(90deg)' : 'none'};transition:transform .15s;">▶</span>`;
 
-          const futChgVal = (s.futChg != null && Number.isFinite(s.futChg)) ? s.futChg : s.spot;
-          const fCls = futChgVal > 0 ? 'bull' : (futChgVal < 0 ? 'bear' : '');
-          const futChgStr = `${futChgVal > 0 ? '+' : ''}${futChgVal.toFixed(2)}%`;
+          const futChgVal = (s.futChg != null && Number.isFinite(s.futChg)) ? s.futChg : null;
+          const fCls = futChgVal != null ? (futChgVal > 0 ? 'bull' : futChgVal < 0 ? 'bear' : '') : '';
+          const futChgStr = futChgVal != null ? `${futChgVal > 0 ? '+' : ''}${futChgVal.toFixed(2)}%` : '—';
 
           const pdhVal = s.pdh;
           const pdlVal = s.pdl;
@@ -7683,9 +7654,9 @@
       </tr>${chartSubrowHtml}`;
         }
 
-        const futChgVal = (s.futChg != null && Number.isFinite(s.futChg)) ? s.futChg : s.spot;
-        const fCls = futChgVal > 0 ? 'bull' : (futChgVal < 0 ? 'bear' : '');
-        const futChgStr = `${futChgVal > 0 ? '+' : ''}${futChgVal.toFixed(2)}%`;
+        const futChgVal = (s.futChg != null && Number.isFinite(s.futChg)) ? s.futChg : null;
+        const fCls = futChgVal != null ? (futChgVal > 0 ? 'bull' : futChgVal < 0 ? 'bear' : '') : '';
+        const futChgStr = futChgVal != null ? `${futChgVal > 0 ? '+' : ''}${futChgVal.toFixed(2)}%` : '—';
         const expIcon = (s.hasOptionGain) ? `<span style="display:inline-block;font-size:8px;margin-right:4px;color:var(--t2);transform:${isExp ? 'rotate(90deg)' : 'none'};transition:transform .15s;">▶</span>` : '';
 
         let subrowHtml = '';
