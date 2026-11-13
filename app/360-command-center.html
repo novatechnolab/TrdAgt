@@ -15200,22 +15200,30 @@
           {sym:'SENSEX',name:'BSE Sensex',tag:'INDEX'},
         ];
         const cmdList = (cmd.commodities||[]).map(c=>({sym:c.tradingsymbol,name:`${c.name} · Exp ${c.expiry}`,tag:'MCX'}));
-        _noiSymbolList = [...idx,...(eq.stocks||[]).map(s=>({sym:s.tradingsymbol,name:s.name,tag:'F&O'})),...cmdList];
+        // G4 FIX: pre-uppercase name once at load — no per-keystroke toUpperCase()
+        _noiSymbolList = [...idx,...(eq.stocks||[]).map(s=>({sym:s.tradingsymbol,name:s.name,tag:'F&O'})),...cmdList]
+          .map(s => ({ ...s, _nameUpper: s.name.toUpperCase() }));
         _noiSymListLoaded = true;
       } catch(e) { _noiSymbolList = [{sym:'NIFTY',name:'Nifty 50 Index',tag:'INDEX'},{sym:'BANKNIFTY',name:'Bank Nifty',tag:'INDEX'}]; }
     }
 
     /* Autocomplete */
+    let _noiSuggTimer = null; // G4: debounce timer
     function noiShowSugg(q) {
       const box = document.getElementById('noi-sugg-box');
       if (!box) return;
       if (!q) { box.classList.remove('open'); return; }
-      const uq = q.toUpperCase();
-      const m = _noiSymbolList.filter(s=>s.sym.startsWith(uq)||s.name.toUpperCase().includes(uq)).slice(0,12);
-      if (!m.length) { box.classList.remove('open'); return; }
-      _noiSuggActive = -1;
-      box.innerHTML = m.map(s=>`<div class="noi-si" onmousedown="window._noPickSugg('${s.sym}')"><span class="noi-si-sym">${s.sym}</span><span class="noi-si-name">${s.name}</span><span class="noi-si-tag">${s.tag}</span></div>`).join('');
-      box.classList.add('open');
+      // G4 FIX: 150ms debounce — prevents filter running on every rapid keypress
+      clearTimeout(_noiSuggTimer);
+      _noiSuggTimer = setTimeout(() => {
+        const uq = q.toUpperCase();
+        // G4 FIX: use pre-computed _nameUpper — no per-symbol toUpperCase() call
+        const m = _noiSymbolList.filter(s => s.sym.startsWith(uq) || s._nameUpper.includes(uq)).slice(0, 12);
+        if (!m.length) { box.classList.remove('open'); return; }
+        _noiSuggActive = -1;
+        box.innerHTML = m.map(s=>`<div class="noi-si" onmousedown="window._noPickSugg('${s.sym}')"><span class="noi-si-sym">${s.sym}</span><span class="noi-si-name">${s.name}</span><span class="noi-si-tag">${s.tag}</span></div>`).join('');
+        box.classList.add('open');
+      }, 150);
     }
     window._noPickSugg = function(sym) {
       const inp=document.getElementById('noi-search-input'); if(inp) inp.value=sym;
@@ -15248,6 +15256,7 @@
         noiRenderContent(sym,_noiData[sym],_noiPrevData[sym]);
         noiStartMp(sym);
       } else {
+        delete area.dataset.splitBuilt; area.removeAttribute('style'); // P1: reset split-pane + inline flex styles on loading state
         area.innerHTML=`<div class="noi-loading"><div style="font-size:20px">⟳</div><div>Loading ${sym}…</div></div>`;
       }
 
@@ -15308,7 +15317,7 @@
 
       } catch(e) {
         if (_noiActiveTab!==sym) return;
-        if (!_noiData[sym]) area.innerHTML=`<div class="noi-error-msg">⚠️ ${sym}: ${e.message||'Backend error. Check Kite session.'}</div>`;
+        if (!_noiData[sym]) { delete area.dataset.splitBuilt; area.removeAttribute('style'); area.innerHTML=`<div class="noi-error-msg">⚠️ ${sym}: ${e.message||'Backend error. Check Kite session.'}</div>`; } // P1: reset split-pane + inline styles on error
       }
     }
 
@@ -15377,7 +15386,7 @@
       const ltp=d.ltp||0, priceChg=d.price_change_pct??0, pcr=d.pcr;
       const f=d.futures_data||{}, strikes=d.strikes||{};
       const spurtRow=(typeof OI_SPURTS!=='undefined'&&Array.isArray(OI_SPURTS))?(OI_SPURTS.find(s=>s.sym===sym)||{}):{}; 
-      const oiChgPct=f.oi_change_pct??spurtRow.oi_change_pct??0;
+      const oiChgPct=f.oi_change_pct??spurtRow.oi_change_pct??null; // G1 FIX: null not 0 — show '–' when genuinely absent
       const fBuildup=f.buildup||'–', fLtp=f.ltp||ltp||0, fOi=f.oi||0, fOiPrev=f.oi_prev||f.oi||0;
       const chainRows=d.chain_data||[];
       const atmStrike=d.atm||(chainRows.length>0?chainRows.reduce((b,r)=>Math.abs(r.strike-ltp)<Math.abs(b.strike-ltp)?r:b,chainRows[0]).strike:0);
@@ -15414,7 +15423,7 @@
         </div>
         <div style="display:flex;gap:14px;border-top:1px solid rgba(128,128,128,.1);padding-top:4px;margin-bottom:4px;">
           <div><div style="font-size:7px;color:#64748b;">Futures OI</div><div style="font-size:9px;font-weight:600;">${noiFmtOI(fOi)} <span style="color:#64748b;">/ ${noiFmtOI(fOiPrev)}</span></div></div>
-          <div><div style="font-size:7px;color:#64748b;">OI Change</div><div style="font-size:9px;font-weight:700;" class="${noiPclr(oiChgPct)}">${noiSign(oiChgPct)}${noiFmt(oiChgPct)}%</div></div>
+          <div><div style="font-size:7px;color:#64748b;">OI Change</div><div style="font-size:9px;font-weight:700;" class="${oiChgPct!=null?noiPclr(oiChgPct):''}">${oiChgPct!=null?noiSign(oiChgPct)+noiFmt(oiChgPct)+'%':'–'}</div></div>
         </div>
         ${atm5.length?`<div style="border-top:1px solid rgba(128,128,128,.1);padding-top:4px;">
           <div style="font-size:7px;color:#64748b;margin-bottom:2px;display:flex;justify-content:space-between;"><span>ATM ±5 Flow</span><span style="color:#38bdf8;">ATM ${atmStrike.toLocaleString('en-IN')}</span></div>
@@ -15457,13 +15466,13 @@
       // ── OI Chain Heatmap (100% parity with oi-spurt-scanner) ──
       let chainHtml = '';
       if (chainRows.length) {
-        const maxPEOI = Math.max(...chainRows.map(r => r.pe_oi || 0), 1);
-        const maxCEOI = Math.max(...chainRows.map(r => r.ce_oi || 0), 1);
+        // G3 FIX: reduce — no intermediate array allocation, no spread over large arrays
+        const maxPEOI = chainRows.reduce((m, r) => Math.max(m, r.pe_oi || 0), 1);
+        const maxCEOI = chainRows.reduce((m, r) => Math.max(m, r.ce_oi || 0), 1);
 
         // Previous strike lookup for directional delta arrows
-        const prevRows = prev?.chain_data || [];
-        const prevMap = {};
-        prevRows.forEach(pr => { if (pr && pr.strike != null) prevMap[pr.strike] = pr; });
+        // G2 FIX: Map with numeric key — O(1) lookup, no string coercion, cleaner types
+        const prevMap = new Map((prev?.chain_data || []).filter(r => r?.strike != null).map(r => [r.strike, r]));
 
         // Totals for sticky summary footer
         let totCeOi = 0, totPeOi = 0, totCeDelta = 0, totPeDelta = 0;
@@ -15506,7 +15515,7 @@
             : '';
 
           // Directional delta arrows vs previous refresh
-          const prevS = prevMap[r.strike];
+          const prevS = prevMap.get(r.strike);
           const cDiff = prevS ? ((r.ce_oi || 0) - (prevS.ce_oi || 0)) : 0;
           const pDiff = prevS ? ((r.pe_oi || 0) - (prevS.pe_oi || 0)) : 0;
           let ceArrowStr = '';
@@ -15692,7 +15701,7 @@
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
               <div class="mp-ltp" id="noi-mp-ltp" style="font-size:17px;font-weight:800;">₹${noiFmt(ltp)}</div>
-              <button class="ibtn" style="padding:2px 7px;font-size:10px;font-weight:700;" onclick="_mpResetSym('${sym}');noiPollMp('${sym}');" title="Reset CVD, VWAP, Order Book">RESET</button>
+              <button class="ibtn" style="padding:2px 7px;font-size:10px;font-weight:700;" onclick="window._noiResetMp()" title="Reset CVD, VWAP, Order Book">RESET</button>
             </div>
           </div>
           <div class="noi-mp-grid" id="noi-mp-container" style="padding:6px;">
@@ -15765,7 +15774,7 @@
         <div class="noi-stat"><span class="noi-stat-k">LTP</span><span class="noi-stat-v ${noiPclr(priceChg)}">₹${noiFmt(ltp)}</span></div>
         <div class="noi-stat"><span class="noi-stat-k">% Chg</span><span class="noi-stat-v ${noiPclr(priceChg)}">${noiSign(priceChg)}${noiFmt(priceChg)}%</span></div>
         <div class="noi-stat"><span class="noi-stat-k">PCR</span><span class="noi-stat-v" style="color:${pcrColor};">${pcr!=null?noiFmt(pcr,2):'–'}</span></div>
-        <div class="noi-stat"><span class="noi-stat-k">OI Chg</span><span class="noi-stat-v ${noiPclr(oiChgPct)}">${noiSign(oiChgPct)}${noiFmt(oiChgPct)}%</span></div>
+        <div class="noi-stat"><span class="noi-stat-k">OI Chg</span><span class="noi-stat-v ${oiChgPct!=null?noiPclr(oiChgPct):''}">${oiChgPct!=null?noiSign(oiChgPct)+noiFmt(oiChgPct)+'%':'–'}</span></div>
         <div class="noi-stat"><span class="noi-stat-k">Expiry</span><span class="noi-stat-v" style="font-size:10px;">${d.expiry||'–'}</span></div>
         <div class="noi-stat"><span class="noi-stat-k">Buildup</span><span class="noi-stat-v ${bdCls}" style="font-size:10px;">${fBuildup}</span></div>
       </div>`;
@@ -15782,15 +15791,8 @@
           </div>
         </div>`;
 
-      const midSectionHtml = mpHtml ? `
-        <div class="noi-mid-grid">
-          <div class="noi-col-chain">
-            ${chainHtml}
-          </div>
-          <div class="noi-col-mp">
-            ${mpHtml}
-          </div>
-        </div>` : `
+      // P1 FIX: Chain-only mid section -- mp is in stable noi-mp-pane (never wiped)
+      const midSectionHtml = `
         <div class="noi-mid-grid noi-mid-single">
           <div class="noi-col-chain">
             ${chainHtml}
@@ -15803,7 +15805,44 @@
           ${convictionHtml}
         </div>`;
 
-      area.innerHTML = errHtml + topSectionHtml + midSectionHtml + footerSectionHtml;
+      // P1/P3/U1: Split-pane architecture -- data pane replaced each refresh, mp pane preserved
+      if (!area.dataset.splitBuilt) {
+        area.dataset.splitBuilt = '1';
+        area.innerHTML = ''; // P1: clear any prior children (loading/error) before building split-pane
+        area.style.cssText += ';display:flex;flex-direction:row;overflow:hidden;padding:0;';
+        const dp = document.createElement('div');
+        dp.id = 'noi-data-pane';
+        dp.style.cssText = 'flex:1;min-width:0;overflow-y:auto;height:100%;padding:6px 8px 12px;';
+        const mp = document.createElement('div');
+        mp.id = 'noi-mp-pane';
+        mp.style.cssText = 'flex:0 0 340px;min-width:260px;overflow-y:auto;height:100%;border-left:1px solid rgba(255,255,255,0.08);padding:6px 8px 12px;';
+        mp.innerHTML = mpHtml || '';
+        area.appendChild(dp);
+        area.appendChild(mp);
+      } else {
+        // Update mp header sym/ltp non-destructively (no innerHTML wipe)
+        const symEl = document.getElementById('noi-mp-sym');
+        if (symEl) symEl.textContent = sym;
+        const ltpEl = document.getElementById('noi-mp-ltp');
+        if (ltpEl) ltpEl.textContent = '₹' + noiFmt(ltp);
+      }
+
+      const dp = document.getElementById('noi-data-pane');
+      if (!dp) { delete area.dataset.splitBuilt; area.removeAttribute('style'); area.innerHTML = errHtml + topSectionHtml + midSectionHtml + footerSectionHtml; return; } // P1: full reset if pane missing
+
+      // U1 FIX: Save and restore chain scroll position across refreshes
+      const chainScrollEl = dp.querySelector('.noi-scroll-x');
+      const savedScrollLeft = chainScrollEl ? chainScrollEl.scrollLeft : 0;
+
+      dp.innerHTML = errHtml + topSectionHtml + midSectionHtml + footerSectionHtml;
+
+      // Restore scroll after reflow
+      if (savedScrollLeft > 0) {
+        requestAnimationFrame(() => {
+          const newChainEl = dp.querySelector('.noi-scroll-x');
+          if (newChainEl) newChainEl.scrollLeft = savedScrollLeft;
+        });
+      }
 
 
     }
@@ -15812,12 +15851,14 @@
     async function noiPollMp(sym) {
       if (_noiMpSym!==sym||_noiActiveTab!==sym) return;
       try {
+        // P2 FIX: targeted snapshot endpoint first (1 request) -- avoids downloading all stocks for one symbol
+        const sR=await fetch('/market/api/snapshot/'+encodeURIComponent(sym));
+        if (sR.ok) { const sS=await sR.json(); if(sS&&!sS.error){ noiUpdateMpUI(sS); return; } }
+        // Fallback: scan /api/all only if snapshot endpoint fails (e.g. 404 or error field set)
         const res=await fetch('/market/api/all'); if(!res.ok) return;
         const list=await res.json(); if(!Array.isArray(list)) return;
         const snap=list.find(s=>(s.symbol||'').toUpperCase()===sym.toUpperCase());
-        if (snap) { noiUpdateMpUI(snap); return; }
-        const sR=await fetch('/market/api/snapshot/'+encodeURIComponent(sym));
-        if (sR.ok) { const sS=await sR.json(); if(sS&&!sS.error) noiUpdateMpUI(sS); }
+        if (snap) noiUpdateMpUI(snap);
       } catch(e) {}
     }
 
@@ -16070,8 +16111,8 @@
 
     async function noiStartMp(sym) {
       if (_noiMpSym===sym&&_noiMpTimer) {
-        // Re-init charts in case DOM was replaced (tab switch)
-        setTimeout(()=>_noiInitMpCharts(), 60);
+        // P3 FIX: only reinit charts if truly absent (canvas survived split-pane -- no recreation needed)
+        if (!_noiMpCharts.cvd) setTimeout(()=>_noiInitMpCharts(), 60);
         return;
       }
       noiStopMp(); _noiMpSym=sym;
@@ -16090,6 +16131,7 @@
     }
 
     /* Expose */
+    window._noiResetMp = function() { if(_noiMpSym){ _mpResetSym(_noiMpSym); noiPollMp(_noiMpSym); } };
     window.noiShow=noiShow;
     window.noiStopAll=noiStopAll;
   })();

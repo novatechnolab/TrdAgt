@@ -1,4 +1,25 @@
 
+## 2026-11-14 — ⚡ NiftyOI Tab: Split-pane DOM, Single Fetch, Chart Survival, OI% Null→Dash, Map/Reduce, Debounce (P1+U1, P2, P3, G1, G2, G3, G4)
+
+**Session Goal:** Apply all 7 audited NiftyOI fixes: P1 split-pane DOM architecture (prevents innerHTML wipe of mp charts) + U1 scroll restore, P2 single targeted fetch (snapshot-first, no all-stocks download for one symbol), P3 chart survival guard (only reinit if canvas absent), G1 OI% null→dash (improves accuracy display), G2 Map instead of forEach object for prevMap, G3 reduce instead of Math.max+spread, G4 debounce autocomplete + pre-uppercase names.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse & Zero-Mock Discipline:** 100% frontend-only. Zero backend changes. Zero synthetic data. All 7 fixes are display/algorithmic only — no data values altered. G1 strictly improves accuracy (shows `–` vs false `0` when OI change is absent).
+
+**Fixes Applied:**
+- **G3** `noiRenderContent`: `Math.max(...spread)` → `chainRows.reduce(...)` (avoids args limit)
+- **G2** `noiRenderContent`: `prevRows.forEach({})` → `new Map(...)` for prevMap; `.get()` for lookup
+- **G1** `noiRenderContent`: `??0` → `??null`; OI% cells show `–` when change data absent
+- **G4** `noiLoadSymbolList`/`noiShowSugg`: pre-uppercase `_nameUpper`, debounced 150ms timer
+- **P2** `noiPollMp`: snapshot endpoint first, /api/all only on fallback
+- **P3** `noiStartMp`: guard `if (!_noiMpCharts.cvd)` before chart reinit
+- **P1+U1** `noiRenderContent`: split-pane (`noi-data-pane` + `noi-mp-pane`); scroll restore via rAF
+
+---
+
 ## 2026-11-13 — 🚀 Hot Panel Performance (P3/H1, H2, H3), FUT% Data Accuracy (T1), Contracts Pane Cap (C1)
 
 **Session Goal:** Apply 5 medium-priority fixes: eliminate 68K string comparisons/tick in hot panel render, cache sort on quiet ticks, unify duplicate card template, show `—` for missing futures data instead of silent SPOT% substitution, and cap contracts pane height.
