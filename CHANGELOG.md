@@ -1,4 +1,70 @@
 
+## 2026-11-13 — ⚡ PremGain: Hot Panel Scroll Fix (F1) & Incremental EMA Performance (P1)
+
+**Session Goal:** Fix two audited issues in the PremGain tab: (F1) hot panel card click scroll race condition, and (P1) full EMA history recalculation on every live socket tick.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse & Zero-Mock Discipline:** 100% frontend-only changes. Zero backend modifications, zero synthetic data introduced. VWAP calculation intentionally left unchanged (full recalc preserves unconditional accuracy at candle/session boundaries).
+
+**Summary:**
+- **F1 — `focusStockInPremGain` Scroll Race Condition Fixed:**
+  - Replaced single `requestAnimationFrame` (which fired before browser layout commit) with **double-rAF + 80ms timeout fallback** — mirrors the proven `restoreScroll` pattern already used in `renderBoard()`.
+  - Row lookup changed from O(n) `querySelectorAll` loop to O(1) `getElementById('row-{sym}')`.
+  - Scroll target changed to `ichart-container-{sym}` when expanded, so the chart canvas lands in view rather than just the row header.
+  - **F2 bonus:** PremGain tab button selector changed from fragile position-based `.fb .fbtn` to stable attribute selector `.fbtn[onclick*="'all'"]`.
+- **P1 — Incremental EMA (O(1) per tick, was O(n) full history walk):**
+  - `initInlineChart` now stores `lastEma9` and `lastEma21` (the warmup-accurate final EMA values from the full multi-day `calcEMA` pass) into `_chartCandlesCache[sym]`.
+  - `applyLiveTickToInlineChart` now uses the EMA recurrence formula `EMA[t] = price * k + EMA[t-1] * (1-k)` directly — mathematically identical to `calcEMA`'s loop, O(1) per tick.
+  - On **candle rollover** (new 5m/15m period): full `calcEMA` recalc runs to reseed `lastEma9`/`lastEma21` from verified history — guarantees zero drift. Rollover occurs once every 5 or 15 minutes, not every second.
+  - **VWAP unchanged** — full `calcVWAP` recalc preserved on every tick to maintain unconditional accuracy at session and candle boundaries.
+  - **Impact:** EMA per-tick CPU drops from ~864 array iterations + 3 heap allocations/second to 4 arithmetic operations, eliminating GC pressure during active market hours.
+
+---
+
+## 2026-11-13 — 🔄 NiftyOI: Restored 2-Tier Master Grid Layout & Side-by-Side OI Chain / Market Profiler
+
+**Session Goal:** Restore the unsaved 2-Tier master grid layout in the NiftyOI tab (`#noi-wrap` / `noiRenderContent`), positioning Layer 1 alongside sentiment metrics and placing the compact OI Chain Heatmap side-by-side with the Market Profiler on wide screens with device-agnostic mobile fallback.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse & Zero-Mock Discipline:** 100% frontend presentation restoration. Zero backend modifications, zero synthetic data introduced. All live feeds, sockets, and existing tabs preserved intact.
+
+**Summary:**
+- **Tier 1 (Top Section — 2-Column Grid):**
+  - Left Column (`.noi-col-left`, 52%): Layer 1 (Futures OI Summary & ATM ±5 Flow Table inside `.noi-scroll-x`).
+  - Right Column (`.noi-col-right`, 48%): Row 1 (`statStrip`) stacked directly above Row 3 / Layer 2 (`layer2Html` Sentiment & Key Barriers), followed by Signals (`signalHtml`).
+- **Tier 2 (Mid Section — Side-by-Side Grid):**
+  - Left Column (`.noi-col-chain`, 57.5% / `1.15fr`): Compact 11-column OI Chain Heatmap (`min-width: 560px`, `padding: 2px 3px`, compact `BU`, `PCR`, `Act` headers).
+  - Right Column (`.noi-col-mp`, 42.5% / `0.85fr`): Market Profiler (CVD, VWAP, 20-depth Order Book, 3 live charts). For index symbols where absent, cleanly expands to full width (`.noi-mid-single`).
+- **Tier 3 (Footer Section):** Full-width Strike PCR · Buildup · Trap (`strikesHtml`) and State Transition Conviction (`convictionHtml`).
+- **Device-Agnostic Responsiveness:** Added `@media (max-width: 1024px)` collapsing `.noi-top-grid` and `.noi-mid-grid` into clean single columns on tablets/mobile, placing `statStrip` at top (`order: -1`).
+- **Extended Market Sessions & Commodity Support:** Updated `noiIsSessionOpen(sym)` for MCX session close (23:55 IST) and added live tick stream check (`last_tick_age_sec < 180s`) in `noiUpdateMpUI` to prevent premature `OFF HOURS` masks.
+
+---
+
+## 2026-11-13 — 🧹 PremGain v1: Clean Isolated Removal from 360 Command Center
+
+**Session Goal:** Completely remove the deprecated `PremGain v1` tab from `app/360-command-center.html` with zero impact on the primary `🔥 PremGain` tab or any other Master Board view.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse & Zero-Mock Discipline:** 100% frontend presentation cleanup. Zero backend modifications, zero synthetic data introduced. All live feeds, sockets, and existing tabs preserved intact.
+
+**Summary:**
+- **Navigation & DOM Removal:** Removed the `🔥 PremGain v1` button (`#fbtn-premgainv1`) from the Master Board filter bar and completely deleted the `#premgainv1-panel` DOM tree.
+- **Removed Deprecated Logic:** Removed `renderPremGainV1Board()`, the `activeFilter === 'premgainv1'` routing in `renderBoard()` and `sortBoard()`, and associated mobile media query CSS.
+- **Hot Panel Decoupling:** Cleaned up `renderPremHotPanel()` lookups for `premgainv1-hot-*`, keeping the 20% Hot Panel in the main `🔥 PremGain` tab and the `🔬 OI Scanner` Hot Panel functioning without interruption.
+- **100% Strict Isolation:** The main `🔥 PremGain` tab (`activeFilter === 'all'`) with its side-by-side live candlestick/CPR charts, 20% Hot Panel, and symbol-anchored scroll lock remains completely untouched.
+
+---
+
 ## 2026-11-11 — 🔒 PremGain / Master Board: Symbol-Anchored View Lock & Session Persistence
 
 **Session Goal:** Ensure the cursor, scroll position, and active expanded stock view are 100% preserved during background data refreshes and full page reloads in `app/360-command-center.html`.

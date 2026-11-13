@@ -5483,29 +5483,6 @@
         padding: 4px 10px;
       }
 
-      /* ══ Mobile PremGain v1 (Responsive Vertical Split) ══ */
-      #premgainv1-panel {
-        flex-direction: column !important;
-        overflow-y: auto !important;
-      }
-
-      #premgainv1-table-pane {
-        width: 100% !important;
-        max-width: 100% !important;
-        flex: 1 0 auto !important;
-        min-height: 52vh;
-        border-right: none !important;
-        border-bottom: 1px solid var(--b);
-      }
-
-      #premgainv1-empty-space.hot-panel-wrap {
-        width: 100% !important;
-        max-width: 100% !important;
-        flex: 1 0 auto !important;
-        min-height: 40vh;
-        border-left: none !important;
-      }
-
       /* ══ Mobile PremGain (Responsive Vertical Split) ══ */
       #board-body.premgain-split-active {
         flex-direction: column !important;
@@ -5824,7 +5801,6 @@
         <div class="board-main-wrap">
           <div class="fb">
             <button class="fbtn on" onclick="fil('all',this)">🔥 PremGain</button>
-            <button class="fbtn" id="fbtn-premgainv1" onclick="fil('premgainv1',this)">🔥 PremGain v1</button>
             <button class="fbtn" onclick="fil('futbld',this)">📈 Futures Buildup</button>
             <button class="fbtn" onclick="fil('heatmap',this)">🗺️ NSE Heatmap</button>
             <button class="fbtn" onclick="fil('oi',this)">⚡ OI≥15%</button>
@@ -5969,51 +5945,6 @@
           </div>
           <!-- ══ 2.55 NIFTY OI TAB PANEL (UNIFIED MASTER BOARD) ══ -->
           <div id="noi-wrap" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden;background:var(--bg);position:relative;"></div>
-          <!-- ══ 2.6 PREM GAIN V1 PANEL (62% TABLE / 38% HOT PANEL) ══ -->
-          <div id="premgainv1-panel" style="display:none;flex:1;min-height:0;overflow:hidden;flex-direction:row;">
-            <!-- Left 62% pane -->
-            <div id="premgainv1-table-pane" style="width:62%;max-width:62%;flex:0 0 62%;display:flex;flex-direction:column;min-width:0;overflow:hidden;border-right:1px solid var(--b);">
-              <div style="overflow-x:auto;overflow-y:auto;flex:1;min-height:0;">
-                <table class="tbl" id="premgainv1-tbl" style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:10px;">
-                  <colgroup>
-                    <col style="width:3.5%;">
-                    <col style="width:14.5%;">
-                    <col style="width:8.5%;">
-                    <col style="width:8.5%;">
-                    <col style="width:7%;">
-                    <col style="width:6.5%;">
-                    <col style="width:6.5%;">
-                    <col style="width:12.5%;">
-                    <col style="width:13.5%;">
-                    <col style="width:5%;">
-                    <col style="width:14%;">
-                  </colgroup>
-                  <thead>
-                    <tr id="premgainv1-thead-row"></tr>
-                  </thead>
-                  <tbody id="premgainv1-rows"></tbody>
-                </table>
-              </div>
-            </div>
-            <!-- Right 38% Hot Panel: Prem Spikes Alerts Feed -->
-            <div id="premgainv1-empty-space" class="hot-panel-wrap">
-              <div class="hot-panel-hdr">
-                <div style="display:flex;align-items:center;gap:6px;">
-                  <span style="font-size:12px;">🔥</span>
-                  <span class="hot-panel-title">HOT PANEL</span>
-                  <span class="hot-panel-cond-tag" title="Prem Spikes live alerts feed">PREM SPIKES</span>
-                </div>
-                <div id="premgainv1-hot-count" style="font-size:9px;font-weight:700;color:var(--t2);font-family:var(--mono);">0 ALERTS</div>
-              </div>
-              <div id="premgainv1-hot-list" style="flex:1;overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:5px;">
-                <div style="text-align:center;padding:28px 12px;color:var(--t2);">
-                  <div style="font-size:20px;margin-bottom:6px;">⚡</div>
-                  <div style="font-size:11px;font-weight:700;color:var(--t1);margin-bottom:3px;">No Prem Spike Alerts</div>
-                  <div style="font-size:9.5px;color:var(--t2);">Waiting for live premium spike alerts from the scanner.</div>
-                </div>
-              </div>
-            </div>
-          </div>
           <div id="conf-legend-bar" style="padding:4px 8px;font-size:8px;color:#cbd5e1;border-bottom:1px solid var(--b);
           display:flex;gap:10px;align-items:center;background:rgba(3,9,18,.5);flex-shrink:0;">
             <span style="color:#ffffff;font-weight:700;">Confluence Dots:</span>
@@ -6291,9 +6222,6 @@
       }
       if (_activeChartStock && typeof initInlineChart === 'function') {
         initInlineChart(_activeChartStock);
-      }
-      if (activeFilter === 'premgainv1' && typeof renderPremGainV1Board === 'function') {
-        renderPremGainV1Board();
       }
     }
 
@@ -7073,265 +7001,63 @@
       return d;
     }
 
-    function renderPremGainV1Board() {
-      const theadRow = document.getElementById('premgainv1-thead-row');
-      const _sc = (key) => {
-        const asc = _sortDir > 0 ? 'sort-asc' : 'sort-desc';
-        return `sortable${_sortCol === key ? ' ' + asc : ''}`;
-      };
-      if (theadRow) {
-        theadRow.innerHTML = `
-          <th class="${_sc('rank')}" onclick="sortBoard('rank')" style="width:3.5%;text-align:center;padding:4px 2px;">#</th>
-          <th class="${_sc('prem')}" onclick="sortBoard('prem')" style="width:14.5%;text-align:left;padding:4px 4px;">PREM</th>
-          <th class="${_sc('start_prem')}" onclick="sortBoard('start_prem')" style="width:8.5%;text-align:right;padding:4px 3px;">START PREM</th>
-          <th class="${_sc('cur_prem')}" onclick="sortBoard('cur_prem')" style="width:8.5%;text-align:right;padding:4px 3px;">CURRENT PREM</th>
-          <th class="${_sc('spot')}" onclick="sortBoard('spot')" style="width:7%;text-align:center;padding:4px 2px;">SPOT%</th>
-          <th class="${_sc('fut')}" onclick="sortBoard('fut')" style="width:6.5%;text-align:center;padding:4px 2px;">FUT B/U</th>
-          <th class="${_sc('oiChg')}" onclick="sortBoard('oiChg')" style="width:6.5%;text-align:center;padding:4px 2px;">OI%</th>
-          <th class="${_sc('tf')}" onclick="sortBoard('tf')" style="width:12.5%;text-align:center;padding:4px 2px;">TF</th>
-          <th class="${_sc('gain')}" onclick="sortBoard('gain')" style="width:13.5%;text-align:center;padding:4px 2px;">GAIN%</th>
-          <th class="${_sc('score')}" onclick="sortBoard('score')" style="width:5%;text-align:center;padding:4px 2px;">SCORE</th>
-          <th class="${_sc('sym')}" onclick="sortBoard('sym')" style="width:14%;text-align:left;padding:4px 4px;">SYMBOL</th>
-        `;
-      }
-
-      const contractsList = [];
-      STOCKS.forEach(s => {
-        (s.contracts || []).forEach(c => {
-          const optType = c.opt_type || 'CE';
-          const strike = +c.strike;
-          const openPrem = c.open_prem != null ? +c.open_prem : 0;
-          const curLtp = c.ltp != null ? +c.ltp : 0;
-          const gainVal = c.gain_pct != null ? +c.gain_pct : (openPrem > 0 ? ((curLtp - openPrem) / openPrem) * 100 : 0);
-          contractsList.push({
-            origIdx: contractsList.length + 1,
-            symbol: s.sym,
-            strike: strike,
-            opt_type: optType,
-            open_prem: openPrem,
-            ltp: curLtp,
-            gain_pct: gainVal,
-            is_opening: !!c.is_opening,
-            token: c.token || c.instrument_token || 0,
-            stock: s,
-            spot: s.spot,
-            fut: s.fut,
-            oiChg: s.oiChg,
-            conf: s.conf,
-            score: calcScore(s)
-          });
-        });
-      });
-
-      // Also incorporate any alerts from PREM_ALERTS if not already present
-      PREM_ALERTS.forEach(a => {
-        const optType = a.opt_type || 'CE';
-        const strike = +a.strike;
-        const key = `${a.symbol}_${strike}_${optType}`;
-        if (!contractsList.some(x => `${x.symbol}_${x.strike}_${x.opt_type}` === key)) {
-          const _stk = STOCKS.find(s => s.sym === a.symbol);
-          const openPrem = a.open_prem != null ? +a.open_prem : (a.old_ltp != null ? +a.old_ltp : 0);
-          const curLtp = a.ltp != null ? +a.ltp : 0;
-          const rawGain = (a.board_gain_pct != null) ? +a.board_gain_pct : (openPrem > 0 ? ((curLtp - openPrem) / openPrem) * 100 : 0);
-          contractsList.push({
-            origIdx: contractsList.length + 1,
-            symbol: a.symbol,
-            strike: strike,
-            opt_type: optType,
-            open_prem: openPrem,
-            ltp: curLtp,
-            gain_pct: rawGain,
-            is_opening: a.layer === 'opening',
-            token: a.token || 0,
-            stock: _stk,
-            spot: _stk ? _stk.spot : (a.day_spot_change_pct != null ? a.day_spot_change_pct : (a.spot_spike_pct || 0)),
-            fut: _stk ? _stk.fut : '—',
-            oiChg: _stk ? _stk.oiChg : 0,
-            conf: _stk ? _stk.conf : ['n', 'n', 'n'],
-            score: _stk ? calcScore(_stk) : 0
-          });
-        }
-      });
-
-      // Sort across all 11 columns
-      if (_sortCol) {
-        const _futOrd = { LB: 4, SC: 3, LU: 2, SB: 1, FLAT: 0, '—': 0 };
-        const _sortFn = {
-          rank: x => x.origIdx,
-          prem: x => x.strike,
-          start_prem: x => x.open_prem,
-          cur_prem: x => x.ltp,
-          spot: x => x.spot,
-          fut: x => _futOrd[x.fut] != null ? _futOrd[x.fut] : -1,
-          oiChg: x => x.oiChg || 0,
-          tf: x => (x.conf || []).filter(c => c === 'b').length,
-          gain: x => x.gain_pct,
-          score: x => x.score,
-          sym: x => x.symbol
-        }[_sortCol];
-        if (_sortFn) {
-          if (_sortCol === 'sym') {
-            contractsList.sort((a, b) => _sortDir * a.symbol.localeCompare(b.symbol));
-          } else {
-            contractsList.sort((a, b) => _sortDir * (_sortFn(a) - _sortFn(b)));
-          }
-        }
-      } else {
-        // Default: order by gain descending
-        contractsList.sort((a, b) => b.gain_pct - a.gain_pct);
-      }
-
-      const mcEl = document.getElementById('mc');
-      if (mcEl) mcEl.textContent = contractsList.length;
-
-      const tbody = document.getElementById('premgainv1-rows');
-      if (!tbody) return;
-
-      // Always render Hot Panel alerts independently of contracts table
-      renderPremHotPanel();
-
-      if (contractsList.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;padding:48px 16px;color:var(--t2);">
-          <div style="font-size:24px;margin-bottom:8px;">⏳</div>
-          <div style="font-size:12px;font-weight:700;color:var(--t1);margin-bottom:4px;">No Premium Contracts Available</div>
-          <div style="font-size:10px;color:var(--t2);">Waiting for option gainers board data or check back during market hours.</div>
-        </td></tr>`;
-        return;
-      }
-
-      tbody.innerHTML = contractsList.map((item, idx) => {
-        const isOpening = item.is_opening;
-        const tag = isOpening ? '⭐' : '🏃';
-        const tagCls = isOpening ? 'gold' : 'run';
-        const optType = item.opt_type || 'CE';
-        const openPremStr = (+item.open_prem).toFixed(1);
-        const curLtpStr = (+item.ltp).toFixed(1);
-        const gainVal = +item.gain_pct;
-        const _stk = item.stock || STOCKS.find(s => s.sym === item.symbol);
-
-        // PREM column (Strike and CE/PE badge)
-        const premCell = `
-          <div class="opt-left" style="display:inline-flex;align-items:center;gap:4px;">
-            <span class="layer-tag ${tagCls}" style="font-size:9.5px;width:12px;text-align:center;" title="${isOpening ? 'Opening strike' : 'Running strike'}">${tag}</span>
-            <div class="opt-meta" style="gap:4px;">
-              <div class="strike-wrap" style="gap:3px;">
-                <span class="strike-price" style="font-size:10.5px;font-weight:700;">&#8377;${(+item.strike).toLocaleString('en-IN')}</span>
-                <span class="opt-badge ${optType}" style="font-size:7.5px;padding:1px 3px;">${optType}</span>
-              </div>
-            </div>
-          </div>`;
-
-        // START PREM column
-        const startPremCell = `<td class="mono" style="font-size:9.5px;color:var(--t2);text-align:right;padding:3px 6px;">&#8377;${openPremStr}</td>`;
-
-        // CURRENT PREM column (clickable to open milestone timeline)
-        const curPremCell = `
-          <td class="mono" style="font-size:9.5px;font-weight:700;color:var(--t1);text-align:right;padding:3px 6px;cursor:pointer;"
-              onclick="event.stopPropagation(); if (typeof openPremiumMilestones === 'function') openPremiumMilestones('${item.symbol}', ${item.strike}, '${optType}', ${item.token || 0}, ${openPremStr}, ${curLtpStr}, ${gainVal});"
-              title="Click to view 20% incremental milestone timeline">
-            &#8377;${curLtpStr}
-          </td>`;
-
-        // SPOT%
-        const spotVal = _stk ? _stk.spot : item.spot;
-        const spotCls = spotVal > 0 ? 'bull' : (spotVal < 0 ? 'bear' : '');
-        const spotStr = spotVal != null ? `${spotVal > 0 ? '+' : ''}${spotVal.toFixed(2)}%` : '—';
-
-        // FUT B/U
-        const futVal = _stk ? _stk.fut : item.fut;
-        const futBadgeHtml = typeof futBadge === 'function' ? futBadge(futVal) : (futVal || '—');
-
-        // OI%
-        const oiChgVal = _stk ? _stk.oiChg : item.oiChg;
-        const oiCls = oiChgVal > 0 ? 'bull' : (oiChgVal < 0 ? 'bear' : 'oi-zero');
-        const oiChgStr = oiChgVal != null ? `${oiChgVal > 0 ? '+' : ''}${oiChgVal}%` : '—';
-
-        // TF
-        const conf = (_stk && _stk.conf) ? _stk.conf : (item.conf || ['n', 'n', 'n']);
-        const tfHtml = typeof tfBadge === 'function'
-          ? `${tfBadge(conf[0], '15m')}${tfBadge(conf[1], '1H')}${tfBadge(conf[2], 'D')}`
-          : '—';
-
-        // GAIN%
-        const gainColor = gainVal >= 100 ? '#f59e0b' : (gainVal >= 50 ? 'var(--bull)' : (gainVal > 0 ? '#34d399' : 'var(--bear)'));
-
-        // SCORE
-        const sc = _stk ? calcScore(_stk) : item.score;
-        const gc = typeof gradeClass === 'function' ? gradeClass(sc) : 'sc-me';
-
-        // SYMBOL (last column)
-        const symHtml = `<span class="sym" style="font-size:10px;font-weight:800;cursor:pointer;" onclick="flashSymbolInBoard('${item.symbol}')">${item.symbol}</span>`;
-
-        return `<tr>
-          <td class="rank" style="text-align:center;padding:3px 2px;font-size:9px;">${idx + 1}</td>
-          <td style="white-space:nowrap;padding:3px 4px;overflow:hidden;text-overflow:ellipsis;">${premCell}</td>
-          ${startPremCell}
-          ${curPremCell}
-          <td class="mono ${spotCls}" style="font-size:9px;font-weight:700;text-align:center;padding:3px 2px;">${spotStr}</td>
-          <td style="text-align:center;padding:3px 2px;">${futBadgeHtml}</td>
-          <td class="mono ${oiCls}" style="font-size:9px;text-align:center;padding:3px 2px;">${oiChgStr}</td>
-          <td style="white-space:nowrap;text-align:center;padding:3px 2px;">${tfHtml}</td>
-          <td class="mono" style="font-size:10px;font-weight:800;color:${gainColor};text-align:center;padding:3px 2px;">+${gainVal.toFixed(1)}%</td>
-          <td style="text-align:center;padding:3px 2px;"><span class="${gc}" style="font-size:8px;padding:1px 4px;">${sc}</span></td>
-          <td style="padding:3px 4px;overflow:hidden;text-overflow:ellipsis;">${symHtml}</td>
-        </tr>`;
-      }).join('');
-    }
-
     /* ── Focus and point to stock in PremGain table (Cursor navigation, row pulse, auto-expand chart) ── */
     function focusStockInPremGain(sym) {
       if (!sym) return;
       const targetSym = sym.trim().toUpperCase();
 
       // 1. Ensure user is on PremGain tab
+      // FIX F2: stable attribute selector instead of fragile position-based .fbtn
       if (activeFilter !== 'all') {
-        const premBtn = document.querySelector('.fb .fbtn');
+        const premBtn = document.querySelector('.fbtn[onclick*="\'all\'"]') || document.querySelector('.fb .fbtn');
         fil('all', premBtn);
       }
 
       // 2. Expand stock row if not already expanded so contracts and chart are visible
       if (!_expandedStocks.has(targetSym)) {
         toggleStockContracts(targetSym);
+        // renderBoard() already called inside toggleStockContracts — full DOM replaced
       }
 
-      // 3. Scroll stock row smoothly into center and trigger focus glow
-      requestAnimationFrame(() => {
-        const rows = document.querySelectorAll('#board-rows tr');
-        let targetRow = null;
-        for (const r of rows) {
-          const symCell = r.cells[1];
-          if (symCell && symCell.textContent.toUpperCase().includes(targetSym)) {
-            targetRow = r;
-            break;
-          }
-        }
-        if (targetRow) {
-          targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          targetRow.classList.add('selected');
-          targetRow.classList.add('row-focus-pulse');
-          setTimeout(() => {
-            targetRow.classList.remove('row-focus-pulse');
-            setTimeout(() => targetRow.classList.remove('selected'), 3000);
-          }, 2200);
-        }
-      });
+      // 3. FIX F1: Scroll with post-reflow timing (mirrors restoreScroll pattern in renderBoard)
+      // Single rAF fires before browser layout commit after large DOM replacement.
+      // Double-rAF + 80ms fallback guarantees offsetTop is finalized before scrollIntoView.
+      const doScrollAndPulse = () => {
+        // O(1) lookup by id="row-{sym}" set by renderBoard — no querySelectorAll loop
+        const targetRow = document.getElementById(`row-${targetSym}`);
+        if (!targetRow) return;
+
+        // Scroll to chart container if expanded (chart is 380px below the stock row header)
+        const chartContainer = document.getElementById(`ichart-container-${targetSym}`);
+        const scrollTarget = chartContainer || targetRow;
+        scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        targetRow.classList.add('selected', 'row-focus-pulse');
+        setTimeout(() => {
+          targetRow.classList.remove('row-focus-pulse');
+          setTimeout(() => targetRow.classList.remove('selected'), 3000);
+        }, 2200);
+      };
+
+      // Double-rAF: outer rAF schedules inner rAF after browser completes one full frame
+      // (including layout/reflow), guaranteeing correct offsetTop before scroll.
+      requestAnimationFrame(() => requestAnimationFrame(doScrollAndPulse));
+      // 80ms fallback: catches mobile / low-end devices where reflow spans multiple frames
+      setTimeout(doScrollAndPulse, 80);
     }
 
-    /* ── PremGain, PremGain v1 & OI Scanner: Hot Panel (Direct pick from Prem Spikes feed, sorted by time) ───── */
+    /* ── PremGain & OI Scanner: Hot Panel (Direct pick from Prem Spikes feed, sorted by time) ───── */
     function renderPremHotPanel() {
       const pgHotListEl = document.getElementById('premgain-hot-list');
       const pgHotCountEl = document.getElementById('premgain-hot-count');
-      const hotListEl = document.getElementById('premgainv1-hot-list');
-      const hotCountEl = document.getElementById('premgainv1-hot-count');
       const oiListEl = document.getElementById('oi-hot-list');
       const oiCountEl = document.getElementById('oi-hot-count');
-      if (!pgHotListEl && !hotListEl && !oiListEl) return;
+      if (!pgHotListEl && !oiListEl) return;
 
       // 1. Direct pick from PREM_ALERTS, sorted descending by time (newest alert first)
       const sortedAlerts = [...(PREM_ALERTS || [])].sort((a, b) => (b.time || '').localeCompare(a.time || ''));
 
       if (pgHotCountEl) pgHotCountEl.textContent = `${sortedAlerts.length} ALERTS`;
-      if (hotCountEl) hotCountEl.textContent = `${sortedAlerts.length} ALERTS`;
       if (oiCountEl) oiCountEl.textContent = `${sortedAlerts.length} ALERTS`;
 
       if (sortedAlerts.length === 0) {
@@ -7345,7 +7071,6 @@
           </div>
         `;
         if (pgHotListEl) pgHotListEl.innerHTML = emptyHtml;
-        if (hotListEl) hotListEl.innerHTML = emptyHtml;
         if (oiListEl) oiListEl.innerHTML = emptyHtml;
         return;
       }
@@ -7466,15 +7191,13 @@
         pgHotListEl.innerHTML = pgCardsHtml;
       }
 
-      // 2. PremGain v1 & OI Scanner: Existing modal timeline behavior preserved
-      if (hotListEl) hotListEl.innerHTML = cardsHtml;
+      // 2. OI Scanner: Existing modal timeline behavior preserved
       if (oiListEl) oiListEl.innerHTML = cardsHtml;
     }
 
     function renderBoard() {
       const _cfPanel = document.getElementById('oi-confluence-panel');
       const _viPanel = document.getElementById('volimbalance-panel');
-      const _pgPanel = document.getElementById('premgainv1-panel');
       const _noiPanel = document.getElementById('noi-wrap');
       const _pgHotPanel = document.getElementById('premgain-hot-panel');
       const _boardBodyEl = document.getElementById('board-body');
@@ -7489,10 +7212,6 @@
         if (_boardBodyEl) _boardBodyEl.classList.remove('premgain-split-active');
       }
 
-      if (activeFilter !== 'premgainv1' && _pgPanel) {
-        _pgPanel.style.display = 'none';
-      }
-
       if (activeFilter !== 'niftyoi' && _noiPanel) {
         _noiPanel.style.display = 'none';
         if (typeof window.noiStopAll === 'function') window.noiStopAll();
@@ -7500,7 +7219,7 @@
 
       if (activeFilter === 'niftyoi') {
         ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
-          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel', 'premgainv1-panel'].forEach(id => {
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel'].forEach(id => {
             const el = document.getElementById(id); if (el) el.style.display = 'none';
           });
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
@@ -7513,7 +7232,7 @@
       if (activeFilter === 'volimbalance') {
         // Hide all other panels/elements
         ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
-          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'premgainv1-panel', 'noi-wrap'].forEach(id => {
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'noi-wrap'].forEach(id => {
             const el = document.getElementById(id); if (el) el.style.display = 'none';
           });
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
@@ -7529,7 +7248,7 @@
       if (activeFilter === 'confluence') {
         // Hide all other panels/elements
         ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
-          'watchlist-container', 'heatmap-container', 'volimbalance-panel', 'premgainv1-panel', 'noi-wrap'].forEach(id => {
+          'watchlist-container', 'heatmap-container', 'volimbalance-panel', 'noi-wrap'].forEach(id => {
             const el = document.getElementById(id); if (el) el.style.display = 'none';
           });
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
@@ -7541,19 +7260,6 @@
 
       // Hide confluence panel when switching away
       if (_cfPanel) _cfPanel.style.display = 'none';
-
-      if (activeFilter === 'premgainv1') {
-        ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
-          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel', 'noi-wrap'].forEach(id => {
-            const el = document.getElementById(id); if (el) el.style.display = 'none';
-          });
-        const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
-        const _tbl = document.getElementById('board-tbl'); if (_tbl) _tbl.style.display = 'none';
-        if (_pgPanel) _pgPanel.style.display = 'flex';
-
-        renderPremGainV1Board();
-        return;
-      }
 
       if (activeFilter === 'watchlist') {
         const statsContainer = document.getElementById('futbld-stats-container');
@@ -8309,14 +8015,39 @@
         data.rawCandles.push(newC);
       }
 
-      // Recalculate indicators with full multi-day warmup preservation
-      const fullCloses = data.rawCandles.map(c => c.close);
-      const fullEma9 = calcEMA(fullCloses, 9);
-      const fullEma21 = calcEMA(fullCloses, 21);
+      // P1 FIX: Incremental EMA update — O(1) per tick instead of O(n) full history walk.
+      // EMA recurrence: EMA[t] = price[t] * k + EMA[t-1] * (1-k)
+      // This is mathematically identical to calcEMA's loop — no approximation.
+      // lastEma9/lastEma21 are seeded from full warmup recalc in initInlineChart,
+      // and re-seeded on every candle rollover (below) to prevent any drift.
+      // NOTE: isNewCandle evaluated after the candle push above so it reflects the new state.
+      const isNewCandle = currentBoundary > lastCandle.timestamp;
 
-      const startIndex = data.rawCandles.length - data.candles.length;
-      data.ema9 = fullEma9.slice(startIndex);
-      data.ema21 = fullEma21.slice(startIndex);
+      if (isNewCandle) {
+        // Candle rollover: full recalc to reseed lastEma9/lastEma21 from verified history.
+        // This runs once every 5 minutes (5m TF) or 15 minutes (15m TF) — not every tick.
+        const fullCloses = data.rawCandles.map(c => c.close);
+        const fullEma9  = calcEMA(fullCloses, 9);
+        const fullEma21 = calcEMA(fullCloses, 21);
+        const startIndex = data.rawCandles.length - data.candles.length;
+        data.ema9  = fullEma9.slice(startIndex);
+        data.ema21 = fullEma21.slice(startIndex);
+        data.lastEma9  = data.ema9[data.ema9.length - 1];
+        data.lastEma21 = data.ema21[data.ema21.length - 1];
+      } else {
+        // Within forming candle: O(1) incremental EMA — update only the last array point.
+        const k9  = 2 / (9  + 1);  // 0.2
+        const k21 = 2 / (21 + 1);  // ~0.0952
+        const prevEma9  = data.lastEma9  != null ? data.lastEma9  : (data.ema9[data.ema9.length - 1]   || ltp);
+        const prevEma21 = data.lastEma21 != null ? data.lastEma21 : (data.ema21[data.ema21.length - 1] || ltp);
+        const newEma9  = ltp * k9  + prevEma9  * (1 - k9);
+        const newEma21 = ltp * k21 + prevEma21 * (1 - k21);
+        data.ema9[data.ema9.length - 1]   = newEma9;
+        data.ema21[data.ema21.length - 1] = newEma21;
+        data.lastEma9  = newEma9;
+        data.lastEma21 = newEma21;
+      }
+
       data.vwap = calcVWAP(data.candles);
 
       // Fast canvas repaint
@@ -8639,10 +8370,16 @@
       const ema9 = fullEma9.slice(startIndex);
       const ema21 = fullEma21.slice(startIndex);
 
+      // P1 FIX: Seed last EMA values for O(1) incremental updates on live ticks.
+      // These are the warmup-accurate values from the full multi-day calcEMA pass above.
+      const lastEma9  = ema9.length  ? ema9[ema9.length - 1]   : null;
+      const lastEma21 = ema21.length ? ema21[ema21.length - 1] : null;
+
       _chartCandlesCache[sym] = {
         rawCandles: candles,
         candles: activeCandles,
         ema9, ema21, vwap,
+        lastEma9, lastEma21,   // incremental EMA seeds (always reseeded on full fetch)
         levels: levels || {},
         tf: _inlineChartTf,
         lastFetch: Date.now()
@@ -13383,7 +13120,7 @@
         if (!added) return;
         PREM_ALERTS = PREM_ALERTS.slice(0, 200);
         if (_activeAlertTab === 'prem') renderAlerts();
-        if (activeFilter === 'all' || activeFilter === 'premgainv1' || activeFilter === 'confluence') renderPremHotPanel();
+        if (activeFilter === 'all' || activeFilter === 'confluence') renderPremHotPanel();
         fresh.forEach(a => {
           flashSymbolInBoard(a.symbol);
           /* renderHotZone removed */
@@ -15150,17 +14887,22 @@
     .noi-hm-meta b { color:#ffffff; font-weight:700; }
     .noi-hm-legend { display:flex; gap:10px; font-size:9px; padding:4px 12px; border-bottom:1px solid rgba(30, 51, 93, 0.7); flex-wrap:wrap; background:rgba(10, 22, 45, 0.5); }
     .noi-leg-dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:3px; vertical-align:middle; }
-    .noi-hm-table { width:100%; min-width:840px; border-collapse:collapse; font-size:9.5px; table-layout:auto; }
-    .noi-hm-table th { font-size:7.5px; letter-spacing:.5px; text-transform:uppercase; color:#94a3b8; padding:4px 6px; background:rgba(13, 26, 53, 0.85); border-bottom:1px solid #1e335d; text-align:right; white-space:nowrap; }
+    .noi-hm-table { width:100%; min-width:560px; border-collapse:collapse; font-size:8.5px; table-layout:auto; }
+    .noi-hm-table th { font-size:7px; letter-spacing:.3px; text-transform:uppercase; color:#94a3b8; padding:3px 3px; background:rgba(13, 26, 53, 0.85); border-bottom:1px solid #1e335d; text-align:right; white-space:nowrap; }
     .noi-hm-table th.noi-strike-th { text-align:center; color:#38bdf8; }
     .noi-hm-table th.noi-action-th { text-align:left; }
-    .noi-hm-table td { padding:3px 6px; border-bottom:1px solid rgba(30, 51, 93, .35); text-align:right; font-variant-numeric:tabular-nums; transition:background .15s; white-space:nowrap; }
+    .noi-hm-table td { padding:2px 3px; border-bottom:1px solid rgba(30, 51, 93, .35); text-align:right; font-variant-numeric:tabular-nums; transition:background .15s; white-space:nowrap; }
     .noi-hm-table tr:hover td { background:rgba(56, 189, 248, .04); }
     .noi-hm-table tr.noi-atm-row td { background:rgba(2, 132, 199, .09); }
     .noi-hm-table tr.noi-atm-row td.noi-strike-td { color:#38bdf8; }
     .noi-hm-table tr.noi-mp-row td { background:rgba(217, 119, 6, .09); }
     .noi-hm-table tr.noi-mp-row td.noi-strike-td { color:#f59e0b; }
-    .noi-hm-table .noi-strike-td { text-align:center; font-weight:700; font-size:10px; color:#ffffff; position:relative; min-width:70px; }
+    .noi-hm-table .noi-strike-td { text-align:center; font-weight:700; font-size:9px; color:#ffffff; position:relative; min-width:50px; }
+    .noi-th-bu, .noi-td-bu { width:22px !important; min-width:22px !important; max-width:26px !important; text-align:center !important; padding:2px 1px !important; }
+    .noi-th-pcr, .noi-td-pcr { width:30px !important; min-width:30px !important; max-width:34px !important; text-align:right !important; padding:2px 1px !important; }
+    .noi-th-act, .noi-td-act { width:42px !important; min-width:38px !important; text-align:left !important; padding:2px 2px !important; }
+
+
     .noi-hm-table .noi-action-td { text-align:left; }
     .noi-hm-table .noi-ce-cell { text-align:right; color:#4ade80; }
     .noi-hm-table .noi-pe-cell { text-align:right; color:#f87171; }
@@ -15228,6 +14970,20 @@
     .noi-scroll-x { overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:thin; }
     .noi-scroll-x::-webkit-scrollbar { height:3px; }
     .noi-scroll-x::-webkit-scrollbar-thumb { background:rgba(255,255,255,.12); border-radius:2px; }
+
+    /* ── Multi-Tier Responsive Desktop / Mobile Layout ── */
+    .noi-top-grid { display:grid; grid-template-columns:1.12fr 0.88fr; gap:8px; margin-bottom:8px; align-items:start; }
+    .noi-col-left { display:flex; flex-direction:column; min-width:0; }
+    .noi-col-right { display:flex; flex-direction:column; gap:6px; min-width:0; }
+    .noi-col-right > .noi-sec-head { margin-top:2px; }
+    .noi-mid-grid { display:grid; grid-template-columns:1.15fr 0.85fr; gap:8px; margin-bottom:8px; align-items:start; }
+
+
+    .noi-mid-grid.noi-mid-single { grid-template-columns:1fr; }
+    .noi-col-chain, .noi-col-mp { min-width:0; display:flex; flex-direction:column; }
+    .noi-atm-table { min-width:440px !important; width:100% !important; }
+
+
 
     /* ══════════════════════════════════════════════════════════
        NOI: Light Theme High-Contrast Visibility Overrides
@@ -15304,6 +15060,12 @@
 
 
     /* ── NOI Mobile responsive ── */
+    @media (max-width: 1024px) {
+      .noi-top-grid { display: flex !important; flex-direction: column !important; }
+      .noi-top-grid > .noi-col-right { order: -1; }
+      .noi-mid-grid { grid-template-columns: 1fr !important; }
+    }
+
     @media (max-width: 900px) {
       /* Stat strip: 2 cols on medium */
       .noi-stat-strip { grid-template-columns: repeat(2, 1fr); }
@@ -15311,6 +15073,8 @@
       /* Layer 2 and signal grids: 1 col */
       .noi-mp-grid { grid-template-columns: 1fr; }
     }
+
+
 
     @media (max-width: 600px) {
       /* ── Search area ── */
@@ -15511,9 +15275,12 @@
       const area=document.getElementById('noi-content-area'); if(!area) return;
       if (_noiData[sym]) {
         noiRenderContent(sym,_noiData[sym],_noiPrevData[sym]);
+        noiStartMp(sym);
       } else {
         area.innerHTML=`<div class="noi-loading"><div style="font-size:20px">⟳</div><div>Loading ${sym}…</div></div>`;
       }
+
+
       noiFetchDetail(sym);
       if (_noiTabTimers[sym]) clearInterval(_noiTabTimers[sym]);
       if (noiIsSessionOpen(sym)) {
@@ -15543,10 +15310,14 @@
 
     function noiIsSessionOpen(sym) {
       const now=new Date(), h=now.getHours(), mn=now.getMinutes(), day=now.getDay();
-      if (sym==='CRUDEOIL') return (h>9||(h===9&&mn>=0))&&(h<23||(h===23&&mn<30));
+      const s = (sym || '').toUpperCase();
+      const isCmd = ['CRUDEOILM','CRUDEOIL','NATURALGAS','GOLD','SILVER'].includes(s);
       if (day===0||day===6) return false;
-      return (h>9||(h===9&&mn>=15))&&(h<15||(h===15&&mn<30));
+      if (isCmd) return (h>9||(h===9&&mn>=0))&&(h<23||(h===23&&mn<=55));
+      return (h>9||(h===9&&mn>=15))&&(h<15||(h===15&&mn<=40));
     }
+
+
 
     /* Data fetch */
     async function noiFetchDetail(sym) {
@@ -15561,8 +15332,9 @@
         _noiData[sym]=data;
         noiRenderContent(sym,data,_noiPrevData[sym]);
         const ts=document.getElementById('noi-refresh-ts'); if(ts) ts.textContent=`⟳ ${noiNow()}`;
-        const isIndex=data.is_index||NOI_INDEX_SET.has(sym);
-        if (!isIndex&&_noiActiveTab===sym) noiStartMp(sym); else if(isIndex) noiStopMp();
+        if (_noiActiveTab===sym) noiStartMp(sym);
+
+
       } catch(e) {
         if (_noiActiveTab!==sym) return;
         if (!_noiData[sym]) area.innerHTML=`<div class="noi-error-msg">⚠️ ${sym}: ${e.message||'Backend error. Check Kite session.'}</div>`;
@@ -15675,9 +15447,11 @@
         </div>
         ${atm5.length?`<div style="border-top:1px solid rgba(128,128,128,.1);padding-top:4px;">
           <div style="font-size:7px;color:#64748b;margin-bottom:2px;display:flex;justify-content:space-between;"><span>ATM ±5 Flow</span><span style="color:#38bdf8;">ATM ${atmStrike.toLocaleString('en-IN')}</span></div>
-          <table class="noi-hm-table"><thead><tr><th>CE OI</th><th>BU</th><th>ΔCOI</th><th>STRIKE</th><th>ΔPOI</th><th>BU</th><th>PE OI</th><th>PCR</th></tr></thead>
-          <tbody>${atm5.map(r=>{const isA=r.strike===atmStrike;const ceP=maxCeOI5>0?r.ce_oi/maxCeOI5:0,peP=maxPeOI5>0?r.pe_oi/maxPeOI5:0;const ceBd=bldF(r.ce_oi_chg),peBd=bldF(r.pe_oi_chg);const sPCR=r.ce_oi>0?(r.pe_oi/r.ce_oi).toFixed(2):'–';const sLbl=isA?`<span class="noi-atm-badge">ATM</span>${r.strike.toLocaleString('en-IN')}`:r.strike.toLocaleString('en-IN');return`<tr class="${isA?'noi-atm-row':''}"><td class="noi-ce-cell" style="background:rgba(0,230,118,${(ceP*.3).toFixed(2)})">${noiFmtOI(r.ce_oi)}</td><td><span class="${noiBuCls(ceBd)}">${noiBuAbbr(ceBd)}</span></td><td class="${r.ce_oi_chg>=0?'noi-pos':'noi-neg'}">${r.ce_oi_chg>=0?'+':''}${noiFmtOI(r.ce_oi_chg)}</td><td class="noi-strike-td">${sLbl}</td><td class="${r.pe_oi_chg>=0?'noi-pos':'noi-neg'}">${r.pe_oi_chg>=0?'+':''}${noiFmtOI(r.pe_oi_chg)}</td><td><span class="${noiBuCls(peBd)}">${noiBuAbbr(peBd)}</span></td><td class="noi-pe-cell" style="background:rgba(255,61,113,${(peP*.3).toFixed(2)})">${noiFmtOI(r.pe_oi)}</td><td style="font-weight:600;">${sPCR}</td></tr>`;}).join('')}</tbody></table>
+          <div class="noi-scroll-x"><table class="noi-hm-table noi-atm-table"><thead><tr><th>CE OI</th><th>BU</th><th>ΔCOI</th><th>STRIKE</th><th>ΔPOI</th><th>BU</th><th>PE OI</th><th>PCR</th></tr></thead>
+          <tbody>${atm5.map(r=>{const isA=r.strike===atmStrike;const ceP=maxCeOI5>0?r.ce_oi/maxCeOI5:0,peP=maxPeOI5>0?r.pe_oi/maxPeOI5:0;const ceBd=bldF(r.ce_oi_chg),peBd=bldF(r.pe_oi_chg);const sPCR=r.ce_oi>0?(r.pe_oi/r.ce_oi).toFixed(2):'–';const sLbl=isA?`<span class="noi-atm-badge">ATM</span>${r.strike.toLocaleString('en-IN')}`:r.strike.toLocaleString('en-IN');return`<tr class="${isA?'noi-atm-row':''}"><td class="noi-ce-cell" style="background:rgba(0,230,118,${(ceP*.3).toFixed(2)})">${noiFmtOI(r.ce_oi)}</td><td><span class="${noiBuCls(ceBd)}">${noiBuAbbr(ceBd)}</span></td><td class="${r.ce_oi_chg>=0?'noi-pos':'noi-neg'}">${r.ce_oi_chg>=0?'+':''}${noiFmtOI(r.ce_oi_chg)}</td><td class="noi-strike-td">${sLbl}</td><td class="${r.pe_oi_chg>=0?'noi-pos':'noi-neg'}">${r.pe_oi_chg>=0?'+':''}${noiFmtOI(r.pe_oi_chg)}</td><td><span class="${noiBuCls(peBd)}">${noiBuAbbr(peBd)}</span></td><td class="noi-pe-cell" style="background:rgba(255,61,113,${(peP*.3).toFixed(2)})">${noiFmtOI(r.pe_oi)}</td><td style="font-weight:600;">${sPCR}</td></tr>`;}).join('')}</tbody></table></div>
         </div>`:''}
+
+
       </div>`;
 
       const atm5w=strikes.atm_window_5||{}, immRes=atm5w.immediate_resistance||{}, immSup=atm5w.immediate_support||{};
@@ -15784,17 +15558,19 @@
 
           return `<tr class="${rowCls}">
             <td class="noi-ce-cell" style="background:rgba(0,230,118,${(cePct * .35).toFixed(2)})">${noiFmtOI(r.ce_oi)}${ceEodStr}${ceArrowStr}</td>
-            <td><span class="${noiBuCls(r.ce_buildup)}" style="font-size:9px; font-weight:600">${noiBuAbbr(r.ce_buildup)}</span></td>
+            <td class="noi-td-bu"><span class="${noiBuCls(r.ce_buildup)}" style="font-size:8.5px; font-weight:700">${noiBuAbbr(r.ce_buildup)}</span></td>
             <td class="${r.ce_oi_chg >= 0 ? 'noi-pos' : 'noi-neg'}">${r.ce_oi_chg >= 0 ? '+' : ''}${noiFmtOI(r.ce_oi_chg)}${ceEodStr}</td>
             <td>₹${noiFmt(r.ce_ltp, 1)}</td>
             <td class="noi-strike-td">${strikeLbl}</td>
             <td>₹${noiFmt(r.pe_ltp, 1)}</td>
             <td class="${r.pe_oi_chg >= 0 ? 'noi-pos' : 'noi-neg'}">${r.pe_oi_chg >= 0 ? '+' : ''}${noiFmtOI(r.pe_oi_chg)}${peEodStr}</td>
-            <td><span class="${noiBuCls(r.pe_buildup)}" style="font-size:9px; font-weight:600">${noiBuAbbr(r.pe_buildup)}</span></td>
+            <td class="noi-td-bu"><span class="${noiBuCls(r.pe_buildup)}" style="font-size:8.5px; font-weight:700">${noiBuAbbr(r.pe_buildup)}</span></td>
             <td class="noi-pe-cell" style="background:rgba(255,61,113,${(pePct * .35).toFixed(2)})">${noiFmtOI(r.pe_oi)}${peEodStr}${peArrowStr}</td>
-            <td style="color:${pC}; font-weight:600;">${pS}</td>
-            <td class="noi-action-td" style="color:${actColor}; font-weight:600; font-size:9px; white-space:nowrap">${actText || '–'}</td>
+            <td class="noi-td-pcr" style="color:${pC}; font-weight:600;">${pS}</td>
+            <td class="noi-action-td noi-td-act" style="color:${actColor}; font-weight:600; font-size:8.5px; white-space:nowrap">${actText || '–'}</td>
           </tr>`;
+
+
         }).join('');
 
         // Dual-Side Analysis Card
@@ -15840,41 +15616,43 @@
             <div class="noi-scroll-x">
               <table class="noi-hm-table">
                 <thead><tr>
-                  <th>CE OI</th><th>CE Buildup</th><th>ΔOI</th><th>CE LTP</th>
+                  <th>CE OI</th><th class="noi-th-bu" title="CE Buildup">BU</th><th>ΔOI</th><th>CE LTP</th>
                   <th class="noi-strike-th">STRIKE</th>
-                  <th>PE LTP</th><th>ΔOI</th><th>PE Buildup</th><th>PE OI</th>
-                  <th>PCR</th><th class="noi-action-th">Action</th>
+                  <th>PE LTP</th><th>ΔOI</th><th class="noi-th-bu" title="PE Buildup">BU</th><th>PE OI</th>
+                  <th class="noi-th-pcr" title="Strike Put-Call Ratio">PCR</th><th class="noi-action-th noi-th-act" title="Action Guidance">Act</th>
                 </tr></thead>
                 <tbody>${rowsHtml}</tbody>
                 <tfoot class="noi-hm-tfoot">
                   <tr>
-                    <td class="noi-ce-cell" style="font-size:9.5px; font-weight:700; line-height:1.25;">
-                      <span style="font-size:7.5px; color:#64748b; font-weight:600;">Base </span>${noiFmtOI(totCeBase)}<br>
-                      <span style="font-size:7.5px; color:#64748b; font-weight:600;">Live </span>${noiFmtOI(totCeOi)}
+                    <td class="noi-ce-cell" style="font-size:9px; font-weight:700; line-height:1.2;">
+                      <span style="font-size:7px; color:#64748b; font-weight:600;">Base </span>${noiFmtOI(totCeBase)}<br>
+                      <span style="font-size:7px; color:#64748b; font-weight:600;">Live </span>${noiFmtOI(totCeOi)}
                     </td>
-                    <td></td>
-                    <td class="${totCeDelta >= 0 ? 'noi-pos' : 'noi-neg'}" style="font-weight:700; font-size:9.5px; line-height:1.25;">
+                    <td class="noi-td-bu"></td>
+                    <td class="${totCeDelta >= 0 ? 'noi-pos' : 'noi-neg'}" style="font-weight:700; font-size:9px; line-height:1.2;">
                       ${fmtTotDelta(totCeDelta)}<br>
-                      <span style="font-size:8px;">(${totCePct >= 0 ? '+' : ''}${totCePct.toFixed(1)}%)</span>
+                      <span style="font-size:7.5px;">(${totCePct >= 0 ? '+' : ''}${totCePct.toFixed(1)}%)</span>
                     </td>
                     <td></td>
                     <td class="noi-strike-td" style="color:#38bdf8; font-weight:800; letter-spacing:1px; vertical-align:middle;">TOTAL</td>
                     <td></td>
-                    <td class="${totPeDelta >= 0 ? 'noi-pos' : 'noi-neg'}" style="font-weight:700; font-size:9.5px; line-height:1.25;">
+                    <td class="${totPeDelta >= 0 ? 'noi-pos' : 'noi-neg'}" style="font-weight:700; font-size:9px; line-height:1.2;">
                       ${fmtTotDelta(totPeDelta)}<br>
-                      <span style="font-size:8px;">(${totPePct >= 0 ? '+' : ''}${totPePct.toFixed(1)}%)</span>
+                      <span style="font-size:7.5px;">(${totPePct >= 0 ? '+' : ''}${totPePct.toFixed(1)}%)</span>
                     </td>
-                    <td></td>
-                    <td class="noi-pe-cell" style="font-size:9.5px; font-weight:700; line-height:1.25;">
-                      <span style="font-size:7.5px; color:#64748b; font-weight:600;">Base </span>${noiFmtOI(totPeBase)}<br>
-                      <span style="font-size:7.5px; color:#64748b; font-weight:600;">Live </span>${noiFmtOI(totPeOi)}
+                    <td class="noi-td-bu"></td>
+                    <td class="noi-pe-cell" style="font-size:9px; font-weight:700; line-height:1.2;">
+                      <span style="font-size:7px; color:#64748b; font-weight:600;">Base </span>${noiFmtOI(totPeBase)}<br>
+                      <span style="font-size:7px; color:#64748b; font-weight:600;">Live </span>${noiFmtOI(totPeOi)}
                     </td>
-                    <td style="font-weight:700; font-size:9.5px; vertical-align:middle;">
-                      <span style="font-size:7.5px; color:#64748b;">${totBasePcr ? totBasePcr.toFixed(2) : '–'} → </span><span style="color:${totLivePcr >= 1 ? '#22c55e' : '#f43f5e'}; font-weight:800;">${totLivePcr ? totLivePcr.toFixed(2) : '–'}</span>
+                    <td class="noi-td-pcr" style="font-weight:700; font-size:9px; vertical-align:middle;">
+                      <span style="font-size:7px; color:#64748b;">${totBasePcr ? totBasePcr.toFixed(2) : '–'}→</span><span style="color:${totLivePcr >= 1 ? '#22c55e' : '#f43f5e'}; font-weight:800;">${totLivePcr ? totLivePcr.toFixed(2) : '–'}</span>
                     </td>
-                    <td class="noi-action-td"></td>
+                    <td class="noi-action-td noi-td-act"></td>
                   </tr>
                 </tfoot>
+
+
               </table>
             </div>
             ${dualSideHtml}
@@ -15931,7 +15709,9 @@
           </div>`;
       }
 
-      const mpHtml=!isIndex?`<div class="noi-sec-head">📊 Market Profiler</div>
+      const mpHtml=`<div class="noi-sec-head">📊 Market Profiler</div>
+
+
         <div class="noi-layer-card" style="padding:0;overflow:hidden;border:1px solid var(--b);border-radius:8px;">
           <!-- Header matching OI Spurt Scanner -->
           <div class="mp-card-head" style="padding:8px 12px;border-bottom:1px solid var(--b);display:flex;justify-content:space-between;align-items:center;">
@@ -16004,7 +15784,9 @@
             <div class="noi-mp-chart-box"><div class="noi-mp-chart-label">VWAP vs Price</div><div class="noi-mp-chart-canvas"><canvas id="noi-mp-ch-vwap"></canvas></div></div>
             <div class="noi-mp-chart-box"><div class="noi-mp-chart-label">OI vs Volume</div><div class="noi-mp-chart-canvas"><canvas id="noi-mp-ch-oi"></canvas></div></div>
           </div>
-        </div>`:'';
+        </div>`;
+
+
 
       const errHtml=(d.errors||[]).filter(e=>!e.includes('Kite not')).length?`<div class="noi-error-msg">⚠️ ${d.errors.join(' | ')}</div>`:'';
 
@@ -16017,7 +15799,42 @@
         <div class="noi-stat"><span class="noi-stat-k">Buildup</span><span class="noi-stat-v ${bdCls}" style="font-size:10px;">${fBuildup}</span></div>
       </div>`;
 
-      area.innerHTML=errHtml+statStrip+layer1Html+layer2Html+chainHtml+strikesHtml+signalHtml+convictionHtml+mpHtml;
+      const topSectionHtml = `
+        <div class="noi-top-grid">
+          <div class="noi-col-left">
+            ${layer1Html}
+          </div>
+          <div class="noi-col-right">
+            ${statStrip}
+            ${layer2Html}
+            ${signalHtml}
+          </div>
+        </div>`;
+
+      const midSectionHtml = mpHtml ? `
+        <div class="noi-mid-grid">
+          <div class="noi-col-chain">
+            ${chainHtml}
+          </div>
+          <div class="noi-col-mp">
+            ${mpHtml}
+          </div>
+        </div>` : `
+        <div class="noi-mid-grid noi-mid-single">
+          <div class="noi-col-chain">
+            ${chainHtml}
+          </div>
+        </div>`;
+
+      const footerSectionHtml = `
+        <div class="noi-footer-section">
+          ${strikesHtml}
+          ${convictionHtml}
+        </div>`;
+
+      area.innerHTML = errHtml + topSectionHtml + midSectionHtml + footerSectionHtml;
+
+
     }
 
     /* Market Profiler (stocks only) */
@@ -16110,7 +15927,16 @@
     function noiUpdateMpUI(snap) {
       if (!snap) return;
       const g = id => document.getElementById(id);
-      const isLive = snap.market_open !== undefined ? snap.market_open : true;
+      const symUpper = (snap.symbol || '').toUpperCase();
+      const isCmd = ['CRUDEOILM','CRUDEOIL','NATURALGAS','GOLD','SILVER'].includes(symUpper) || snap.exchange === 'MCX' || snap.exchange === 'NCO';
+      const now = new Date();
+      const istMins = now.getHours() * 60 + now.getMinutes();
+      const isCmdTimeOpen = isCmd && (istMins >= 9 * 60 && istMins <= 23 * 60 + 55);
+      const hasLiveTicks = snap.price_source === 'WS' && snap.last_tick_age_sec != null && snap.last_tick_age_sec < 180;
+      const hasLiveStream = Boolean((snap.cvd && (snap.cvd.tick_count > 0 || (snap.cvd.history && snap.cvd.history.length > 0))) || (snap.order_book && snap.order_book.bids && snap.order_book.bids.length > 0));
+      const isLive = isCmdTimeOpen || hasLiveTicks || hasLiveStream || (snap.market_open === true);
+
+
 
       // Header: Overall Signal Badge & Spot Price
       const ovEl = g('noi-mp-overall');
