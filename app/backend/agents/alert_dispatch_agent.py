@@ -142,6 +142,18 @@ class AlertDispatchAgent(BaseAgent):
             logger.debug(f"[{self.name}] Suppressed duplicate alert for {cooldown_key} (Cooldown active: {int(elapsed)}s < {int(cooldown_dur)}s)")
             return
 
+        # OI% Guard (PremGain → Telegram & Discord): suppress if abs(Stock OI% change) <= 5%.
+        # If oi_chg_pct is None (cache cold / data unavailable), alert is PASSED THROUGH — do not block.
+        if is_premgain:
+            oi_chg_pct = payload.get("oi_chg_pct")
+            if oi_chg_pct is not None and abs(float(oi_chg_pct)) <= 5.0:
+                self.alerts_suppressed_count += 1
+                logger.debug(
+                    f"[{self.name}] OI% Guard suppressed {symbol} "
+                    f"(oi_chg_pct={oi_chg_pct:.1f}%, threshold=±5%)"
+                )
+                return
+
         # Record alert dispatch
         self.symbol_last_alert[cooldown_key] = now
         self.alerts_dispatched_count += 1

@@ -1,4 +1,54 @@
 
+## 2026-11-17 — 🛡️ PremGain Alerts: OI% Guard Filter (Telegram & Discord Only)
+
+**Session Goal:** Add OI% Guard to PremGain alert dispatch — only send to Telegram & Discord when abs(Stock OI% change) > 5%. Does NOT affect alert generation, UI display, or DB storage.
+
+**Files Changed:**
+- `app/backend/agents/alert_dispatch_agent.py`
+- `CHANGELOG.md`
+
+**Changes Applied:**
+- **`alert_dispatch_agent.py` — OI% Guard in `handle_alert()`:**
+  - Added guard block after the 5-minute cooldown check, before Telegram/Discord dispatch.
+  - Condition: `if oi_chg_pct is not None and abs(float(oi_chg_pct)) <= 5.0: suppress`
+  - If `oi_chg_pct` is `None` (live server cache cold / symbol not in futures cache): alert is **passed through** — guard does not block on missing data.
+  - Guard applies to **both Telegram and Discord** (fires before both send calls).
+  - Guard is scoped to `is_premgain` topic only — has zero effect on prediction or other alert types.
+  - Alert generation in `option_gainers_alerts.py`, Hot Panel UI, SQLite DB, and event bus are **completely unaffected**.
+
+**Agent Reuse Decision:** Extended existing `AlertDispatchAgent.handle_alert()` — no new agents created.
+
+---
+
+## 2026-11-17 — 📱 NiftyOI Tab: Full Multi-Device Responsive Layout (Mobile / Tablet / Desktop)
+
+**Session Goal:** Make the NiftyOI tab in `360-command-center.html` fully responsive across mobile, tablet, and desktop viewports.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Changes Applied:**
+- **CSS Responsive Overhaul (`app/360-command-center.html`):**
+  - Replaced old fragmented `@media` blocks (600px / 900px / 1024px) with a clean 4-tier breakpoint system: `≥1024px` (desktop), `768–1023px` (tablet), `≤767px` (mobile), `≤480px` (small phone).
+  - **Split-pane stacking:** Added CSS selector `#noi-content-area[data-split-built]` with `flex-direction: column !important` at `≤1023px`, stacking Market Profiler pane below data pane on tablet & mobile.
+  - **Market Profiler pane:** Overrides JS-hardcoded `flex: 0 0 340px` to `flex: none; width: 100%` on mobile so it fills full width when stacked.
+  - **Tab bar:** Added `overflow-x: auto; flex-wrap: nowrap` at `≤767px` so symbol tabs scroll horizontally instead of wrapping into multi-row.
+  - **Touch targets:** Tabs padded to `10px 12px` min-height 44px on mobile (meets ergonomics guideline).
+  - **ATM±5 mini-table:** Reduced `min-width` from `440px` → `320px` (mobile) → `280px` (small phone).
+  - **OI Chain table:** Reduced `min-width` from `840px` → `600px` (mobile) → `520px` (small phone); scroll-contained in `.noi-heatmap-wrap`.
+  - **Grid collapses:** `noi-mp-grid` (4 panels) now collapses at `1023px`; `noi-mp-charts-row` collapses to 1-col at `767px` and 2-col at `1023px`.
+  - **Landscape fix:** `noi-mp-charts-row` restored to 3-col in landscape.
+  - **Small phone (≤480px):** Stat strip goes 2-col, fonts/paddings further compressed.
+- **JS ResizeObserver fix (`_buildNoiLayout` → `noiRenderContent`):**
+  - Removed hardcoded `flex-direction:row; height:100%` from JS inline `style.cssText`.
+  - Added `ResizeObserver` on `#noi-content-area` that dynamically switches pane direction, border, and height based on actual container width — works correctly even inside sidebars or split-panel UIs.
+  - Added `data-split-built` attribute to `#noi-content-area` to enable CSS targeting.
+
+**Agent Reuse Decision:** CSS-only + 1 JS `ResizeObserver` addition — no new agents needed.
+
+---
+
 ## 2026-11-16 — 🎯 Hot Panel & PremGain Alerts: Strict Full CPR Alignment & Symbol-Level 5-Min Cooldown (with Stock OI%, Future Buildup & PDH/PDL)
 
 **Session Goal:** Add CPR and directional PDH/PDL confluence indicators to Hot Panel alert cards, implement a quick-filter toggle on the frontend, enforce strict Full CPR alignment (CE: Spot $\ge$ TC, PE: Spot < BC), and route alerts via symbol-level 5-minute cooldown to Telegram and Discord via the Agentic Framework.

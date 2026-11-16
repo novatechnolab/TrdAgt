@@ -15109,49 +15109,90 @@
     [data-theme="light"] .noi-bu-lu { color: #d97706 !important; }
 
 
-    /* ── NOI Mobile responsive ── */
-    @media (max-width: 1024px) {
+    /* ══════════════════════════════════════════════════════════
+       NOI: Multi-Device Responsive Layout
+       Breakpoints: ≥1024 desktop | 768–1023 tablet | ≤767 mobile | ≤480 small phone
+    ══════════════════════════════════════════════════════════ */
+
+    /* ── Tablet & below (≤1023px): Stack top-grid, collapse mid-grid ── */
+    @media (max-width: 1023px) {
       .noi-top-grid { display: flex !important; flex-direction: column !important; }
       .noi-top-grid > .noi-col-right { order: -1; }
       .noi-mid-grid { grid-template-columns: 1fr !important; }
-    }
 
-    @media (max-width: 900px) {
-      /* Stat strip: 2 cols on medium */
+      /* Stat strip: 2 cols */
       .noi-stat-strip { grid-template-columns: repeat(2, 1fr); }
 
-      /* Layer 2 and signal grids: 1 col */
-      .noi-mp-grid { grid-template-columns: 1fr; }
+      /* Market Profiler panels: 1 col on tablet */
+      .noi-mp-grid { grid-template-columns: 1fr !important; }
+
+      /* Charts: 2-col on tablet (3→2) */
+      .noi-mp-charts-row { grid-template-columns: 1fr 1fr !important; }
     }
 
+    /* ── Split-pane stacking override: MP pane below data pane on ≤1023px ── */
+    /* The JS inline style sets flex-direction:row; we override with !important */
+    @media (max-width: 1023px) {
+      #noi-content-area[data-split-built] {
+        flex-direction: column !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+      }
+      #noi-data-pane {
+        height: auto !important;
+        min-height: 0 !important;
+        overflow-y: visible !important;
+      }
+      #noi-mp-pane {
+        flex: none !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        height: auto !important;
+        overflow-y: visible !important;
+        border-left: none !important;
+        border-top: 1px solid rgba(255,255,255,0.08) !important;
+        padding-top: 8px !important;
+      }
+    }
 
+    /* ── Tab bar: scroll horizontally on mobile instead of wrapping ── */
+    @media (max-width: 767px) {
+      .noi-tab-bar {
+        overflow-x: auto !important;
+        flex-wrap: nowrap !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+      }
+      .noi-tab-bar::-webkit-scrollbar { display: none; }
 
-    @media (max-width: 600px) {
-      /* ── Search area ── */
+      /* Touch-safe tab tap targets */
+      .noi-tab {
+        padding: 10px 12px;
+        font-size: 11px;
+        min-height: 44px;
+        flex-shrink: 0;
+      }
+      .noi-tab-x { font-size: 14px; padding: 0 4px; }
+
+      /* Search area */
       .noi-search-area { padding: 8px 8px 0; }
       #noi-search-input {
-        font-size: 13px;
+        font-size: 14px;
         padding: 10px 12px;
         min-height: 44px;
         border-radius: 8px;
       }
       #noi-search-btn {
         min-height: 44px;
-        min-width: 44px;
+        min-width: 60px;
         padding: 10px 14px;
         font-size: 12px;
         border-radius: 7px;
+        touch-action: manipulation;
       }
 
-      /* ── Noi tabs ── */
-      .noi-tab {
-        padding: 9px 10px;
-        font-size: 11px;
-        min-height: 40px;
-      }
-      .noi-tab-x { font-size: 14px; padding: 0 4px; }
-
-      /* ── Refresh bar ── */
+      /* Refresh bar */
       .noi-refresh-bar { padding: 4px 10px; }
       .noi-refresh-bar button {
         min-height: 40px;
@@ -15159,40 +15200,38 @@
         font-size: 11px;
       }
 
-      /* ── Stat strip: 2 cols ── */
-      .noi-stat-strip { grid-template-columns: repeat(2, 1fr); gap: 6px; padding: 8px 10px; }
-      .noi-stat-k { font-size: 8.5px; }
-      .noi-stat-v { font-size: 13px; }
+      /* Stat strip: 3-col on medium phones (can read comfortably) */
+      .noi-stat-strip { grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 6px 8px; }
+      .noi-stat-k { font-size: 8px; }
+      .noi-stat-v { font-size: 12px; }
 
-      /* ── Layer cards ── */
+      /* Layer cards */
       .noi-layer-card { padding: 10px 10px; }
       .noi-layer-title { font-size: 9.5px; margin-bottom: 7px; }
       .noi-sec-head { font-size: 10px; margin: 10px 0 5px; }
 
-      /* ── ATM±5 + OI Chain: force smooth touch horizontal scroll, don't squish columns ── */
-      .noi-heatmap-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-      .noi-heatmap-header { padding: 6px 10px; gap: 4px; }
-      .noi-hm-meta { gap: 8px; font-size: 9px; }
-      .noi-hm-legend { padding: 4px 10px; gap: 8px; font-size: 8.5px; }
-      .noi-hm-table {
-        font-size: 9px;
-        min-width: 840px;
-      }
-      .noi-hm-table th { font-size: 7px; padding: 4px 4px; }
-      .noi-hm-table td { padding: 3px 4px; }
-      .noi-hm-table .noi-strike-td { min-width: 65px; font-size: 9px; }
+      /* ATM±5 mini-table: smaller min-width for mobile */
+      .noi-atm-table { min-width: 320px !important; }
 
-      /* ── Strike tables: single column stack */
+      /* OI Chain Heatmap: contained horizontal scroll */
+      .noi-heatmap-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      .noi-hm-table { font-size: 8.5px; min-width: 600px; }
+      .noi-heatmap-header { padding: 6px 10px; gap: 4px; flex-wrap: wrap; }
+      .noi-hm-meta { gap: 8px; font-size: 9px; flex-wrap: wrap; }
+      .noi-hm-legend { padding: 4px 10px; gap: 8px; font-size: 8.5px; flex-wrap: wrap; }
+      .noi-hm-table th { font-size: 7px; padding: 4px 3px; }
+      .noi-hm-table td { padding: 3px 3px; }
+      .noi-hm-table .noi-strike-td { min-width: 60px; font-size: 8.5px; }
+
+      /* Strike tables */
       .noi-mt { font-size: 9px; }
       .noi-mt th, .noi-mt td { padding: 4px 5px; }
 
-      /* ── Layer 2 3-col → 1 col ── */
+      /* Grid collapses */
       .noi-grid-3 { grid-template-columns: 1fr !important; }
-
-      /* ── Signals / Strikes: 2-col → 1 col ── */
       .noi-grid-2 { grid-template-columns: 1fr !important; }
 
-      /* ── Market Profiler ── */
+      /* Market Profiler */
       .noi-mp-grid { grid-template-columns: 1fr !important; }
       .noi-mp-charts-row { grid-template-columns: 1fr !important; }
       .noi-mp-panel { padding: 8px 10px; }
@@ -15201,29 +15240,46 @@
       .noi-mp-book-grid { font-size: 8px; }
       .noi-mp-chart-canvas { height: 65px; }
       .mp-card-head { flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
-      .mp-card-head .ibtn { min-height: 40px; min-width: 44px; padding: 6px 12px; font-size: 11px; }
+      .mp-card-head .ibtn { min-height: 44px; min-width: 44px; padding: 6px 12px; font-size: 11px; }
 
-      /* ── Conviction slider ── */
+      /* Conviction slider */
       .noi-slider-wrap { height: 7px; margin: 8px 0 5px; }
       .noi-slider-thumb { height: 16px; width: 8px; top: -4.5px; }
 
-      /* ── Suggestion dropdown ── */
+      /* Suggestion dropdown */
       .noi-si { padding: 10px 12px; font-size: 12px; }
       .noi-si-sym { min-width: 80px; font-size: 12px; }
       .noi-si-name { font-size: 11px; }
 
-      /* ── Content padding ── */
-      .noi-content-area { padding: 8px 8px 16px; }
+      /* Content padding */
+      .noi-content-area { padding: 0 !important; }
 
-      /* ── Error / empty states ── */
+      /* Error / empty states */
       .noi-error-msg { font-size: 11px; padding: 14px; }
       .noi-loading { padding: 40px 16px; font-size: 13px; gap: 10px; }
     }
 
-    /* Phones in landscape — medium density */
+    /* ── Small phones (≤480px): further compress ── */
+    @media (max-width: 480px) {
+      .noi-stat-strip { grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 6px 8px; }
+      .noi-stat-k { font-size: 7.5px; }
+      .noi-stat-v { font-size: 11px; }
+      .noi-hm-table { min-width: 520px; font-size: 8px; }
+      .noi-atm-table { min-width: 280px !important; }
+      .noi-mp-stat { font-size: 12px; }
+      .noi-layer-card { padding: 8px; }
+      .noi-layer-title { font-size: 9px; }
+      .noi-sec-head { font-size: 9.5px; }
+      .noi-hm-title { font-size: 9px; }
+      .noi-hm-meta { font-size: 8.5px; gap: 6px; }
+      .noi-dual-side-alert { margin: 6px; padding: 8px 10px; }
+    }
+
+    /* ── Landscape phones: 2-col stat strip, compressed chain ── */
     @media (max-width: 900px) and (orientation: landscape) {
       .noi-stat-strip { grid-template-columns: repeat(3, 1fr); }
       .noi-hm-table { font-size: 8px; min-width: 480px; }
+      .noi-mp-charts-row { grid-template-columns: 1fr 1fr 1fr !important; }
     }
 
   </style>
@@ -15885,19 +15941,44 @@
         </div>`;
 
       // P1/P3/U1: Split-pane architecture -- data pane replaced each refresh, mp pane preserved
+      // NOI-MOBILE: data-split-built attr enables CSS selector for responsive stacking
       if (!area.dataset.splitBuilt) {
         area.dataset.splitBuilt = '1';
         area.innerHTML = ''; // P1: clear any prior children (loading/error) before building split-pane
-        area.style.cssText += ';display:flex;flex-direction:row;overflow:hidden;padding:0;';
+        area.style.cssText += ';display:flex;overflow:hidden;padding:0;';
         const dp = document.createElement('div');
         dp.id = 'noi-data-pane';
-        dp.style.cssText = 'flex:1;min-width:0;overflow-y:auto;height:100%;padding:6px 8px 12px;';
+        dp.style.cssText = 'flex:1;min-width:0;overflow-y:auto;padding:6px 8px 12px;';
         const mp = document.createElement('div');
         mp.id = 'noi-mp-pane';
-        mp.style.cssText = 'flex:0 0 340px;min-width:260px;overflow-y:auto;height:100%;border-left:1px solid rgba(255,255,255,0.08);padding:6px 8px 12px;';
+        mp.style.cssText = 'flex:0 0 340px;min-width:260px;overflow-y:auto;border-left:1px solid rgba(255,255,255,0.08);padding:6px 8px 12px;';
         mp.innerHTML = mpHtml || '';
         area.appendChild(dp);
         area.appendChild(mp);
+        // NOI-MOBILE: ResizeObserver — stack panes vertically on narrow viewports
+        if (typeof ResizeObserver !== 'undefined') {
+          const _noiRO = new ResizeObserver(entries => {
+            for (const e of entries) {
+              const w = e.contentRect.width;
+              const isNarrow = w < 1024;
+              area.style.flexDirection = isNarrow ? 'column' : 'row';
+              if (dp) {
+                dp.style.height = isNarrow ? 'auto' : '100%';
+                dp.style.overflowY = isNarrow ? 'visible' : 'auto';
+              }
+              if (mp) {
+                mp.style.flex = isNarrow ? 'none' : '0 0 340px';
+                mp.style.width = isNarrow ? '100%' : '';
+                mp.style.minWidth = isNarrow ? '0' : '260px';
+                mp.style.height = isNarrow ? 'auto' : '100%';
+                mp.style.overflowY = isNarrow ? 'visible' : 'auto';
+                mp.style.borderLeft = isNarrow ? 'none' : '1px solid rgba(255,255,255,0.08)';
+                mp.style.borderTop = isNarrow ? '1px solid rgba(255,255,255,0.08)' : 'none';
+              }
+            }
+          });
+          _noiRO.observe(area);
+        }
       } else {
         // Update mp header sym/ltp non-destructively (no innerHTML wipe)
         const symEl = document.getElementById('noi-mp-sym');
