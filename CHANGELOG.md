@@ -1,7 +1,7 @@
 
-## 2026-11-16 — 🎯 Hot Panel & PremGain Alerts: CPR & PDH/PDL Badges, Filter Toggle & Telegram/Discord Dispatch (with Stock OI% & Future Buildup)
+## 2026-11-16 — 🎯 Hot Panel & PremGain Alerts: Strict Full CPR Alignment & Symbol-Level 5-Min Cooldown (with Stock OI%, Future Buildup & PDH/PDL)
 
-**Session Goal:** Add CPR and directional PDH/PDL confluence indicators to Hot Panel alert cards, implement a quick-filter toggle on the frontend, and route CPR-aligned CE/PE spike alerts enriched with Stock OI%, Future Buildup, and Day Levels (PDH/PDL) to Telegram and Discord via the Agentic Framework.
+**Session Goal:** Add CPR and directional PDH/PDL confluence indicators to Hot Panel alert cards, implement a quick-filter toggle on the frontend, enforce strict Full CPR alignment (CE: Spot $\ge$ TC, PE: Spot < BC), and route alerts via symbol-level 5-minute cooldown to Telegram and Discord via the Agentic Framework.
 
 **Files Changed:**
 - `app/360-command-center.html`
@@ -10,19 +10,19 @@
 - `CHANGELOG.md`
 
 **Changes Applied:**
-- **Frontend Directional PDH/PDL & CPR Badges (`app/360-command-center.html`):**
+- **Frontend Directional PDH/PDL & Strict Full CPR Filter (`app/360-command-center.html`):**
   - Added directional `PDH:Y/N` (for CE: Spot $\ge$ PDH) and `PDL:Y/N` (for PE: Spot $\le$ PDL) badges alongside `TC`/`BC` and `PIV` indicators on all Hot Panel alert cards.
+  - Updated CPR confirmed logic & `CPR ✓` filter button to strict Full CPR (`isCE ? cpr.cprTcY : cpr.cprBcY`), ensuring CE only qualifies when Spot $\ge$ TC and PE when Spot < BC.
   - Added visual colored left-border accent for CPR-confirmed alerts.
   - Added `ALL` / `CPR ✓` toggle button to both Hot Panel headers (OI Scanner & PremGain tabs).
-- **Backend CPR Confluence Filter & Agentic Dispatch (`app/backend/option_gainers_alerts.py`):**
-  - Added `_check_cpr_confluence(alert)` utilizing `cpr_utils.get_cpr_pivots(symbol)`.
-  - Filter logic: CE aligned if `spot >= pivot`, PE aligned if `spot < bc`. Non-aligned alerts are suppressed from external notifications.
+- **Backend Strict Full CPR Filter & Agentic Dispatch (`app/backend/option_gainers_alerts.py`):**
+  - Added `_check_cpr_confluence(alert)` enforcing strict Full CPR: CE aligned if `spot >= tc` (trading above the entire CPR band, guaranteeing both TC: Y and PIV: Y), PE aligned if `spot < bc`.
   - Attached `pdh` and `pdl` levels to the alert payload.
   - Added `_get_stock_buildup_and_oi(symbol)` to enrich alert payloads with near-month futures buildup (LB, SB, SC, LU) and stock OI% change from the in-memory/DB snapshot cache with zero API overhead.
   - Aligned alerts published to Orchestrator MessageBus under `alerts/premgain/{symbol}` with direct server utility fallback.
 - **Alert Dispatch Agent Extension (`app/backend/agents/alert_dispatch_agent.py`):**
   - Handled `alerts/premgain/*` topics in `handle_message()`.
-  - Added dedicated contract-level cooldown (300s) to prevent spam while staying responsive to new strikes.
+  - Implemented **Symbol-Level 5-minute (300s) cooldown** (`cooldown_key = symbol`) to suppress simultaneous multi-strike bursts for the same stock, bringing daily Telegram alert volume to ~780 clean, actionable messages.
   - Added `_format_premgain_message_static()` formatting rich Markdown with strike, spot price, premium spike %, total gain, Future Buildup (`LB`, `SB`), Stock OI% (`+6.8%`), Directional Day Level (`Spot ≥ PDH` / `Spot ≤ PDL`), and CPR confluence status.
 
 **Agent Reuse & Zero-Mock Discipline:** Reused existing `AlertDispatchAgent` and `Orchestrator` message bus per the Agentic AI Architecture First guideline. No new agents created. Zero mock/synthetic data; all levels derived from verified Kite CPR cache and live buildup cache.

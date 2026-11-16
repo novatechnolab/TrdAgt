@@ -7107,7 +7107,7 @@
       const cprVal   = isCE ? cpr.cprTcY : cpr.cprBcY;
       const cprCls   = cprVal ? 'tag-green' : 'tag-muted';
       const pivCls   = cpr.cprPivY ? 'tag-green' : 'tag-muted';
-      const isCprConfirmed = isCE ? cpr.cprPivY : cpr.cprBcY;
+      const isCprConfirmed = isCE ? cpr.cprTcY : cpr.cprBcY; // Strict Full CPR: CE spot >= TC, PE spot < BC
 
       // Directional PDH (for CE) / PDL (for PE)
       const pdhY = (_stk && _stk.pdh != null && _stk.spotLtp > 0) ? (_stk.spotLtp >= _stk.pdh) : false;
@@ -7185,7 +7185,7 @@
           if (!_stk || _stk.pdh == null) return false;
           const cpr = _computeCprFlags(_stk);
           const isCE = a.opt_type === 'CE';
-          return isCE ? cpr.cprPivY : cpr.cprBcY;
+          return isCE ? cpr.cprTcY : cpr.cprBcY; // Strict Full CPR: CE spot >= TC, PE spot < BC
         });
       }
 

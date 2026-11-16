@@ -125,13 +125,13 @@ class AlertDispatchAgent(BaseAgent):
         is_premgain = topic.startswith("alerts/premgain")
         conviction = payload.get("conviction_score", payload.get("conviction", 60))
 
-        # Deduplication check
+        # Deduplication check: Symbol-level cooldown (5m / 300s) suppresses multi-strike bursts for same stock
         now = time.time()
-        cooldown_key = f"{symbol}_{payload.get('strike', '')}_{payload.get('opt_type', '')}" if is_premgain else symbol
+        cooldown_key = symbol
         last_time = self.symbol_last_alert.get(cooldown_key, 0.0)
         elapsed = now - last_time
 
-        # Cooldown duration: 300s (5m) for specific PremGain strike contract, default for symbol predictions
+        # Cooldown duration: 300s (5m) per symbol for PremGain moves, default for predictions
         cooldown_dur = 300.0 if is_premgain else self.cooldown_seconds
 
         # Priority Escalation: High conviction prediction (>= 85%) bypasses cooldown

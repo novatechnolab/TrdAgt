@@ -534,15 +534,18 @@ def _check_cpr_confluence(alert):
     if not cpr:
         return False, {}
 
-    pivot = cpr.get("pivot")
+    tc = cpr.get("tc")
     bc = cpr.get("bc")
+    pivot = cpr.get("pivot")
 
-    if pivot is None or bc is None:
+    if tc is None or bc is None:
         return False, cpr
 
     if opt_type == "CE":
-        is_aligned = spot >= float(pivot)
+        # Strict Full CPR: Spot strictly above the entire CPR band (guarantees TC: Y and PIV: Y)
+        is_aligned = spot >= float(tc)
     else:
+        # Strict Full CPR: Spot strictly below the entire CPR band (guarantees BC: Y)
         is_aligned = spot < float(bc)
 
     return is_aligned, cpr
