@@ -122,27 +122,32 @@ class AlertDispatchAgent(BaseAgent):
 
         # Prioritize prediction confluence setups over raw scanner pings
         is_prediction = topic.startswith("alerts/prediction")
+        is_premgain = topic.startswith("alerts/premgain")
         conviction = payload.get("conviction_score", payload.get("conviction", 60))
 
         # Deduplication check
         now = time.time()
-        last_time = self.symbol_last_alert.get(symbol, 0.0)
+        cooldown_key = f"{symbol}_{payload.get('strike', '')}_{payload.get('opt_type', '')}" if is_premgain else symbol
+        last_time = self.symbol_last_alert.get(cooldown_key, 0.0)
         elapsed = now - last_time
+
+        # Cooldown duration: 300s (5m) for specific PremGain strike contract, default for symbol predictions
+        cooldown_dur = 300.0 if is_premgain else self.cooldown_seconds
 
         # Priority Escalation: High conviction prediction (>= 85%) bypasses cooldown
         bypass_cooldown = is_prediction and conviction >= 85
 
-        if elapsed < self.cooldown_seconds and not bypass_cooldown:
+        if elapsed < cooldown_dur and not bypass_cooldown:
             self.alerts_suppressed_count += 1
-            logger.debug(f"[{self.name}] Suppressed duplicate alert for {symbol} (Cooldown active: {int(elapsed)}s < {int(self.cooldown_seconds)}s)")
+            logger.debug(f"[{self.name}] Suppressed duplicate alert for {cooldown_key} (Cooldown active: {int(elapsed)}s < {int(cooldown_dur)}s)")
             return
 
         # Record alert dispatch
-        self.symbol_last_alert[symbol] = now
+        self.symbol_last_alert[cooldown_key] = now
         self.alerts_dispatched_count += 1
 
         formatted_msg = self._format_telegram_message(topic, payload)
-        self.dispatched_alerts[f"{symbol}_{int(now)}"] = {
+        self.dispatched_alerts[f"{cooldown_key}_{int(now)}"] = {
             "topic": topic,
             "payload": payload,
             "formatted_message": formatted_msg,
@@ -168,6 +173,9 @@ class AlertDispatchAgent(BaseAgent):
 
     def _format_telegram_message(self, topic: str, payload: Dict[str, Any]) -> str:
         """Format rich markdown text for Telegram notifications."""
+        if topic.startswith("alerts/premgain"):
+            return self._format_premgain_message_static(payload)
+
         symbol = payload.get("symbol", "N/A")
         direction = payload.get("direction", "NEUTRAL")
         icon = "🚀 BULLISH" if direction == "BULLISH" else ("🔻 BEARISH" if direction == "BEARISH" else "⚠️ ALERT")
@@ -211,6 +219,66 @@ class AlertDispatchAgent(BaseAgent):
         lines.append(f"*Rationale:* {rationale}")
         lines.append(f"*Time:* `{time.strftime('%H:%M:%S IST')}`")
 
+        return "\n".join(lines)
+
+    @staticmethod
+    def _format_premgain_message_static(payload: Dict[str, Any]) -> str:
+        """Format rich markdown text for PremGain spike notifications."""
+        symbol = payload.get("symbol", "N/A")
+        strike = payload.get("strike", "-")
+        opt_type = payload.get("opt_type", "CE")
+        is_ce = opt_type == "CE"
+        icon = "🚀 BULLISH (CE SPIKE)" if is_ce else "🔻 BEARISH (PE SPIKE)"
+
+        prem_ltp = float(payload.get("ltp") or 0.0)
+        old_prem = float(payload.get("old_ltp") or 0.0)
+        spike_pct = float(payload.get("premium_spike_pct") or 0.0)
+        total_gain = float(payload.get("board_gain_pct") or 0.0)
+        spot_ltp = float(payload.get("spot") or 0.0)
+        spot_spike = float(payload.get("spot_spike_pct") or 0.0)
+
+        piv = payload.get("cpr_pivot")
+        bc = payload.get("cpr_bc")
+        tc = payload.get("cpr_tc")
+        pdh = payload.get("pdh")
+        pdl = payload.get("pdl")
+
+        fut_buildup = payload.get("futures_buildup") or "—"
+        oi_chg = payload.get("oi_chg_pct")
+        oi_str = f"{'+' if oi_chg > 0 else ''}{oi_chg:.1f}%" if oi_chg is not None else "—"
+
+        if is_ce:
+            cpr_desc = f"Spot ₹{spot_ltp:.1f} ≥ Pivot ₹{piv:.1f}" if piv else "Spot ≥ Pivot"
+            if tc and spot_ltp >= tc:
+                cpr_desc += f" (Above TC ₹{tc:.1f})"
+            if pdh and spot_ltp >= float(pdh):
+                day_lvl_desc = f"Spot ₹{spot_ltp:.1f} ≥ PDH ₹{float(pdh):.1f} (PDH: Y)"
+            elif pdh:
+                day_lvl_desc = f"Spot ₹{spot_ltp:.1f} < PDH ₹{float(pdh):.1f} (PDH: N)"
+            else:
+                day_lvl_desc = "PDH: —"
+        else:
+            cpr_desc = f"Spot ₹{spot_ltp:.1f} < BC ₹{bc:.1f}" if bc else "Spot < BC"
+            if pdl and spot_ltp <= float(pdl):
+                day_lvl_desc = f"Spot ₹{spot_ltp:.1f} ≤ PDL ₹{float(pdl):.1f} (PDL: Y)"
+            elif pdl:
+                day_lvl_desc = f"Spot ₹{spot_ltp:.1f} > PDL ₹{float(pdl):.1f} (PDL: N)"
+            else:
+                day_lvl_desc = "PDL: —"
+
+        lines = [
+            f"⚡ *TRADESIGNAL PREMGAIN ALERT* | {icon}",
+            f"━━━━━━━━━━━━━━━━━━━━",
+            f"*Contract:* `{symbol} {strike} {opt_type}`",
+            f"*Premium:* `₹{prem_ltp:.2f}` (+{spike_pct:.1f}% Spike | ₹{old_prem:.1f} → ₹{prem_ltp:.1f})",
+            f"*Total Gain:* `{'+' if total_gain >= 0 else ''}{total_gain:.1f}%`",
+            f"*Spot Price:* `₹{spot_ltp:.2f}` ({'+' if spot_spike >= 0 else ''}{spot_spike:.2f}% in 3m)",
+            f"*Future Buildup:* `{fut_buildup}` | *Stock OI:* `{oi_str}`",
+            f"*Day Level:* `{day_lvl_desc}`",
+            f"*CPR Confluence:* ✅ `{cpr_desc}`",
+            f"━━━━━━━━━━━━━━━━━━━━",
+            f"*Time:* `{payload.get('time', time.strftime('%H:%M:%S'))} IST`",
+        ]
         return "\n".join(lines)
 
     def _send_telegram(self, text: str):

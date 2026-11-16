@@ -1,4 +1,32 @@
 
+## 2026-11-16 — 🎯 Hot Panel & PremGain Alerts: CPR & PDH/PDL Badges, Filter Toggle & Telegram/Discord Dispatch (with Stock OI% & Future Buildup)
+
+**Session Goal:** Add CPR and directional PDH/PDL confluence indicators to Hot Panel alert cards, implement a quick-filter toggle on the frontend, and route CPR-aligned CE/PE spike alerts enriched with Stock OI%, Future Buildup, and Day Levels (PDH/PDL) to Telegram and Discord via the Agentic Framework.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `app/backend/option_gainers_alerts.py`
+- `app/backend/agents/alert_dispatch_agent.py`
+- `CHANGELOG.md`
+
+**Changes Applied:**
+- **Frontend Directional PDH/PDL & CPR Badges (`app/360-command-center.html`):**
+  - Added directional `PDH:Y/N` (for CE: Spot $\ge$ PDH) and `PDL:Y/N` (for PE: Spot $\le$ PDL) badges alongside `TC`/`BC` and `PIV` indicators on all Hot Panel alert cards.
+  - Added visual colored left-border accent for CPR-confirmed alerts.
+  - Added `ALL` / `CPR ✓` toggle button to both Hot Panel headers (OI Scanner & PremGain tabs).
+- **Backend CPR Confluence Filter & Agentic Dispatch (`app/backend/option_gainers_alerts.py`):**
+  - Added `_check_cpr_confluence(alert)` utilizing `cpr_utils.get_cpr_pivots(symbol)`.
+  - Filter logic: CE aligned if `spot >= pivot`, PE aligned if `spot < bc`. Non-aligned alerts are suppressed from external notifications.
+  - Attached `pdh` and `pdl` levels to the alert payload.
+  - Added `_get_stock_buildup_and_oi(symbol)` to enrich alert payloads with near-month futures buildup (LB, SB, SC, LU) and stock OI% change from the in-memory/DB snapshot cache with zero API overhead.
+  - Aligned alerts published to Orchestrator MessageBus under `alerts/premgain/{symbol}` with direct server utility fallback.
+- **Alert Dispatch Agent Extension (`app/backend/agents/alert_dispatch_agent.py`):**
+  - Handled `alerts/premgain/*` topics in `handle_message()`.
+  - Added dedicated contract-level cooldown (300s) to prevent spam while staying responsive to new strikes.
+  - Added `_format_premgain_message_static()` formatting rich Markdown with strike, spot price, premium spike %, total gain, Future Buildup (`LB`, `SB`), Stock OI% (`+6.8%`), Directional Day Level (`Spot ≥ PDH` / `Spot ≤ PDL`), and CPR confluence status.
+
+**Agent Reuse & Zero-Mock Discipline:** Reused existing `AlertDispatchAgent` and `Orchestrator` message bus per the Agentic AI Architecture First guideline. No new agents created. Zero mock/synthetic data; all levels derived from verified Kite CPR cache and live buildup cache.
+
 ## 2026-11-14 — ⚡ NiftyOI Tab: Split-pane DOM, Single Fetch, Chart Survival, OI% Null→Dash, Map/Reduce, Debounce (P1+U1, P2, P3, G1, G2, G3, G4)
 
 **Session Goal:** Apply all 7 audited NiftyOI fixes: P1 split-pane DOM architecture (prevents innerHTML wipe of mp charts) + U1 scroll restore, P2 single targeted fetch (snapshot-first, no all-stocks download for one symbol), P3 chart survival guard (only reinit if canvas absent), G1 OI% null→dash (improves accuracy display), G2 Map instead of forEach object for prevMap, G3 reduce instead of Math.max+spread, G4 debounce autocomplete + pre-uppercase names.

@@ -471,6 +471,83 @@ def _maybe_build_alert(token, info, open_prem, hist, quote, spot_quote, now):
     }
 
 
+_BUILDUP_SHORT_MAP = {
+    "Long Buildup": "LB (Long Buildup)",
+    "Short Buildup": "SB (Short Buildup)",
+    "Short Covering": "SC (Short Covering)",
+    "Long Unwinding": "LU (Long Unwinding)",
+    "LB": "LB (Long Buildup)",
+    "SB": "SB (Short Buildup)",
+    "SC": "SC (Short Covering)",
+    "LU": "LU (Long Unwinding)",
+    "Flat": "Flat",
+}
+
+
+def _get_stock_buildup_and_oi(symbol: str):
+    """Reads near-month futures buildup and stock OI% change from the shared server cache."""
+    try:
+        import sys
+        _srv = sys.modules.get("server")
+        if not _srv or not hasattr(_srv, "_fut_buildup_cache"):
+            try:
+                import server as _srv
+            except Exception:
+                _srv = sys.modules.get("__main__")
+        cached = getattr(_srv, "_fut_buildup_cache", {}).get("data")
+        stocks = cached.get("stocks") if cached else None
+        if not stocks:
+            snap = getattr(_srv, "_get_fut_buildup_db_snapshot", lambda: None)()
+            stocks = snap.get("stocks") if snap else []
+        sym_clean = (symbol or "").upper()
+        for s in stocks:
+            if (s.get("symbol") or "").upper() == sym_clean:
+                raw_buildup = s.get("buildup") or "—"
+                buildup_label = _BUILDUP_SHORT_MAP.get(raw_buildup, raw_buildup)
+                oi_chg = s.get("oi_chg_pct")
+                return buildup_label, oi_chg
+    except Exception:
+        pass
+    return "—", None
+
+
+def _check_cpr_confluence(alert):
+    """
+    Evaluates whether the alert is CPR aligned:
+    - CE: spot >= pivot
+    - PE: spot < bc
+    Returns (is_aligned: bool, cpr_dict: dict)
+    """
+    symbol = (alert.get("symbol") or "").upper()
+    spot = float(alert.get("spot") or 0.0)
+    opt_type = alert.get("opt_type", "CE")
+    if spot <= 0 or not symbol:
+        return False, {}
+
+    cpr = None
+    try:
+        from cpr_utils import get_cpr_pivots
+        cpr = get_cpr_pivots(symbol)
+    except Exception as exc:
+        logger.debug("[Premium Alerts] CPR lookup failed for %s: %s", symbol, exc)
+
+    if not cpr:
+        return False, {}
+
+    pivot = cpr.get("pivot")
+    bc = cpr.get("bc")
+
+    if pivot is None or bc is None:
+        return False, cpr
+
+    if opt_type == "CE":
+        is_aligned = spot >= float(pivot)
+    else:
+        is_aligned = spot < float(bc)
+
+    return is_aligned, cpr
+
+
 def _push_alert(alert):
     global _seq
     with _lock:
@@ -488,6 +565,60 @@ def _push_alert(alert):
         alert["premium_spike_pct"],
         alert["spot_spike_pct"],
     )
+
+    # ── CPR Confluence Filter for Outward Dispatch (Telegram & Discord) ────────
+    try:
+        is_aligned, cpr = _check_cpr_confluence(alert)
+        if is_aligned:
+            alert["cpr_pivot"] = cpr.get("pivot")
+            alert["cpr_bc"] = cpr.get("bc")
+            alert["cpr_tc"] = cpr.get("tc")
+            alert["pdh"] = cpr.get("pdh")
+            alert["pdl"] = cpr.get("pdl")
+            alert["cpr_aligned"] = True
+
+            # Enrich with near-month futures buildup and stock OI% change
+            buildup_label, oi_chg = _get_stock_buildup_and_oi(alert.get("symbol"))
+            alert["futures_buildup"] = buildup_label
+            alert["oi_chg_pct"] = oi_chg
+
+            # Publish to agentic orchestrator message bus for AlertDispatchAgent
+            dispatched = False
+            try:
+                from server import get_agentic_orchestrator
+                orch = get_agentic_orchestrator()
+                if orch and getattr(orch, "bus", None):
+                    orch.bus.publish(
+                        topic=f"alerts/premgain/{alert['symbol']}",
+                        payload=alert,
+                        sender="option_gainers_alerts",
+                    )
+                    dispatched = True
+                    logger.info("[Premium Alerts] 🚀 Dispatched CPR-aligned alert to bus: %s %s %s (Spot: %.2f)",
+                                alert["symbol"], alert["strike"], alert["opt_type"], alert.get("spot", 0.0))
+            except Exception as orch_err:
+                logger.debug("[Premium Alerts] Orchestrator bus publish skipped: %s", orch_err)
+
+            # Fallback if orchestrator bus was not active
+            if not dispatched:
+                try:
+                    from server import _send_telegram_message, _telegram_configured
+                    if _telegram_configured():
+                        try:
+                            from agents.alert_dispatch_agent import AlertDispatchAgent
+                        except ImportError:
+                            from app.backend.agents.alert_dispatch_agent import AlertDispatchAgent
+                        msg_text = AlertDispatchAgent._format_premgain_message_static(alert)
+                        _send_telegram_message(msg_text)
+                        logger.info("[Premium Alerts] 🚀 Dispatched CPR-aligned alert via direct server utility: %s %s %s",
+                                    alert["symbol"], alert["strike"], alert["opt_type"])
+                except Exception as fallback_err:
+                    logger.warning("[Premium Alerts] Fallback dispatch failed: %s", fallback_err)
+        else:
+            logger.debug("[Premium Alerts] Suppressed non-CPR-aligned alert from Telegram/Discord: %s %s %s (Spot: %.2f)",
+                         alert.get("symbol"), alert.get("strike"), alert.get("opt_type"), alert.get("spot", 0.0))
+    except Exception as exc:
+        logger.warning("[Premium Alerts] Error in CPR confluence dispatch: %s", exc)
 
 
 def _set_error(message):

@@ -5865,6 +5865,7 @@
                     <span style="font-size:12px;">🔥</span>
                     <span class="hot-panel-title">HOT PANEL</span>
                     <span class="hot-panel-cond-tag" title="Prem Spikes live alerts feed">PREM SPIKES</span>
+                    <button onclick="window._toggleHotCprFilter()" id="hot-cpr-toggle-oi" style="font-size:7.5px;padding:2px 6px;border-radius:3px;cursor:pointer;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.05);color:var(--t2);font-weight:700;min-width:40px;min-height:22px;" title="Toggle: ALL alerts vs CPR-confirmed only">ALL</button>
                   </div>
                   <div id="oi-hot-count" style="font-size:9px;font-weight:700;color:var(--t2);font-family:var(--mono);">0 ALERTS</div>
                 </div>
@@ -5992,6 +5993,7 @@
                   <span style="font-size:12px;">🔥</span>
                   <span class="hot-panel-title">HOT PANEL</span>
                   <span class="hot-panel-cond-tag" title="Prem Spikes live alerts feed">PREM SPIKES</span>
+                  <button onclick="window._toggleHotCprFilter()" id="hot-cpr-toggle-pg" style="font-size:7.5px;padding:2px 6px;border-radius:3px;cursor:pointer;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.05);color:var(--t2);font-weight:700;min-width:40px;min-height:22px;" title="Toggle: ALL alerts vs CPR-confirmed only">ALL</button>
                 </div>
                 <div id="premgain-hot-count" style="font-size:9px;font-weight:700;color:var(--t2);font-family:var(--mono);">0 ALERTS</div>
               </div>
@@ -7051,6 +7053,30 @@
     // H2: Module-level sort cache — rebuild only when alert count changes (new alert or reset)
     let _hotPanelSortedAlerts = null;
     let _hotPanelAlertsLen = -1;
+    let _hotPanelCprFilter = false; // false = ALL, true = CPR CONFIRMED only
+
+    // CPR helper: compute CPR levels + confluence flags for a stock
+    function _computeCprFlags(_stk) {
+      let cprBcY = false, cprPivY = false, cprTcY = false;
+      if (_stk && _stk.pdh != null && _stk.pdl != null && _stk.spotLtp > 0) {
+        const pdc = (_stk.spot != null && _stk.spot !== 0) ? (_stk.spotLtp / (1 + _stk.spot / 100)) : _stk.spotLtp;
+        const pivVal = (_stk.pdh + _stk.pdl + pdc) / 3;
+        let bcVal = (_stk.pdh + _stk.pdl) / 2;
+        let tcVal = 2 * pivVal - bcVal;
+        if (tcVal < bcVal) { const tmp = tcVal; tcVal = bcVal; bcVal = tmp; }
+        cprPivY = _stk.spotLtp >= pivVal;
+        cprTcY  = _stk.spotLtp >= tcVal;
+        cprBcY  = _stk.spotLtp < bcVal; // Y = spot BELOW BC (bearish confirmation)
+      }
+      return { cprBcY, cprPivY, cprTcY };
+    }
+
+    // Toggle CPR filter on Hot Panel
+    window._toggleHotCprFilter = function() {
+      _hotPanelCprFilter = !_hotPanelCprFilter;
+      _hotPanelAlertsLen = -1; // force re-render
+      renderPremHotPanel();
+    };
 
     // H3: Shared card template — single source of truth for both OI + PremGain panels
     function _buildHotCard(a, idx, onclickAttr, titleAttr, stockMap) {
@@ -7075,8 +7101,32 @@
         futBadgeHtml = `<span class="cbadge ${tagCls}" style="font-size:7.5px;padding:1px 4px;" title="Future Buildup: ${futLabel}">${futLabel}</span>`;
       }
 
+      // CPR & Day level confluence badges
+      const cpr = _computeCprFlags(_stk);
+      const cprLabel = isCE ? 'TC' : 'BC';
+      const cprVal   = isCE ? cpr.cprTcY : cpr.cprBcY;
+      const cprCls   = cprVal ? 'tag-green' : 'tag-muted';
+      const pivCls   = cpr.cprPivY ? 'tag-green' : 'tag-muted';
+      const isCprConfirmed = isCE ? cpr.cprPivY : cpr.cprBcY;
+
+      // Directional PDH (for CE) / PDL (for PE)
+      const pdhY = (_stk && _stk.pdh != null && _stk.spotLtp > 0) ? (_stk.spotLtp >= _stk.pdh) : false;
+      const pdlY = (_stk && _stk.pdl != null && _stk.spotLtp > 0) ? (_stk.spotLtp <= _stk.pdl) : false;
+      const dayLvlLabel = isCE ? 'PDH' : 'PDL';
+      const dayLvlVal   = isCE ? pdhY : pdlY;
+      const dayLvlCls   = dayLvlVal ? 'tag-green' : 'tag-muted';
+      const dayBadgeHtml = (_stk && (_stk.pdh != null || _stk.pdl != null))
+        ? `<span class="cbadge ${dayLvlCls}" style="font-size:7.5px;padding:1px 4px;" title="${isCE ? 'Spot ≥ PDH' : 'Spot ≤ PDL'}">${dayLvlLabel}:${dayLvlVal ? 'Y' : 'N'}</span>`
+        : '';
+
+      const cprBadgeHtml = (_stk && _stk.pdh != null)
+        ? `${dayBadgeHtml}<span class="cbadge ${cprCls}" style="font-size:7.5px;padding:1px 4px;" title="${isCE ? 'Spot ≥ TC' : 'Spot < BC'}">${cprLabel}:${cprVal ? 'Y' : 'N'}</span>` +
+          `<span class="cbadge ${pivCls}" style="font-size:7.5px;padding:1px 4px;" title="Spot ${cpr.cprPivY ? '≥' : '<'} Pivot">PIV:${cpr.cprPivY ? 'Y' : 'N'}</span>`
+        : '';
+      const accentStyle = isCprConfirmed ? `border-left:3px solid ${isCE ? 'var(--bull)' : 'var(--bear)'};` : '';
+
       return `
-        <div class="hot-card" onclick="${onclickAttr}" title="${titleAttr}">
+        <div class="hot-card" data-cpr-confirmed="${isCprConfirmed ? '1' : '0'}" onclick="${onclickAttr}" title="${titleAttr}" style="${accentStyle}">
           <div style="display:flex;align-items:center;justify-content:space-between;">
             <div style="display:flex;align-items:center;gap:5px;">
               <span style="font-size:9px;font-weight:800;color:var(--amb);background:rgba(245,158,11,0.15);padding:1px 4px;border-radius:3px;">#${idx + 1}</span>
@@ -7088,12 +7138,13 @@
           </div>
 
           <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;gap:6px;">
-            <div style="display:flex;align-items:center;gap:5px;">
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               <span class="hot-surge-pill" style="color:${isCE ? 'var(--bull)' : 'var(--bear)'};">
                 +${spikePct}% <span style="font-size:8.5px;font-weight:600;opacity:0.85;">Spike</span>
               </span>
               ${futBadgeHtml}
               <span class="mono ${oiCls}" style="font-size:8.5px;font-weight:700;padding:1px 3px;border-radius:2px;background:rgba(255,255,255,0.03);" title="Stock OI Change">OI ${oiChgStr}</span>
+              ${cprBadgeHtml}
             </div>
             <div style="text-align:right;white-space:nowrap;">
               <div style="font-size:11px;font-weight:800;color:var(--t1);font-family:var(--mono);">&#8377;${curLtpStr}</div>
@@ -7123,31 +7174,59 @@
       }
       const sortedAlerts = _hotPanelSortedAlerts;
 
-      if (pgHotCountEl) pgHotCountEl.textContent = `${sortedAlerts.length} ALERTS`;
-      if (oiCountEl) oiCountEl.textContent = `${sortedAlerts.length} ALERTS`;
+      // P3/H1: Build O(1) lookup map once per render — 68,000 → 600 comparisons
+      const stockMap = new Map((STOCKS || []).map(s => [s.sym, s]));
 
-      if (sortedAlerts.length === 0) {
-        const emptyHtml = `
-          <div style="text-align:center;padding:32px 14px;color:var(--t2);">
-            <div style="font-size:22px;margin-bottom:8px;">⚡</div>
-            <div style="font-size:11px;font-weight:700;color:var(--t1);margin-bottom:4px;">No Prem Spike Alerts</div>
-            <div style="font-size:9.5px;color:var(--t2);line-height:1.4;">
-              Waiting for live premium spike alerts from the scanner.
-            </div>
-          </div>
-        `;
+      // CPR filter: when active, show only CPR-confirmed alerts
+      let displayAlerts = sortedAlerts;
+      if (_hotPanelCprFilter && sortedAlerts.length > 0) {
+        displayAlerts = sortedAlerts.filter(a => {
+          const _stk = stockMap.get(a.symbol);
+          if (!_stk || _stk.pdh == null) return false;
+          const cpr = _computeCprFlags(_stk);
+          const isCE = a.opt_type === 'CE';
+          return isCE ? cpr.cprPivY : cpr.cprBcY;
+        });
+      }
+
+      // Update toggle button state in both panels
+      ['hot-cpr-toggle-oi','hot-cpr-toggle-pg'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (btn) {
+          btn.textContent = _hotPanelCprFilter ? 'CPR ✓' : 'ALL';
+          btn.style.color = _hotPanelCprFilter ? 'var(--cyn)' : 'var(--t2)';
+          btn.style.borderColor = _hotPanelCprFilter ? 'var(--cyn)' : 'rgba(255,255,255,0.15)';
+        }
+      });
+
+      if (pgHotCountEl) pgHotCountEl.textContent = `${displayAlerts.length}${_hotPanelCprFilter ? '/' + sortedAlerts.length : ''} ALERTS`;
+      if (oiCountEl) oiCountEl.textContent = `${displayAlerts.length}${_hotPanelCprFilter ? '/' + sortedAlerts.length : ''} ALERTS`;
+
+      if (displayAlerts.length === 0) {
+        const emptyHtml = _hotPanelCprFilter
+          ? `<div style="text-align:center;padding:32px 14px;color:var(--t2);">
+              <div style="font-size:22px;margin-bottom:8px;">🔍</div>
+              <div style="font-size:11px;font-weight:700;color:var(--t1);margin-bottom:4px;">No CPR-Confirmed Alerts</div>
+              <div style="font-size:9.5px;color:var(--t2);line-height:1.4;">
+                ${sortedAlerts.length} alert(s) exist but none pass CPR confluence filter. Click ALL to see all.
+              </div>
+            </div>`
+          : `<div style="text-align:center;padding:32px 14px;color:var(--t2);">
+              <div style="font-size:22px;margin-bottom:8px;">⚡</div>
+              <div style="font-size:11px;font-weight:700;color:var(--t1);margin-bottom:4px;">No Prem Spike Alerts</div>
+              <div style="font-size:9.5px;color:var(--t2);line-height:1.4;">
+                Waiting for live premium spike alerts from the scanner.
+              </div>
+            </div>`;
         if (pgHotListEl) pgHotListEl.innerHTML = emptyHtml;
         if (oiListEl) oiListEl.innerHTML = emptyHtml;
         return;
       }
 
-      // P3/H1: Build O(1) lookup map once per render — 68,000 → 600 comparisons
-      const stockMap = new Map((STOCKS || []).map(s => [s.sym, s]));
-
       // H3: Single template fn — OI panel gets modal onclick, PremGain panel gets focus onclick
       // 1. OI Scanner: Existing modal timeline behavior preserved
       if (oiListEl) {
-        oiListEl.innerHTML = sortedAlerts.map((a, idx) =>
+        oiListEl.innerHTML = displayAlerts.map((a, idx) =>
           _buildHotCard(a, idx,
             `event.stopPropagation(); flashSymbolInBoard('${a.symbol}'); if (typeof openPremiumMilestones === 'function') openPremiumMilestones('${a.symbol}', ${a.strike || 0}, '${a.opt_type || 'CE'}', ${a.token || 0}, ${(+a.old_ltp||0).toFixed(1)}, ${(+a.ltp||0).toFixed(1)}, ${(a.board_gain_pct != null) ? +a.board_gain_pct : (a.open_prem > 0 ? (((+a.ltp - +a.open_prem) / +a.open_prem) * 100) : 0)});`,
             'Click to view timeline & milestone breakdown',
@@ -7157,7 +7236,7 @@
 
       // 2. PremGain Hot Panel: Alert cards point to stock row & chart (NO modal timeline popup)
       if (pgHotListEl) {
-        pgHotListEl.innerHTML = sortedAlerts.map((a, idx) =>
+        pgHotListEl.innerHTML = displayAlerts.map((a, idx) =>
           _buildHotCard(a, idx,
             `event.stopPropagation(); focusStockInPremGain('${a.symbol}');`,
             `Click to jump to ${a.symbol} in PremGain`,
