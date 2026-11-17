@@ -483,9 +483,50 @@ _BUILDUP_SHORT_MAP = {
     "Flat": "Flat",
 }
 
+# In-memory cache for live realtime OI Spurt dataset (from oi_spurt_routes.fetch_oi_spurt)
+_oi_spurt_cache = {"data": {}, "ts": 0.0}
+_OI_SPURT_CACHE_TTL = 15.0  # 15 seconds TTL matching scanner poll interval
+
+
+def _get_live_oi_spurt_map():
+    """Returns mapping of symbol -> oi_change_pct from live realtime OI Spurt stream."""
+    now_ts = time.time()
+    if _oi_spurt_cache["data"] and (now_ts - _oi_spurt_cache["ts"]) < _OI_SPURT_CACHE_TTL:
+        return _oi_spurt_cache["data"]
+
+    try:
+        from oi_spurt_routes import fetch_oi_spurt
+        spurts, _, err = fetch_oi_spurt(min_pct=0.0)
+        if spurts and not err:
+            spurt_map = {
+                (s.get("symbol") or "").upper(): float(s.get("oi_change_pct", 0.0))
+                for s in spurts
+                if s.get("symbol")
+            }
+            _oi_spurt_cache["data"] = spurt_map
+            _oi_spurt_cache["ts"] = now_ts
+            return spurt_map
+    except Exception as exc:
+        logger.debug("[Premium Alerts] Failed fetching live OI spurt map: %s", exc)
+
+    return _oi_spurt_cache["data"]
+
 
 def _get_stock_buildup_and_oi(symbol: str):
-    """Reads near-month futures buildup and stock OI% change from the shared server cache."""
+    """
+    Reads live realtime Total Stock OI% change (from OI Spurt stream) and near-month futures buildup.
+    Ensures OI% matches the live Unified Master Board / OI Spurt panel rather than a stale static futures contract snapshot.
+    """
+    sym_clean = (symbol or "").upper()
+    buildup_label = "—"
+    oi_chg = None
+
+    # 1. Primary: Live Realtime Stock OI Spurt from oi_spurt_routes
+    spurt_map = _get_live_oi_spurt_map()
+    if sym_clean in spurt_map:
+        oi_chg = spurt_map[sym_clean]
+
+    # 2. Futures Buildup label from shared server cache
     try:
         import sys
         _srv = sys.modules.get("server")
@@ -499,16 +540,18 @@ def _get_stock_buildup_and_oi(symbol: str):
         if not stocks:
             snap = getattr(_srv, "_get_fut_buildup_db_snapshot", lambda: None)()
             stocks = snap.get("stocks") if snap else []
-        sym_clean = (symbol or "").upper()
+
         for s in stocks:
             if (s.get("symbol") or "").upper() == sym_clean:
                 raw_buildup = s.get("buildup") or "—"
                 buildup_label = _BUILDUP_SHORT_MAP.get(raw_buildup, raw_buildup)
-                oi_chg = s.get("oi_chg_pct")
-                return buildup_label, oi_chg
-    except Exception:
-        pass
-    return "—", None
+                if oi_chg is None:
+                    oi_chg = s.get("oi_chg_pct")
+                break
+    except Exception as exc:
+        logger.debug("[Premium Alerts] Error reading futures buildup for %s: %s", sym_clean, exc)
+
+    return buildup_label, oi_chg
 
 
 def _check_cpr_confluence(alert):
@@ -526,8 +569,12 @@ def _check_cpr_confluence(alert):
 
     cpr = None
     try:
-        from cpr_utils import get_cpr_pivots
+        from cpr_utils import get_cpr_pivots, _cpr_cache, _cpr_lock
         cpr = get_cpr_pivots(symbol)
+        if not cpr:
+            # Fallback to in-memory CPR cache even during session transition / warm-up
+            with _cpr_lock:
+                cpr = _cpr_cache.get(symbol.upper()) or _cpr_cache.get(symbol)
     except Exception as exc:
         logger.debug("[Premium Alerts] CPR lookup failed for %s: %s", symbol, exc)
 

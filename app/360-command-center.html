@@ -793,9 +793,9 @@
     }
 
     .oi-dock-panel {
-      width: 180px;
-      min-width: 180px;
-      max-width: 180px;
+      width: fit-content;
+      min-width: 215px;
+      max-width: 255px;
       background: var(--card);
       border-right: 1px solid var(--b);
       display: flex;
@@ -873,7 +873,8 @@
     .oi-dock-item {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-start;
+      gap: 8px;
       padding: 4px 6px;
       border-radius: 4px;
       background: var(--card2);
@@ -883,6 +884,58 @@
       font-family: var(--mono);
       transition: background .12s, border-color .12s, transform .1s;
       user-select: none;
+      white-space: nowrap;
+    }
+
+    .oi-dock-item .sym-info {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .oi-metrics-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 8.5px;
+      font-family: var(--mono);
+      flex-shrink: 0;
+    }
+
+    .oi-m-base {
+      color: var(--t2);
+      font-weight: 600;
+    }
+
+    .oi-pipe {
+      color: rgba(255, 255, 255, 0.2);
+      font-weight: 400;
+      padding: 0 1px;
+    }
+
+    [data-theme="light"] .oi-pipe {
+      color: rgba(0, 0, 0, 0.25);
+    }
+
+    .oi-m-tot {
+      font-weight: 700;
+      padding: 1px 3px;
+      border-radius: 2px;
+      transition: background .3s;
+    }
+    .oi-m-tot.bull { color: var(--bull); }
+    .oi-m-tot.bear { color: var(--bear); }
+    .oi-m-tot.neu { color: var(--t2); }
+
+    .oi-m-tot.val-changed {
+      animation: oiValFlash 1.6s ease-out;
+    }
+
+    @keyframes oiValFlash {
+      0% { background: rgba(56, 189, 248, 0.35); color: #38bdf8; text-shadow: 0 0 6px rgba(56, 189, 248, 0.6); }
+      100% { background: transparent; }
     }
 
     .oi-dock-item:hover {
@@ -8802,6 +8855,54 @@
       }
     } catch (e) {}
 
+    // Shared resolver for OI Spurt metrics (Base%, Total%, Delta%) between OI Scanner & OI Spurt left panel
+    function resolveOISpurtMetrics(sym, currentPct) {
+      if (!sym) return { basePct: 0, totalPct: 0, activeDelta: 0, isDeltaActive: false };
+      const _nowTs = Date.now();
+      const pct = +(currentPct || 0);
+
+      // Day-rollover guard
+      const _curDay = new Date().toDateString();
+      if (sessionStorage.getItem('ts_oi_base_date') !== _curDay) {
+        _oiSessionBaselineMap = {};
+        _oiPrevRefreshMap = {};
+        _oiDeltaHistory = {};
+        try {
+          sessionStorage.setItem('ts_oi_base_date', _curDay);
+          sessionStorage.removeItem('ts_oi_session_baselines');
+        } catch (e) {}
+      }
+
+      // 1. Session baseline: capture first-seen value for today
+      let isDirty = false;
+      if (_oiSessionBaselineMap[sym] == null && pct !== 0) {
+        _oiSessionBaselineMap[sym] = pct;
+        isDirty = true;
+      }
+      const basePct = _oiSessionBaselineMap[sym] != null ? _oiSessionBaselineMap[sym] : pct;
+      if (isDirty) {
+        try { sessionStorage.setItem('ts_oi_session_baselines', JSON.stringify(_oiSessionBaselineMap)); } catch (e) {}
+      }
+
+      // 2. Refresh delta with 60s TTL window
+      const prevPct = _oiPrevRefreshMap[sym];
+      if (prevPct != null && Math.abs(pct - prevPct) >= 0.05) {
+        const newDelta = +(pct - prevPct).toFixed(2);
+        _oiDeltaHistory[sym] = { delta: newDelta, ts: _nowTs };
+      }
+
+      const deltaEntry = _oiDeltaHistory[sym];
+      const isDeltaActive = deltaEntry && (_nowTs - deltaEntry.ts < OI_DELTA_TTL_MS);
+      const activeDelta = isDeltaActive ? deltaEntry.delta : 0;
+
+      return {
+        basePct: basePct,
+        totalPct: pct,
+        activeDelta: activeDelta,
+        isDeltaActive: isDeltaActive
+      };
+    }
+
     // Sort state
     let _cfSortCol = null;   // key string or null (default backend order)
     let _cfSortDir = -1;     // -1 = desc, +1 = asc
@@ -8972,8 +9073,6 @@
       if (emptyEl) emptyEl.style.display = 'none';
 
       // Enrich each row with true OI Spurt % (fallback to s.oi_chg_pct or global OI_SPURTS)
-      let _oiBaseDirty = false;
-      const _nowTs = Date.now();
       filtered = filtered.map(function (s) {
         var pct = (s._oiSpurtPct != null && s._oiSpurtPct !== 0) ? s._oiSpurtPct : 0;
         if (pct === 0) {
@@ -8982,36 +9081,16 @@
           pct = (sp && sp.pct) ? sp.pct : (s.oi_chg_pct || 0);
         }
 
-        // 1. Session baseline: capture first-seen value for today
-        if (_oiSessionBaselineMap[s.symbol] == null && pct !== 0) {
-          _oiSessionBaselineMap[s.symbol] = pct;
-          _oiBaseDirty = true;
-        }
-        var basePct = _oiSessionBaselineMap[s.symbol] != null ? _oiSessionBaselineMap[s.symbol] : pct;
-
-        // 2. Refresh delta with 60s TTL window
-        var prevPct = _oiPrevRefreshMap[s.symbol];
-        if (prevPct != null && Math.abs(pct - prevPct) >= 0.05) {
-          // Fresh live movement detected on this refresh!
-          var newDelta = +(pct - prevPct).toFixed(2);
-          _oiDeltaHistory[s.symbol] = { delta: newDelta, ts: _nowTs };
-        }
-
-        var deltaEntry = _oiDeltaHistory[s.symbol];
-        var isDeltaActive = deltaEntry && (_nowTs - deltaEntry.ts < OI_DELTA_TTL_MS);
-        var activeDelta = isDeltaActive ? deltaEntry.delta : 0;
+        var m = resolveOISpurtMetrics(s.symbol, pct);
 
         return Object.assign({}, s, {
-          _oiSpurtPct: pct,
-          oi_total_pct: pct,
-          oi_base_pct: basePct,
-          oi_delta_pct: activeDelta,
-          oi_is_delta_active: isDeltaActive
+          _oiSpurtPct: m.totalPct,
+          oi_total_pct: m.totalPct,
+          oi_base_pct: m.basePct,
+          oi_delta_pct: m.activeDelta,
+          oi_is_delta_active: m.isDeltaActive
         });
       });
-      if (_oiBaseDirty) {
-        try { sessionStorage.setItem('ts_oi_session_baselines', JSON.stringify(_oiSessionBaselineMap)); } catch (e) {}
-      }
 
       // Apply sort
       if (_cfSortCol) {
@@ -10701,19 +10780,49 @@
 
       listEl.innerHTML = list.map((s, i) => {
         const isTop = i < 3 && !_dockedOISearchQuery;
-        const isBull = s.pct > 0;
-        const pctCls = isBull ? 'bull' : (s.pct < 0 ? 'bear' : 'neu');
+        const m = resolveOISpurtMetrics(s.sym, s.pct);
+        const totPct = m.totalPct;
+        const isBull = totPct > 0;
+        const pctCls = isBull ? 'bull' : (totPct < 0 ? 'bear' : 'neu');
+        const totSign = totPct > 0 ? '+' : '';
+
+        const basePct = m.basePct;
+        const baseSign = basePct > 0 ? '+' : '';
+
+        const isValChanged = m.isDeltaActive && Math.abs(m.activeDelta) >= 0.05;
+
+        let deltaHtml = '—';
+        if (isValChanged) {
+          const deltaSign = m.activeDelta > 0 ? '+' : '';
+          const deltaBadgeCls = m.activeDelta > 0 ? 'cf-delta-up' : 'cf-delta-down';
+          const deltaIcon = m.activeDelta > 0 ? '▲' : '▼';
+          deltaHtml = `<span class="${deltaBadgeCls}" style="font-size:7.5px;padding:0 3px;">${deltaIcon}${deltaSign}${m.activeDelta.toFixed(2)}%</span>`;
+        } else {
+          deltaHtml = `<span class="cf-delta-flat" style="font-size:8px;">—</span>`;
+        }
+
         const isNew = !!s.isNew;
         const newBadge = isNew ? `<span style="font-size:8px;padding:1px 3px;background:var(--ylw);color:#000;font-weight:800;border-radius:2px;margin-left:2px;">NEW</span>` : '';
 
-        return `<div class="oi-dock-item ${isTop ? 'top-spurt' : ''}" onclick="selectAndFlashStock('${s.sym}')" title="Click to view ${s.sym} in Master Board">
+        return `<div class="oi-dock-item ${isTop ? 'top-spurt' : ''}" onclick="selectAndFlashStock('${s.sym}')" title="Click to view and expand ${s.sym} in PremGain (Base: ${baseSign}${basePct.toFixed(1)}% | Tot: ${totSign}${totPct.toFixed(1)}% | Delta: ${isValChanged ? (m.activeDelta > 0 ? '+' : '') + m.activeDelta.toFixed(2) + '%' : '—'})">
           <div class="sym-info">
             <span class="rank-num">${i + 1}.</span>
             <span class="sym-txt">${s.sym}${newBadge}</span>
           </div>
-          <span class="pct-badge ${pctCls}">${s.pct > 0 ? '+' : ''}${s.pct}%</span>
+          <div class="oi-metrics-wrap">
+            <span class="oi-m-base" title="Static Session Base OI%">${baseSign}${basePct.toFixed(1)}%</span>
+            <span class="oi-pipe">|</span>
+            <span class="oi-m-tot ${pctCls} ${isValChanged ? 'val-changed' : ''}" title="Dynamic Total OI%">${totSign}${totPct.toFixed(1)}%</span>
+            <span class="oi-pipe">|</span>
+            <span class="oi-m-delta" title="Dynamic Refresh Delta (60s TTL)">${deltaHtml}</span>
+          </div>
         </div>`;
       }).join('');
+
+      // Record current total values for next refresh cycle's delta comparison
+      list.forEach(function (s) {
+        _oiPrevRefreshMap[s.sym] = s.pct;
+      });
     }
 
     function selectAndFlashStock(sym) {
@@ -10721,22 +10830,14 @@
       if (window.innerWidth < 768) {
         const panel = document.getElementById('oi-dock-panel');
         const btn = document.getElementById('btn-toggle-oi-dock');
+        const backdrop = document.getElementById('oi-dock-backdrop');
         if (panel) panel.classList.remove('open-mobile');
         if (btn) btn.classList.remove('on');
+        if (backdrop) backdrop.style.display = 'none';
       }
-      if (_activeAlertTab === 'oi_heatmap') {
-        selectOIHeatmapSymbol(sym);
+      if (typeof focusStockInPremGain === 'function') {
+        focusStockInPremGain(sym);
       }
-      // If stock not found in current table rows, switch filter to 'all'
-      const rows = Array.from(document.querySelectorAll('#board-rows tr'));
-      const found = rows.some(r => r.cells[1] && r.cells[1].textContent.toUpperCase().includes(sym.toUpperCase()));
-      if (!found && typeof fil === 'function') {
-        const allBtn = document.querySelector('.fb button:first-child');
-        if (allBtn) fil('all', allBtn);
-      }
-      setTimeout(() => {
-        flashSymbolInBoard(sym);
-      }, 60);
     }
 
     /* ══ OI HEATMAP TAB ENGINE (ALERT FEED) ══ */

@@ -1,4 +1,83 @@
 
+## 2026-11-17 — ⚡ Fix PremGain Outward Alerts: Live Realtime Stock OI Spurt & Dynamic Credential Reload
+
+**Session Goal:** Resolve root cause preventing PremGain CPR-aligned option spike alerts from dispatching to Telegram and Discord by synchronizing the OI% guard with the live realtime Stock OI Spurt stream and adding dynamic credential loading.
+
+**Files Changed:**
+- `app/backend/option_gainers_alerts.py`
+- `app/backend/agents/alert_dispatch_agent.py`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:**
+- Audited `app/backend/agents/alert_dispatch_agent.py` and extended the existing `AlertDispatchAgent` rather than creating a new agent. Added `_ensure_credentials()` dynamic environment reload and tuned symbol cooldown from 300s to 120s.
+
+**Changes Applied:**
+- **Live Realtime Stock OI Spurt & CPR Resilience (`app/backend/option_gainers_alerts.py`):**
+  - Replaced stale single near-month futures contract cache lookup in `_get_stock_buildup_and_oi()` with live realtime `fetch_oi_spurt(min_pct=0.0)` stream mapping.
+  - Cached live spurt lookup with a 15-second TTL matching the scanner poll cycle.
+  - Ensures the evaluated `oi_chg_pct` reflects the actual Total Stock OI Spurt (e.g., DELHIVERY `+14.9%`, ANGELONE `+32.6%`, ASHOKLEY `+32.4%`, MAHABANK `+22.4%`) displayed in the UI, eliminating false suppression.
+  - Added session transition fallback in `_check_cpr_confluence` to prevent alert drops during early-morning CPR warming.
+- **Dynamic Credential Reloading & Cooldown Tuning (`app/backend/agents/alert_dispatch_agent.py`):**
+  - Added `_ensure_credentials()` to dynamically verify and reload Telegram Bot Token, Chat ID, and Discord Webhook URL from `.env` on every dispatch cycle.
+  - Reduced symbol-level cooldown for PremGain moves from 300s (5 min) to 120s (2 min) so subsequent breakout strikes can deliver updates while still preventing rapid-fire duplicate spam.
+  - Added transparent logging (`🚀 DISPATCHED` / `⏸️ OI% Guard suppressed`) detailing live Stock OI% and CPR status for full observability.
+
+---
+
+
+**Session Goal:** Eliminate excessive whitespace between stock symbols and OI metrics by switching to tight `gap: 8px` alignment and dynamic `fit-content` panel width (215px–255px).
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Changes Applied:**
+- **Compact Alignment (`.oi-dock-item`):**
+  - Replaced `justify-content: space-between` with `justify-content: flex-start; gap: 8px;` so metrics sit directly adjacent to ticker symbols with a minimal, uniform gap.
+- **Dynamic Width (`.oi-dock-panel`):**
+  - Replaced fixed `275px` width with `width: fit-content; min-width: 215px; max-width: 255px;`, dynamically hugging contents and returning space to the Master Board table and charts.
+
+---
+
+## 2026-11-17 — 📊 OI Spurt Left Panel: Single-Row View (`BASE% | Total% | Delta%`) & Dynamic Width
+
+**Session Goal:** Refactor left docked OI Spurt panel items into a single-row view formatting metrics as `BASE% | Total% | Delta%` with dynamic panel width (275px) and refresh pulse highlighting.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Changes Applied:**
+- **Single-Row Layout & Typography (`app/360-command-center.html`):**
+  - Updated `.oi-dock-item` to a clean single horizontal row: `[Rank.] [Symbol]` on the left and `BASE% | Total% | Delta%` on the right.
+  - Formatted metrics with explicit `|` divider (`.oi-pipe`).
+  - `Base%` remains static and steady (`.oi-m-base`).
+  - `Total%` dynamically reflects live total OI surge and triggers highlight animation (`.val-changed` / `oiValFlash`) upon refresh changes.
+  - `Delta%` renders live directional pill badges (`cf-delta-up` / `cf-delta-down`) or flat `—`.
+  - Adjusted desktop `.oi-dock-panel` width to `275px` to comfortably accommodate the single row without wrapping or truncation.
+
+---
+
+## 2026-11-17 — 📊 OI Spurt Left Panel: Full Parity with OI Scanner (OI Base%, OI Total%, OI Δ%)
+
+**Session Goal:** Enhance the left docked OI Spurt panel to display session Base OI%, current Total OI%, and active live Delta% matching the OI Scanner tab, using a synchronized shared metrics resolver.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Changes Applied:**
+- **Shared State & Metrics Resolver (`resolveOISpurtMetrics`):**
+  - Unified session baseline capture (`_oiSessionBaselineMap`), refresh delta tracking (`_oiDeltaHistory` with 60s active TTL), and day-rollover handling across both `renderDockedOISpurt` and `_renderCfTable`.
+- **Card UI Ergonomics (`app/360-command-center.html`):**
+  - Increased desktop docked panel width from `180px` to `205px` for optimal typography and breathing room.
+  - Updated `.oi-dock-item` to a clean 2-tier card layout:
+    - Line 1: Rank, Symbol, and current **OI Total%** badge.
+    - Line 2: Session **OI Base%** and dynamic **OI Δ%** badge (`cf-delta-up` / `cf-delta-down` / flat `—`).
+  - Synced click action to call `focusStockInPremGain(sym)` with mobile drawer dismissal.
+
+---
+
 ## 2026-11-17 — 🛡️ PremGain Alerts: OI% Guard Filter (Telegram & Discord Only)
 
 **Session Goal:** Add OI% Guard to PremGain alert dispatch — only send to Telegram & Discord when abs(Stock OI% change) > 5%. Does NOT affect alert generation, UI display, or DB storage.

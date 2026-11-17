@@ -6,6 +6,7 @@ Enforces cross-scanner deduplication, symbol cooldowns, and high-conviction prio
 
 import logging
 import queue
+import threading
 import time
 from typing import Any, Dict, Optional
 from .base_agent import BaseAgent
@@ -34,6 +35,7 @@ class AlertDispatchAgent(BaseAgent):
         self.discord_webhook_url = (discord_webhook_url or "").replace('discordapp.com', 'discord.com') or None
         self.cooldown_seconds = cooldown_seconds
         self.enforce_market_hours = enforce_market_hours
+        self._explicit_credentials = (telegram_token is not None or telegram_chat_id is not None or discord_webhook_url is not None)
         self.symbol_last_alert: Dict[str, float] = {}  # symbol -> timestamp of last dispatch
         self.dispatched_alerts: Dict[str, Any] = {}
         self.alerts_dispatched_count = 0
@@ -131,8 +133,8 @@ class AlertDispatchAgent(BaseAgent):
         last_time = self.symbol_last_alert.get(cooldown_key, 0.0)
         elapsed = now - last_time
 
-        # Cooldown duration: 300s (5m) per symbol for PremGain moves, default for predictions
-        cooldown_dur = 300.0 if is_premgain else self.cooldown_seconds
+        # Cooldown duration: 120s (2m) per symbol for PremGain moves, default for predictions
+        cooldown_dur = 120.0 if is_premgain else self.cooldown_seconds
 
         # Priority Escalation: High conviction prediction (>= 85%) bypasses cooldown
         bypass_cooldown = is_prediction and conviction >= 85
@@ -148,8 +150,8 @@ class AlertDispatchAgent(BaseAgent):
             oi_chg_pct = payload.get("oi_chg_pct")
             if oi_chg_pct is not None and abs(float(oi_chg_pct)) <= 5.0:
                 self.alerts_suppressed_count += 1
-                logger.debug(
-                    f"[{self.name}] OI% Guard suppressed {symbol} "
+                logger.info(
+                    f"[{self.name}] ⏸️ OI% Guard suppressed {symbol} "
                     f"(oi_chg_pct={oi_chg_pct:.1f}%, threshold=±5%)"
                 )
                 return
@@ -166,13 +168,16 @@ class AlertDispatchAgent(BaseAgent):
             "timestamp": now,
         }
 
-        # Dispatch via Telegram if credentials available
-        if self.telegram_token and self.telegram_chat_id:
-            self._send_telegram(formatted_msg)
+        # Dynamically reload credentials if uninitialized or refreshed
+        self._ensure_credentials()
 
-        # Dispatch via Discord webhook if configured
+        # Dispatch via Telegram if credentials available (non-blocking)
+        if self.telegram_token and self.telegram_chat_id:
+            threading.Thread(target=self._send_telegram, args=(formatted_msg,), daemon=True).start()
+
+        # Dispatch via Discord webhook if configured (non-blocking)
         if self.discord_webhook_url:
-            self._send_discord(formatted_msg)
+            threading.Thread(target=self._send_discord, args=(formatted_msg,), daemon=True).start()
 
         # Broadcast over Socket.IO if attached
         if self.socketio:
@@ -181,7 +186,7 @@ class AlertDispatchAgent(BaseAgent):
             except Exception as e:
                 logger.error(f"[{self.name}] Error broadcasting over Socket.IO: {e}")
 
-        logger.info(f"[{self.name}] DISPATCHED ALERT for {symbol} (Conviction: {conviction}%, Topic: {topic})")
+        logger.info(f"[{self.name}] 🚀 DISPATCHED ALERT for {symbol} | OI: {payload.get('oi_chg_pct')}% (Conviction: {conviction}%, Topic: {topic})")
 
     def _format_telegram_message(self, topic: str, payload: Dict[str, Any]) -> str:
         """Format rich markdown text for Telegram notifications."""
@@ -292,6 +297,32 @@ class AlertDispatchAgent(BaseAgent):
             f"*Time:* `{payload.get('time', time.strftime('%H:%M:%S'))} IST`",
         ]
         return "\n".join(lines)
+
+    def _ensure_credentials(self):
+        """Dynamically reloads credentials from .env if uninitialized or rotated."""
+        if self._explicit_credentials:
+            return
+        if not self.telegram_token or not self.telegram_chat_id or not self.discord_webhook_url:
+            try:
+                import os
+                from dotenv import load_dotenv
+                backend_dir = os.path.dirname(os.path.abspath(__file__))
+                candidates = [
+                    os.path.normpath(os.path.join(backend_dir, '../../../.env')),
+                    os.path.normpath(os.path.join(backend_dir, '../../.env')),
+                    os.path.normpath(os.path.join(os.getcwd(), '.env')),
+                ]
+                for p in candidates:
+                    if os.path.isfile(p):
+                        load_dotenv(p, override=True)
+                if not self.telegram_token:
+                    self.telegram_token = os.environ.get('TELEGRAM_BOT_TOKEN', '').strip() or None
+                if not self.telegram_chat_id:
+                    self.telegram_chat_id = os.environ.get('TELEGRAM_CHAT_ID', '').strip() or None
+                if not self.discord_webhook_url:
+                    self.discord_webhook_url = (os.environ.get('DISCORD_WEBHOOK_URL', '').strip() or '').replace('discordapp.com', 'discord.com') or None
+            except Exception as e:
+                logger.debug(f"[{self.name}] _ensure_credentials error: {e}")
 
     def _send_telegram(self, text: str):
         """Internal helper to dispatch text to Telegram Bot API."""
