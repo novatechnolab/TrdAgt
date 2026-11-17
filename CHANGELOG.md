@@ -4134,3 +4134,82 @@ On mobile (< 767px), `.right-dock-wrap` is `position: absolute; right: 0; width:
   - Left pane displays the full Option Contracts list with strike badges, flow prices, and gain % badges.
   - Right pane mounts the live Candlestick & CPR chart with canvas `#ichart-canvas-${s.sym}`, levels (PDH, PDL, TC, PIV, BC), 5m/15m timeframe toggles, zoom in/out, and APEX dashboard popout.
 - **Verification:** Node.js validated all 5 script blocks (0 errors). File intact at 16,065 lines.
+
+---
+
+## 2026-11-17 — NiftyOI Tab: Mobile-Friendly Responsive Layout + Market Profiler Desktop Sizing
+
+**Session Goal:** Make the NiftyOI tab fully device-agnostic; give Market Profiler larger space on laptop/desktop.
+
+**Files Changed:**
+- `app/360-command-center.html`
+
+**Changes Summary:**
+
+### Market Profiler Pane — Desktop Sizing
+- Increased `#noi-mp-pane` initial width: `340px → 420px`, `min-width: 260px → 280px` (JS inline style at split-pane creation)
+- ResizeObserver now dynamically sets MP pane width based on actual container width:
+  - `< 1024px` (narrow/tablet/mobile): stacks vertically, `width:100%`
+  - `1024–1279px` (mid-desktop): `flex: 0 0 360px`, `min-width: 260px`
+  - `≥ 1280px` (large desktop): `flex: 0 0 420px`, `min-width: 280px`
+
+### New CSS Media Queries Added (`.noi-*` namespace)
+- **`@media (min-width:1024px) and (max-width:1279px)`** — mid-desktop cap: `#noi-mp-pane { flex: 0 0 360px !important }`
+- **`@media (min-width:1280px)`** — large desktop: `#noi-mp-pane { flex: 0 0 420px !important }`
+- **`@media (max-width:767px)`** (mobile) — comprehensive mobile overrides:
+  - `.mp-card-head`: `min-height:48px`, `flex-wrap:wrap`, proper padding
+  - `.mp-badge`, `.noi-mp-badge`: `min-height:28px`, `padding:4px 10px`, touch-safe
+  - `#noi-mp-pane`: border-top separator, full-width padding
+  - `.noi-mp-charts-row`: 1-col stack, `height:80px` canvases
+  - `.noi-mp-book-grid`: readable `font-size:9px`
+  - `#oi-spurt-panel`: `max-width:100%` (no overflow clipping)
+  - `.noi-refresh-bar button`: `min-height:44px` touch targets
+- **`@media (min-width:768px) and (max-width:1023px)`** (tablet) — tablet-specific:
+  - `#noi-mp-pane`: border-top separator when stacked
+  - `.noi-mp-grid`: 2-col layout (1fr 1fr) instead of single col
+  - `.noi-mp-charts-row`: 3-col retained on tablet
+  - `.noi-tab`: `min-height:40px` touch targets
+  - `.noi-heatmap-wrap`: `overflow-x:auto` guaranteed on tablet
+
+**Agentic Architecture Note:** CSS-only responsive changes — no agent code touched.
+
+---
+
+## 2026-11-18 — NiftyOI Tab: Mobile Overflow Fix + Market Profiler Stat Row Wrapping Fix
+
+**Session Goal:** Fix mobile pane overflow, fix CVD/TICKS + ASK QTY wrapping onto new row on desktop.
+
+**Files Changed:**
+- `app/360-command-center.html`
+
+**Changes Summary:**
+
+### Fix 1 — Desktop MP Stat Row: prevent TICKS / ASK QTY wrapping
+- `.noi-mp-stat-row`: `gap:14px→6px`, `flex-wrap:wrap→nowrap`
+- `.noi-mp-stat-item`: added `min-width:0; flex:1` so items shrink proportionally
+- `.noi-mp-stat-label`: `font-size:7.5px→7px`, `letter-spacing:.8px→.5px`, added `white-space:nowrap; overflow:hidden; text-overflow:ellipsis`
+- `.noi-mp-stat`: `font-size:15px→12px`, added `white-space:nowrap`
+- Mobile override (`≤767px`): reverts `flex-wrap:nowrap→wrap !important`, `gap:6px→10px`, each stat-item gets `min-width:55px` so they lay out in a 2×2 grid naturally
+
+### Fix 2 — Mobile Column-Stack Overflow
+- **Root cause:** `area.style.cssText += ';display:flex;overflow:hidden;padding:0;'` set `overflow:hidden` permanently via JS inline style, which overrode CSS `overflow-y:auto` on mobile column-stack, clipping the stacked data+mp panes
+- **Fix (ResizeObserver):** When `isNarrow`: `area.style.overflow = 'auto'` + `area.style.overflowX = 'hidden'` → content can now scroll vertically; when wide: restores `overflow:hidden`
+- Added `dp.style.maxWidth = '100%'` and `dp.style.padding` responsive setting
+
+### Fix 3 — Mobile MP Pane Padding & Overflow Guard
+- ResizeObserver: when narrow: `mp.style.padding = '10px 10px 16px'`, `mp.style.overflowX = 'hidden'`, `mp.style.boxSizing = 'border-box'`, `mp.style.maxWidth = '100%'`
+- CSS `@media (max-width:767px)`: `.noi-top-grid, .noi-col-left, .noi-col-right { max-width:100%; overflow-x:hidden; box-sizing:border-box }` and `#noi-data-pane { max-width:100%; box-sizing:border-box }` to prevent layer cards from causing horizontal page bleed
+
+**Agentic Architecture Note:** CSS + JS layout only — no agent/backend code touched.
+
+---
+
+## 2026-11-18 (cont.) — NiftyOI Mobile: Critical dp flex:1 overflow fix
+
+**Root Cause Identified:** `noi-data-pane` retained `flex:1` in column/mobile mode (ResizeObserver never overrode it). In a column-flex with `overflow-y:visible`, the data pane filled the full content area height while its content bled below, visually overlapping the mp-pane's "📊 Market Profiler" sec-head and OI VS VOLUME chart — causing the "MARKET PROFILER" text to appear inside the stat-strip area on mobile.
+
+**Files Changed:** `app/360-command-center.html`
+
+**Fix:**
+- **JS ResizeObserver:** Added `dp.style.flex = isNarrow ? '0 0 auto' : '1'` → when narrow/column mode, dp takes only its natural content height, allowing content area to scroll cleanly over dp+mp total height with no bleed
+- **CSS guard (`@media ≤1023px`):** Added `#noi-data-pane { flex: 0 0 auto !important }` as belt-and-suspenders reinforcement

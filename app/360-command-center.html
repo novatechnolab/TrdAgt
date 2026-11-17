@@ -15075,10 +15075,10 @@
     .noi-mp-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
     .noi-mp-panel { background:rgba(16,32,65,0.65); border:1px solid #1e335d; border-radius:8px; padding:10px 12px; display:flex; flex-direction:column; gap:7px; position:relative; min-width:0; }
     .noi-mp-panel-title { font-size:8px; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:1px; border-bottom:1px solid rgba(30,51,93,.5); padding-bottom:5px; margin-bottom:2px; }
-    .noi-mp-stat-row { display:flex; gap:14px; flex-wrap:wrap; }
-    .noi-mp-stat-item { display:flex; flex-direction:column; gap:2px; }
-    .noi-mp-stat-label { font-size:7.5px; font-weight:600; color:#64748b; letter-spacing:.8px; text-transform:uppercase; }
-    .noi-mp-stat { font-size:15px; font-weight:700; color:#ffffff; font-family:'IBM Plex Mono',monospace; line-height:1.15; }
+    .noi-mp-stat-row { display:flex; gap:6px; flex-wrap:nowrap; }
+    .noi-mp-stat-item { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1; }
+    .noi-mp-stat-label { font-size:7px; font-weight:600; color:#64748b; letter-spacing:.5px; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .noi-mp-stat { font-size:12px; font-weight:700; color:#ffffff; font-family:'IBM Plex Mono',monospace; line-height:1.2; white-space:nowrap; }
     .noi-mp-stat.noi-mp-bull { color:#22c55e; } .noi-mp-stat.noi-mp-bear { color:#f43f5e; }
     .noi-mp-badge { display:inline-block; padding:1px 6px; border-radius:3px; font-size:8px; font-weight:700; font-family:'IBM Plex Mono',monospace; letter-spacing:.4px; }
     .noi-b-bull { background:rgba(34,197,94,.18); color:#22c55e; border:1px solid rgba(34,197,94,.3); }
@@ -15240,6 +15240,7 @@
         overflow-x: hidden !important;
       }
       #noi-data-pane {
+        flex: 0 0 auto !important;
         height: auto !important;
         min-height: 0 !important;
         overflow-y: visible !important;
@@ -15336,12 +15337,21 @@
       .noi-mp-grid { grid-template-columns: 1fr !important; }
       .noi-mp-charts-row { grid-template-columns: 1fr !important; }
       .noi-mp-panel { padding: 8px 10px; }
+      /* On mobile: allow stat row to wrap (screen too narrow for 4-item nowrap) */
+      .noi-mp-stat-row { flex-wrap: wrap !important; gap: 10px !important; }
+      .noi-mp-stat-item { flex: 0 0 auto !important; min-width: 55px; }
       .noi-mp-stat { font-size: 13px; }
+      .noi-mp-stat-label { font-size: 7.5px !important; }
       .noi-mp-badge { font-size: 9px; padding: 2px 7px; }
       .noi-mp-book-grid { font-size: 8px; }
       .noi-mp-chart-canvas { height: 65px; }
       .mp-card-head { flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
       .mp-card-head .ibtn { min-height: 44px; min-width: 44px; padding: 6px 12px; font-size: 11px; }
+      /* Prevent layer cards from overflowing viewport width */
+      .noi-top-grid, .noi-col-left, .noi-col-right { max-width: 100%; overflow-x: hidden; box-sizing: border-box; }
+      .noi-layer-card { max-width: 100%; box-sizing: border-box; }
+      /* Data pane: no horizontal overflow bleed */
+      #noi-data-pane { max-width: 100%; box-sizing: border-box; }
 
       /* Conviction slider */
       .noi-slider-wrap { height: 7px; margin: 8px 0 5px; }
@@ -15381,6 +15391,93 @@
       .noi-stat-strip { grid-template-columns: repeat(3, 1fr); }
       .noi-hm-table { font-size: 8px; min-width: 480px; }
       .noi-mp-charts-row { grid-template-columns: 1fr 1fr 1fr !important; }
+    }
+
+    /* ── Mid-desktop cap (1024–1279px): reduce MP pane to 360px so chain gets space ── */
+    @media (min-width: 1024px) and (max-width: 1279px) {
+      #noi-mp-pane {
+        flex: 0 0 360px !important;
+        min-width: 260px !important;
+      }
+    }
+
+    /* ── Large desktop (≥1280px): full 420px MP pane ── */
+    @media (min-width: 1280px) {
+      #noi-mp-pane {
+        flex: 0 0 420px !important;
+        min-width: 280px !important;
+      }
+    }
+
+    /* ── Market Profiler pane: mobile touch targets & layout polish ── */
+    @media (max-width: 767px) {
+      /* MP header card */
+      .mp-card-head {
+        min-height: 48px !important;
+        padding: 10px 12px !important;
+        gap: 10px !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+      }
+      /* Sym title + badge row */
+      .mp-sym-title { font-size: 15px !important; }
+      .mp-ltp { font-size: 15px !important; }
+      /* Badges: larger tap area */
+      .mp-badge, .noi-mp-badge {
+        padding: 4px 10px !important;
+        font-size: 10px !important;
+        min-height: 28px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+      }
+      /* Profiler stat numbers: readable on small screens — wrap allowed on mobile */
+      .noi-mp-stat { font-size: 13px !important; }
+      .noi-mp-stat-label { font-size: 7.5px !important; }
+      /* Market Profiler pane when stacked: add readable padding */
+      #noi-mp-pane {
+        padding: 10px 10px 16px !important;
+        border-top: 1px solid rgba(255,255,255,0.1) !important;
+        border-left: none !important;
+      }
+      /* Charts: 1-col stack with taller canvas on mobile */
+      .noi-mp-charts-row { grid-template-columns: 1fr !important; gap: 6px !important; }
+      .noi-mp-chart-canvas { height: 80px !important; }
+      /* Order book: readable font */
+      .noi-mp-book-grid { font-size: 9px !important; }
+      .noi-mp-bh { font-size: 8.5px !important; }
+      /* OI Spurt left panel: full width on mobile, horizontal scroll */
+      #oi-spurt-panel {
+        max-width: 100% !important;
+        width: 100% !important;
+        flex-shrink: 0 !important;
+      }
+      /* Refresh bar buttons: 44px touch target */
+      .noi-refresh-bar button {
+        min-height: 44px !important;
+        min-width: 60px !important;
+        padding: 8px 14px !important;
+        touch-action: manipulation !important;
+      }
+    }
+
+    /* ── Tablet (768–1023px): MP pane stacks below, give it proper proportions ── */
+    @media (min-width: 768px) and (max-width: 1023px) {
+      #noi-mp-pane {
+        padding: 10px 12px 14px !important;
+        border-top: 1px solid rgba(255,255,255,0.1) !important;
+        border-left: none !important;
+      }
+      /* Charts row: 3-col still fits on tablet landscape */
+      .noi-mp-charts-row { grid-template-columns: 1fr 1fr 1fr !important; }
+      /* Market Profiler panel grid: 2-col on tablet */
+      .noi-mp-grid { grid-template-columns: 1fr 1fr !important; }
+      /* Stat numbers slightly larger on tablet */
+      .noi-mp-stat { font-size: 14px !important; }
+      /* Tab bar: tap-safe on tablet */
+      .noi-tab { padding: 8px 12px !important; min-height: 40px !important; }
+      /* OI heatmap: allow horizontal scroll on tablet */
+      .noi-heatmap-wrap { overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; }
+      .noi-hm-table { min-width: 580px !important; }
     }
 
   </style>
@@ -16046,13 +16143,13 @@
       if (!area.dataset.splitBuilt) {
         area.dataset.splitBuilt = '1';
         area.innerHTML = ''; // P1: clear any prior children (loading/error) before building split-pane
-        area.style.cssText += ';display:flex;overflow:hidden;padding:0;';
+        area.style.cssText += ';display:flex;overflow:hidden;padding:0;'; // initial hidden; RO corrects per viewport
         const dp = document.createElement('div');
         dp.id = 'noi-data-pane';
         dp.style.cssText = 'flex:1;min-width:0;overflow-y:auto;padding:6px 8px 12px;';
         const mp = document.createElement('div');
         mp.id = 'noi-mp-pane';
-        mp.style.cssText = 'flex:0 0 340px;min-width:260px;overflow-y:auto;border-left:1px solid rgba(255,255,255,0.08);padding:6px 8px 12px;';
+        mp.style.cssText = 'flex:0 0 420px;min-width:280px;overflow-y:auto;border-left:1px solid rgba(255,255,255,0.08);padding:6px 8px 12px;';
         mp.innerHTML = mpHtml || '';
         area.appendChild(dp);
         area.appendChild(mp);
@@ -16063,18 +16160,34 @@
               const w = e.contentRect.width;
               const isNarrow = w < 1024;
               area.style.flexDirection = isNarrow ? 'column' : 'row';
+              // NOI-MOBILE-FIX: when stacked vertically, the content area must scroll
+              // (JS inline overflow:hidden clips column-stacked content on mobile)
+              area.style.overflow = isNarrow ? 'auto' : 'hidden';
+              area.style.overflowX = isNarrow ? 'hidden' : '';
               if (dp) {
+                // KEY FIX: in column mode dp must NOT flex:1 (fills full height → content bleeds into mp-pane below)
+                dp.style.flex = isNarrow ? '0 0 auto' : '1';
                 dp.style.height = isNarrow ? 'auto' : '100%';
                 dp.style.overflowY = isNarrow ? 'visible' : 'auto';
+                dp.style.minWidth = '0';
+                dp.style.maxWidth = '100%';
+                dp.style.padding = isNarrow ? '6px 8px 0' : '6px 8px 12px';
               }
               if (mp) {
-                mp.style.flex = isNarrow ? 'none' : '0 0 340px';
+                // Responsive MP pane width: 420px on wide desktop, 360px on mid-desktop
+                const mpFlex = isNarrow ? 'none' : (w < 1280 ? '0 0 360px' : '0 0 420px');
+                const mpMinW = isNarrow ? '0' : (w < 1280 ? '260px' : '280px');
+                mp.style.flex = mpFlex;
                 mp.style.width = isNarrow ? '100%' : '';
-                mp.style.minWidth = isNarrow ? '0' : '260px';
+                mp.style.minWidth = mpMinW;
+                mp.style.maxWidth = isNarrow ? '100%' : '';
                 mp.style.height = isNarrow ? 'auto' : '100%';
                 mp.style.overflowY = isNarrow ? 'visible' : 'auto';
+                mp.style.overflowX = 'hidden';
                 mp.style.borderLeft = isNarrow ? 'none' : '1px solid rgba(255,255,255,0.08)';
                 mp.style.borderTop = isNarrow ? '1px solid rgba(255,255,255,0.08)' : 'none';
+                mp.style.padding = isNarrow ? '10px 10px 16px' : '6px 8px 12px';
+                mp.style.boxSizing = 'border-box';
               }
             }
           });
