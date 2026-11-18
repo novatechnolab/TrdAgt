@@ -1,4 +1,96 @@
 
+## 2026-11-18 — 🌓 PremGain Expanded View Dual Theme Support (Light & Dark)
+
+**Session Goal:** Ensure the inline expanded option contracts pane and chart subrow in the PremGain tab seamlessly support both Light and Dark themes, resolving the unadapted dark background and unreadable text when running in Light mode.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:**
+- Pure presentation and CSS theming refinement. No backend or agent files modified.
+
+**Changes Applied:**
+- **Replaced Hardcoded Backgrounds:**
+  - `.contracts-subrow`: Replaced hardcoded `rgba(0,0,0,0.35)` with semantic `var(--chart-subrow)` (`#0c1932` dark / `#f8fafc` light).
+  - `.premgain-expanded-wrap`: Replaced `rgba(4,9,22,0.45)` with `var(--card)` (`#102041` dark / `#ffffff` light).
+  - `.premgain-contracts-pane`: Replaced `rgba(10,18,38,0.25)` with `var(--card2)` (`#14284e` dark / `#f1f5f9` light).
+  - `.premgain-pane-hdr`: Replaced `rgba(255,255,255,0.02)` with `var(--th-bg)`.
+  - `.option-card`: Replaced hardcoded translucent border with `var(--b)` and hover with `var(--row-hover)`.
+- **Light Theme Fine-Tuning (`[data-theme="light"]`):**
+  - High-contrast text: `#0f172a` for strike prices and LTP; `#475569` for flow and headers.
+  - Option badges: Crisp green border/text for CE (`#15803d`) and red for PE (`#b91c1c`).
+  - Gain badges: Ergonomic pastel pills for `.gain-up`, `.gain-rocket`, `.gain-fire`, and `.gain-stale` with clear typography and no harsh glow.
+  - Layer tags: `#d97706` for gold opening strikes, `#0284c7` for runner strikes.
+- **Verification:** All 3 script blocks pass `node --check` ✅
+
+---
+
+## 2026-11-18 — 🎨 Hot Panel Directional Color Tints (Bullish Green / Bearish Red)
+
+**Session Goal:** Implement light directional color highlighting on Hot Panel stream cards (emerald green for CE / bullish, rose red for PE / bearish) to give immediate visual recognition of market flow momentum.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:**
+- No agent or backend files modified. Pure frontend presentation styling.
+
+**Changes Applied:**
+- **CSS Classes Added:**
+  - `.hot-card.bullish`: Light emerald tint (`rgba(16, 185, 129, 0.07)`), subtle green border (`rgba(16, 185, 129, 0.28)`), and solid 3.5px emerald left border (`var(--bull)`).
+  - `.hot-card.bearish`: Light rose tint (`rgba(244, 63, 94, 0.07)`), subtle red border (`rgba(244, 63, 94, 0.28)`), and solid 3.5px rose left border (`var(--bear)`).
+  - CPR-confirmed cards receive an enhanced 4.5px left border accent.
+- **Card Builder Updated:** `_buildHotCard()` tags each card container with `${cardDirCls}` (`bullish` vs `bearish`), providing instant visual distinction between call-dominated and put-dominated surges.
+- Verified all inline script blocks pass `node --check` ✅
+
+---
+
+## 2026-11-18 — ⚡ Hot Panel Stream-Only Architecture & Latest 500 Buffer Cap
+
+**Session Goal:** Streamline PremGain Hot Panel into a pure real-time stream feed of the latest 500 alerts (newest-first) and eliminate redundant PAIR grouping, delegating full-day search and archive inspection exclusively to the Prem Spikes tab.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:**
+- No agent or backend files modified. Pure frontend presentation optimization.
+
+**Changes Applied:**
+- **Removed PAIR Mode & Toggle:** Removed `hot-group-toggle-pg` header button, `_hotPanelMode`, `_toggleHotGroupMode`, and `_buildPairedHotCard`.
+- **Stream-Only 500-Item Cap:** `renderPremHotPanel` now slices `displayAlerts.slice(0, 500)`, capping DOM nodes to 500 cards for instant rendering, smooth scrolling, and zero click latency.
+- **Header Alert Counter:** Displays `${hotSlice.length} / ${displayAlerts.length} ALERTS` (e.g. `500 / 12465 ALERTS`), clearly distinguishing the rendered live window from the full session total.
+- **Prem Spikes Tab Intact:** The underlying `PREM_ALERTS` buffer and the Prem Spikes tab retain all full-session alerts (12,000+) for complete historical filtering and symbol search.
+- **Syntax Check:** Verified all inline script blocks pass `node --check` ✅
+
+---
+
+## 2026-11-18 — 🚀 Hot Panel Option B: Remove Inline Expansion from PAIR Mode
+
+**Session Goal:** Eliminate accordion/inline alert expansion from PAIR mode cards to fix click lag and board bulkiness. Card click now does one instant operation only: `focusStockInPremGain(sym)`. Prem Spikes tab with search is the designated tool for per-stock full alert review.
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:**
+- No agent code touched. Pure frontend JS/HTML change.
+
+**Changes Applied:**
+- **`toggleHotPairedCard`:** Simplified to call only `focusStockInPremGain(sym)` — removed `_hotPanelExpandedSym` toggle and `renderPremHotPanel()` re-render on click. Card click is now instant (zero DOM rebuild).
+- **`_buildPairedHotCard`:** Removed all expansion state logic (`_hotPanelExpandedSym`, `isExpanded`, `expandedAlertsHtml`, the full accordion HTML block of ~40 lines). Footer now shows plain `N alerts` count in muted color (no expand arrow).
+- **Call site (line ~7492):** Updated `title` tooltip to reflect new UX — "Click to open chart for X (N alerts — search Prem Spikes for full list)".
+- **Stale refs:** Verified zero remaining references to `_hotPanelExpandedSym`, `expandedAlertsHtml`, or the collapsed/expanded arrow logic.
+- All 3 inline script blocks pass `node --check` ✅
+
+**Performance Impact:**
+- PAIR mode card click: was 2 operations (focusStockInPremGain + renderPremHotPanel rebuild of 215 cards). Now: 1 instant operation only.
+- PAIR mode render: was building 215 cards + potentially 100s of expanded alert rows. Now: 215 compact cards only.
+
+---
+
 ## 2026-11-17 — ⚡ Fix PremGain Outward Alerts: Live Realtime Stock OI Spurt & Dynamic Credential Reload
 
 **Session Goal:** Resolve root cause preventing PremGain CPR-aligned option spike alerts from dispatching to Telegram and Discord by synchronizing the OI% guard with the live realtime Stock OI Spurt stream and adding dynamic credential loading.
@@ -4213,3 +4305,111 @@ On mobile (< 767px), `.right-dock-wrap` is `position: absolute; right: 0; width:
 **Fix:**
 - **JS ResizeObserver:** Added `dp.style.flex = isNarrow ? '0 0 auto' : '1'` → when narrow/column mode, dp takes only its natural content height, allowing content area to scroll cleanly over dp+mp total height with no bleed
 - **CSS guard (`@media ≤1023px`):** Added `#noi-data-pane { flex: 0 0 auto !important }` as belt-and-suspenders reinforcement
+
+
+---
+
+## 2026-11-18 (cont.) — Fix: Hot Panel Stale Alert Freeze at 200 Cap
+
+- **Date:** 2026-11-18
+- **Session Goal:** Resolve why CIPLA (and subsequent symbols) had no alerts displayed in the PremGain Hot Panel despite active triggers in the backend.
+- **Root Cause:** In `app/360-command-center.html`, `renderPremHotPanel()` cached `_hotPanelSortedAlerts` with the condition `if (!_hotPanelSortedAlerts || currentLen !== _hotPanelAlertsLen)`. Once `PREM_ALERTS` reached its `slice(0, 200)` cap in the morning (~09:25 AM), `currentLen` stayed at 200 permanently. `fetchPremSpikes()` never invalidated the cache when new alerts arrived (`added > 0`), causing the Hot Panel to display the frozen 09:25:09 snapshot all day and locking out all subsequent alerts (including 74 CIPLA alerts).
+- **Files Changed:** `app/360-command-center.html`
+- **Fix:**
+  - Invalidate `_hotPanelSortedAlerts = null` in `fetchPremSpikes()` whenever new alerts arrive (`added > 0`), and in `fetchEodAlertSummary()` and `clearAlerts()`.
+  - Re-sort strictly by `b.seq - a.seq` descending (monotonically increasing alert sequence ID, fallback to `time` descending) whenever `_hotPanelSortedAlerts` is invalidated, ensuring newest alerts appear at the top.
+  - Expanded `PREM_ALERTS` buffer from 200 to 500 items to retain full intraday alert history.
+  - Removed obsolete `_hotPanelAlertsLen` length cache guard.
+- **Agentic Architecture Note:** Frontend presentation fix only. Existing `option_gainers_alerts` backend scanner retained intact.
+
+
+---
+
+## 2026-11-18 (cont.) — Spot-Anchored Movement & Multiplier Milestone Engine
+
+- **Date:** 2026-11-18
+- **Session Goal:** Eliminate alert loss in morning hours, anchor option alerts to underlying spot movements, and ensure Far-OTM multi-baggers (2x, 3x, 5x, 10x) are never missed.
+- **Root Cause Identified:** 
+  1. Backend `MAX_ALERTS = 500` in `option_gainers_alerts.py` evicted all morning alerts after ~20 minutes of market action (~5,290 alerts generated today).
+  2. The alert engine only looked at 3-minute velocity bursts, completely missing steady cumulative multi-baggers that accumulated without a single 180s spike.
+  3. UI lacked spot context (`SPOT%`), layer classification (`Core` vs `Far-OTM`), and multiplier tags (`[2x]`, `[5x]`, `[10x]`).
+- **Files Changed:**
+  - `app/backend/option_gainers_alerts.py`
+  - `app/360-command-center.html`
+- **Fix Applied:**
+  - **Backend:**
+    - Expanded `MAX_ALERTS = 10000` (holds full trading session in memory).
+    - Added `_preload_today_alerts_from_db()` to automatically restore all session alerts from SQLite (`tradesignal_cache.db`) into memory upon startup or initial API query.
+    - Added `_maybe_build_milestone_alert()`: Cumulative Multiplier Milestone Watcher that guarantees alerts when any tracked option crosses 2x (+100%), 3x (+200%), 5x (+400%), 10x (+900%) from morning open with confirmed spot direction.
+    - Added `mult_label` (`2x`, `5.5x`, `16x`) and `day_spot_change_pct` to alert payloads.
+  - **Frontend:**
+    - Expanded `PREM_ALERTS` buffer to `10000` items.
+    - Updated Hot Panel cards (`_buildHotCard`) with Spot Action header (`Spot ₹X (+Y%)`), confluences, `Core` vs `Far-OTM` layer badges, and `[Multiplier]` golden pills.
+    - Updated Prem Spikes Table (`renderPremSpikesTable` / `buildPremRowHtml`) with dedicated `SPOT%` column, `LAYER` column (`Core` vs `Far-OTM`), and `[Multiplier]` badges in `TOTAL GAIN`.
+- **Agentic Architecture Note:** Reused existing `option_gainers_alerts` and `option_gainers_scanner` infrastructure. Extended alert payload schemas non-invasively. Zero new agents created.
+
+---
+
+## 2026-11-18 (cont. 2) — UI Gap Resolution: Hot Panel Dual-Strike Pairing & Column Alignment
+
+- **Date:** 2026-11-18
+- **Session Goal:** Resolve UI presentation gaps in Hot Panel and Prem Spikes table to strictly align with the agreed architecture: dual-strike pairing (Core ATM + Far-OTM runner) per symbol, seamless column alignment with zero header truncation, and active daemon restart.
+- **Files Changed:**
+  - `app/360-command-center.html`
+  - `CHANGELOG.md`
+- **Fix Applied:**
+  - **Hot Panel Dual-Strike Architecture (`_buildPairedHotCard` & `renderPremHotPanel`):**
+    - Implemented `PAIR` mode (default in PremGain Hot Panel) that groups alerts by symbol and pairs the `[CORE]` strike (ATM/OTM1-3) with the `[RUNNER]` strike (OTM4-10+ multi-bagger) on a single card.
+    - Card displays underlying Spot price, Spot % change, Fut Buildup badge, latest alert time, Core strike line (spike %, flow, total gain/mult), Runner strike line, and confluence footer (OI change, PDH/PDL, CPR levels, total alert count).
+    - Added `[PAIR | STREAM]` toggle in Hot Panel header allowing instant switching between dual-strike symbol summaries and the raw sequential alert stream.
+    - Clicking any card triggers `focusStockInPremGain(sym)`, scrolling to the stock, opening its option strike chain, and loading its 5m candlestick chart.
+  - **Prem Spikes Table Alignment (`buildPremRowHtml` & `renderPremSpikesTable`):**
+    - Consolidated `SIDE` and `LAYER` into a single compact `OPTION` column (`CE Core` / `PE Far-OTM`).
+    - Aligned table rows to exactly 10 columns matching the 10 headers: `TIME | SYMBOL | SPOT% | STRIKE | OPTION | SPIKE | FUT | OI% | FLOW | TOTAL GAIN`.
+    - Set `.ps-table` minimum width to 530px with calibrated column widths, eliminating all header clipping and truncation.
+  - **Backend Server Daemon:**
+    - Cleanly restarted server process under workspace `.venv` python environment.
+    - Verified `/api/option-gainers-alerts` successfully loads and serves 6,000+ alerts, including all 108 morning CIPLA alerts from 09:53 onwards with accurate multi-bagger labels.
+- **Agentic Architecture Note:** Pure presentation and layout consolidation in `app/360-command-center.html`. Zero new agents created. Zero mock/synthetic data. Full compliance with device-agnostic ergonomics.
+
+---
+
+## 2026-11-18 (cont. 3) — Historical Confluence Accuracy & Alert Cap Removal
+
+- **Date:** 2026-11-18
+- **Session Goal:** Fix PDH/CPR/PIV badges showing wrong values after market hours; remove 200-alert frontend cap so full 6,000+ alert session is visible in Hot Panel.
+- **Files Changed:** `app/360-command-center.html`, `CHANGELOG.md`
+- **Root Cause:** `_computeCprFlags()` used `_stk.spotLtp` (current live price) for all confluence calculations. Post-market, spot has moved, so a 09:52 CIPLA alert incorrectly showed `PDH:Y` even though spot was below PDH at alert time. Separately, `PREM_ALERTS.slice(0, 200)` capped frontend to 200 alerts, limiting Hot Panel to ~200 items.
+- **Fix Applied:**
+  - Extracted `_computeCprFlagsAtSpot(_stk, spotPrice)` — a new helper that accepts any spot price.
+  - `_computeCprFlags(_stk)` now delegates to `_computeCprFlagsAtSpot` using live spot (backward-compatible for all non-alert uses).
+  - `_buildHotCard` and `_buildPairedHotCard` now use `a.spot` (alert payload's historical spot) instead of `_stk.spotLtp` for PDH/CPR/PIV calculations. Falls back to live `spotLtp` only if `a.spot` is absent.
+  - Replaced `PREM_ALERTS.slice(0, 200)` with a 10,000-item rolling cap matching backend `MAX_ALERTS`.
+- **Result:** PDH/CPR/PIV badges now correctly reflect market state at alert-fire time for every card, both live and in post-market review. Hot Panel now shows all 6,000+ session alerts grouped into unique symbol cards.
+
+---
+
+## 2026-11-18 (cont. 4) — Hot Panel PAIR Mode: Inline All-Alerts Accordion & Dual-Action Retained
+
+- **Date:** 2026-11-18
+- **Session Goal:** Retain board chart & contracts focus while expanding all timestamped alerts inline directly inside Hot Panel PAIR mode cards.
+- **Files Changed:** `app/360-command-center.html`, `CHANGELOG.md`
+- **Fix Applied:**
+  - Added `_hotPanelExpandedSyms = new Set()` and `toggleHotPairedCard(sym, evt)` to handle dual-action on card click in PAIR mode.
+  - When a user clicks a PAIR card in the Hot Panel:
+    1. Immediately calls `focusStockInPremGain(sym)` — scrolls to the stock row in PremGain, pulses the row, expands its option strike contracts, and renders its live 5m candlestick chart.
+    2. Toggles inline expansion inside the card: displays a scrollable sub-feed with **all timestamped alerts** for that symbol (`TIME`, `STRIKE & TYPE`, `SPIKE%`, `FLOW (₹Old→₹New)`, `GAIN & MULTIPLIER`) with a collapse control and count header.
+    3. Clicking the card again collapses the sub-feed back to the clean Core + Runner 2-row layout while keeping the PremGain chart open.
+- **Agentic Architecture Note:** Pure presentation and UI interaction layer enhancement. Zero backend changes. Zero new agents. Fully device-agnostic.
+
+---
+
+## 2026-11-18 (cont. 5) — Hot Panel PAIR Mode: Single-Stock Accordion Constraint
+
+- **Date:** 2026-11-18
+- **Session Goal:** Enforce single-stock accordion behavior in Hot Panel PAIR mode so only one stock card can be expanded at any time.
+- **Files Changed:** `app/360-command-center.html`, `CHANGELOG.md`
+- **Fix Applied:**
+  - Replaced `_hotPanelExpandedSyms = new Set()` with `_hotPanelExpandedSym = null`.
+  - In `toggleHotPairedCard(sym, evt)`: clicking a stock card collapses any previously expanded stock card and opens only the active one, while executing `focusStockInPremGain(sym)` to keep the PremGain 5m chart open and synced. Clicking the already open stock card collapses it back to the Core + Runner view.
+- **Agentic Architecture Note:** Pure UI presentation refinement. Zero backend changes. Zero new agents.

@@ -2625,7 +2625,7 @@
     .ps-table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 440px;
+      min-width: 530px;
       font-size: 9.5px;
       table-layout: fixed;
     }
@@ -2970,8 +2970,8 @@
 
     /* Contracts Sub-row Expansion (Vertical List matching Screenshot 2) */
     .contracts-subrow {
-      background: rgba(0, 0, 0, 0.35) !important;
-      border-bottom: 1px solid rgba(55, 110, 210, .25);
+      background: var(--chart-subrow) !important;
+      border-bottom: 1px solid var(--b);
     }
 
     .contracts-container {
@@ -2984,7 +2984,7 @@
       flex-direction: row;
       width: 100%;
       min-height: 360px;
-      background: rgba(4, 9, 22, 0.45);
+      background: var(--card);
       border-bottom: 1px solid var(--b);
     }
 
@@ -2998,7 +2998,7 @@
       min-height: 0;
       max-height: 420px;
       overflow: hidden; /* C1 FIX: clip inner container to max-height */
-      background: rgba(10, 18, 38, 0.25);
+      background: var(--card2);
     }
 
     .premgain-pane-hdr {
@@ -3010,7 +3010,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      background: rgba(255, 255, 255, 0.02);
+      background: var(--th-bg);
       flex-shrink: 0;
     }
 
@@ -3024,6 +3024,7 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      background: var(--card);
     }
 
     .option-card {
@@ -3031,7 +3032,7 @@
       align-items: center;
       justify-content: space-between;
       padding: 8px 24px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.035);
+      border-bottom: 1px solid var(--b);
       transition: background .15s;
     }
 
@@ -3040,7 +3041,7 @@
     }
 
     .option-card:hover {
-      background: rgba(255, 255, 255, 0.02);
+      background: var(--row-hover);
     }
 
     .opt-left {
@@ -3123,33 +3124,41 @@
       text-align: right;
     }
 
-    .gain-pct {
+    .gain-pct,
+    .gain-badge {
       font-size: 11px;
       font-weight: 800;
       font-family: var(--mono);
       padding: 2px 6px;
       border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
     }
 
-    .gain-pct.gain-fire {
+    .gain-pct.gain-fire,
+    .gain-badge.gain-fire {
       color: #ff8c40;
       background: rgba(239, 120, 40, .18);
       border: 1px solid rgba(239, 120, 40, .35);
       text-shadow: 0 0 6px rgba(255, 140, 64, .4);
     }
 
-    .gain-pct.gain-rocket {
+    .gain-pct.gain-rocket,
+    .gain-badge.gain-rocket {
       color: var(--bull);
       background: rgba(34, 197, 94, .15);
       border: 1px solid rgba(34, 197, 94, .28);
     }
 
-    .gain-pct.gain-up {
+    .gain-pct.gain-up,
+    .gain-badge.gain-up {
       color: var(--acc);
       background: rgba(59, 130, 246, .12);
       border: 1px solid rgba(59, 130, 246, .25);
     }
 
+    .gain-pct.gain-stale,
     .gain-badge.gain-stale {
       color: var(--t3);
       background: rgba(120, 120, 120, .1);
@@ -4457,6 +4466,28 @@
       gap: 4px;
     }
 
+    .hot-card.bullish {
+      background: rgba(16, 185, 129, 0.07);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      border-left: 3.5px solid var(--bull);
+    }
+    .hot-card.bullish:hover {
+      background: rgba(16, 185, 129, 0.13);
+      border-color: var(--bull);
+      box-shadow: 0 2px 8px rgba(16, 185, 129, 0.15);
+    }
+
+    .hot-card.bearish {
+      background: rgba(244, 63, 94, 0.07);
+      border: 1px solid rgba(244, 63, 94, 0.28);
+      border-left: 3.5px solid var(--bear);
+    }
+    .hot-card.bearish:hover {
+      background: rgba(244, 63, 94, 0.13);
+      border-color: var(--bear);
+      box-shadow: 0 2px 8px rgba(244, 63, 94, 0.15);
+    }
+
     .hot-card:hover {
       border-color: var(--acc);
       background: var(--row-hover);
@@ -4478,6 +4509,94 @@
       background: rgba(220, 38, 38, 0.1);
       color: #b91c1c;
       border: 1px solid rgba(220, 38, 38, 0.3);
+    }
+
+    /* ── Light Theme PremGain Expanded Row & Option Cards ── */
+    [data-theme="light"] .contracts-subrow {
+      background: #f8fafc !important;
+      border-bottom: 1px solid #e2e8f0 !important;
+    }
+    [data-theme="light"] .premgain-expanded-wrap {
+      background: #ffffff !important;
+      border-bottom: 1px solid #e2e8f0 !important;
+    }
+    [data-theme="light"] .premgain-contracts-pane {
+      background: #f8fafc !important;
+      border-right: 1px solid #e2e8f0 !important;
+    }
+    [data-theme="light"] .premgain-pane-hdr {
+      background: #f1f5f9 !important;
+      border-bottom: 1px solid #e2e8f0 !important;
+      color: #475569 !important;
+    }
+    [data-theme="light"] .premgain-pane-hdr span {
+      color: #0f172a !important;
+    }
+    [data-theme="light"] .premgain-chart-pane {
+      background: #ffffff !important;
+    }
+    [data-theme="light"] .option-card {
+      border-bottom: 1px solid #e2e8f0 !important;
+    }
+    [data-theme="light"] .option-card:hover {
+      background: rgba(2, 132, 199, 0.06) !important;
+    }
+    [data-theme="light"] .strike-price {
+      color: #0f172a !important;
+    }
+    [data-theme="light"] .premium-flow {
+      color: #475569 !important;
+    }
+    [data-theme="light"] .flow-open {
+      color: #475569 !important;
+    }
+    [data-theme="light"] .flow-arrow {
+      color: #94a3b8 !important;
+    }
+    [data-theme="light"] .flow-ltp {
+      color: #0f172a !important;
+      font-weight: 700;
+    }
+    [data-theme="light"] .gain-pct.gain-fire,
+    [data-theme="light"] .gain-badge.gain-fire {
+      color: #ea580c !important;
+      background: rgba(234, 88, 12, 0.12) !important;
+      border: 1px solid rgba(234, 88, 12, 0.35) !important;
+      text-shadow: none !important;
+    }
+    [data-theme="light"] .gain-pct.gain-rocket,
+    [data-theme="light"] .gain-badge.gain-rocket {
+      color: #16a34a !important;
+      background: rgba(22, 163, 74, 0.12) !important;
+      border: 1px solid rgba(22, 163, 74, 0.35) !important;
+    }
+    [data-theme="light"] .gain-pct.gain-up,
+    [data-theme="light"] .gain-badge.gain-up {
+      color: #0284c7 !important;
+      background: rgba(2, 132, 199, 0.12) !important;
+      border: 1px solid rgba(2, 132, 199, 0.35) !important;
+    }
+    [data-theme="light"] .gain-pct.gain-stale,
+    [data-theme="light"] .gain-badge.gain-stale {
+      color: #94a3b8 !important;
+      background: rgba(148, 163, 184, 0.15) !important;
+      border: 1px solid rgba(148, 163, 184, 0.3) !important;
+    }
+    [data-theme="light"] .opt-badge.CE {
+      background: rgba(22, 163, 74, 0.12) !important;
+      color: #15803d !important;
+      border: 1px solid rgba(22, 163, 74, 0.35) !important;
+    }
+    [data-theme="light"] .opt-badge.PE {
+      background: rgba(220, 38, 38, 0.12) !important;
+      color: #b91c1c !important;
+      border: 1px solid rgba(220, 38, 38, 0.35) !important;
+    }
+    [data-theme="light"] .layer-tag.gold {
+      color: #d97706 !important;
+    }
+    [data-theme="light"] .layer-tag.run {
+      color: #0284c7 !important;
     }
 
     .hot-card-flow {
@@ -6046,7 +6165,7 @@
                   <span style="font-size:12px;">🔥</span>
                   <span class="hot-panel-title">HOT PANEL</span>
                   <span class="hot-panel-cond-tag" title="Prem Spikes live alerts feed">PREM SPIKES</span>
-                  <button onclick="window._toggleHotCprFilter()" id="hot-cpr-toggle-pg" style="font-size:7.5px;padding:2px 6px;border-radius:3px;cursor:pointer;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.05);color:var(--t2);font-weight:700;min-width:40px;min-height:22px;" title="Toggle: ALL alerts vs CPR-confirmed only">ALL</button>
+                  <button onclick="window._toggleHotCprFilter()" id="hot-cpr-toggle-pg" style="font-size:7.5px;padding:2px 6px;border-radius:3px;cursor:pointer;border:1px solid rgba(255,255,255,0.15);background:rgba(255,255,255,0.05);color:var(--t2);font-weight:700;min-width:34px;min-height:22px;" title="Toggle: ALL alerts vs CPR-confirmed only">ALL</button>
                 </div>
                 <div id="premgain-hot-count" style="font-size:9px;font-weight:700;color:var(--t2);font-family:var(--mono);">0 ALERTS</div>
               </div>
@@ -7105,21 +7224,26 @@
     /* ── PremGain & OI Scanner: Hot Panel (Direct pick from Prem Spikes feed, sorted by time) ───── */
     // H2: Module-level sort cache — rebuild only when alert count changes (new alert or reset)
     let _hotPanelSortedAlerts = null;
-    let _hotPanelAlertsLen = -1;
     let _hotPanelCprFilter = false; // false = ALL, true = CPR CONFIRMED only
 
-    // CPR helper: compute CPR levels + confluence flags for a stock
+    // CPR helper: compute CPR levels + confluence flags for a stock using live spot
     function _computeCprFlags(_stk) {
+      return _computeCprFlagsAtSpot(_stk, _stk ? _stk.spotLtp : 0);
+    }
+
+    // CPR helper: compute CPR levels + confluence flags using a specific spot price
+    // Used for historical alert-time accuracy (a.spot) instead of current live price
+    function _computeCprFlagsAtSpot(_stk, spotPrice) {
       let cprBcY = false, cprPivY = false, cprTcY = false;
-      if (_stk && _stk.pdh != null && _stk.pdl != null && _stk.spotLtp > 0) {
-        const pdc = (_stk.spot != null && _stk.spot !== 0) ? (_stk.spotLtp / (1 + _stk.spot / 100)) : _stk.spotLtp;
+      if (_stk && _stk.pdh != null && _stk.pdl != null && spotPrice > 0) {
+        const pdc = (_stk.spot != null && _stk.spot !== 0) ? (spotPrice / (1 + _stk.spot / 100)) : spotPrice;
         const pivVal = (_stk.pdh + _stk.pdl + pdc) / 3;
         let bcVal = (_stk.pdh + _stk.pdl) / 2;
         let tcVal = 2 * pivVal - bcVal;
         if (tcVal < bcVal) { const tmp = tcVal; tcVal = bcVal; bcVal = tmp; }
-        cprPivY = _stk.spotLtp >= pivVal;
-        cprTcY  = _stk.spotLtp >= tcVal;
-        cprBcY  = _stk.spotLtp < bcVal; // Y = spot BELOW BC (bearish confirmation)
+        cprPivY = spotPrice >= pivVal;
+        cprTcY  = spotPrice >= tcVal;
+        cprBcY  = spotPrice < bcVal; // Y = spot BELOW BC (bearish confirmation)
       }
       return { cprBcY, cprPivY, cprTcY };
     }
@@ -7127,7 +7251,6 @@
     // Toggle CPR filter on Hot Panel
     window._toggleHotCprFilter = function() {
       _hotPanelCprFilter = !_hotPanelCprFilter;
-      _hotPanelAlertsLen = -1; // force re-render
       renderPremHotPanel();
     };
 
@@ -7141,6 +7264,16 @@
       const rawTotalGain = (a.board_gain_pct != null) ? +a.board_gain_pct : (a.open_prem > 0 ? (((+a.ltp - +a.open_prem) / +a.open_prem) * 100) : 0);
       const totalGainStr = rawTotalGain >= 0 ? `+${_fmtNum(rawTotalGain)}%` : `${_fmtNum(rawTotalGain)}%`;
 
+      // Multiplier pill (e.g. 2x, 5.5x, 16x)
+      const multVal = a.mult_label || (rawTotalGain >= 100 ? `${(1.0 + rawTotalGain / 100.0).toFixed(1).replace(/\.0$/, '')}x` : '');
+      const multBadge = multVal ? `<span style="font-size:8px;font-weight:800;color:#f59e0b;background:rgba(245,158,11,0.18);padding:1px 4px;border-radius:3px;border:1px solid rgba(245,158,11,0.3);margin-left:3px;" title="Cumulative Multiplier from Day Open">${multVal}</span>` : '';
+
+      // Layer tag (Core vs Far-OTM)
+      const isFarOtm = (a.label && (a.label.includes('OTM4') || a.label.includes('OTM5') || a.label.includes('OTM6') || a.label.includes('OTM7') || a.label.includes('OTM8') || a.label.includes('OTM9') || a.label.includes('OTM10'))) || (rawTotalGain >= 300);
+      const layerBadge = isFarOtm
+        ? `<span style="font-size:7.5px;font-weight:700;color:var(--pur);background:rgba(168,85,247,0.12);padding:1px 3px;border-radius:2px;" title="${a.label || 'Far-OTM Runner'}">Far-OTM</span>`
+        : `<span style="font-size:7.5px;font-weight:700;color:var(--cyn);background:rgba(6,182,212,0.12);padding:1px 3px;border-radius:2px;" title="${a.label || 'Core Strike'}">Core</span>`;
+
       // P3/H1: O(1) Map lookup instead of O(n) STOCKS.find() per card
       const _stk = stockMap.get(a.symbol);
       const futLabel = _stk ? (_stk.fut || '—') : '—';
@@ -7148,23 +7281,31 @@
       const oiChgStr = oiChgVal != null ? `${oiChgVal > 0 ? '+' : ''}${oiChgVal}%` : '—';
       const oiCls = oiChgVal != null ? (oiChgVal > 0 ? 'bull' : oiChgVal < 0 ? 'bear' : '') : '';
 
+      // Spot movement
+      const spotVal = a.spot ? (+a.spot).toFixed(1) : (_stk && _stk.spotLtp ? (+_stk.spotLtp).toFixed(1) : '');
+      const spotChgVal = a.day_spot_change_pct != null ? +a.day_spot_change_pct : (a.spot_spike_pct != null ? +a.spot_spike_pct : (_stk ? _stk.spotChg : null));
+      const spotChgStr = spotChgVal != null ? `${spotChgVal >= 0 ? '+' : ''}${spotChgVal.toFixed(2)}%` : '';
+      const spotCls = spotChgVal != null ? (spotChgVal >= 0 ? 'bull' : 'bear') : '';
+      const spotSnippet = spotVal ? `<span style="font-size:9.5px;font-weight:700;color:var(--t2);margin-left:4px;">Spot ₹${spotVal} <span class="${spotCls}" style="font-weight:800;">(${spotChgStr})</span></span>` : '';
+
       let futBadgeHtml = '<span style="color:var(--t3);font-size:8px;">—</span>';
       if (futLabel && futLabel !== '—') {
         const tagCls = futLabel === 'LB' ? 'tag-green' : futLabel === 'SB' ? 'tag-red' : futLabel === 'SC' ? 'tag-blue' : futLabel === 'LU' ? 'tag-purple' : 'tag-muted';
         futBadgeHtml = `<span class="cbadge ${tagCls}" style="font-size:7.5px;padding:1px 4px;" title="Future Buildup: ${futLabel}">${futLabel}</span>`;
       }
 
-      // CPR & Day level confluence badges
-      const cpr = _computeCprFlags(_stk);
+      // CPR & Day level confluence badges — use alert-time spot for historical accuracy
+      const _alertSpotH = a.spot ? +a.spot : (_stk ? _stk.spotLtp : 0);
+      const cpr = _computeCprFlagsAtSpot(_stk, _alertSpotH);
       const cprLabel = isCE ? 'TC' : 'BC';
       const cprVal   = isCE ? cpr.cprTcY : cpr.cprBcY;
       const cprCls   = cprVal ? 'tag-green' : 'tag-muted';
       const pivCls   = cpr.cprPivY ? 'tag-green' : 'tag-muted';
-      const isCprConfirmed = isCE ? cpr.cprTcY : cpr.cprBcY; // Strict Full CPR: CE spot >= TC, PE spot < BC
+      const isCprConfirmed = isCE ? cpr.cprTcY : cpr.cprBcY;
 
-      // Directional PDH (for CE) / PDL (for PE)
-      const pdhY = (_stk && _stk.pdh != null && _stk.spotLtp > 0) ? (_stk.spotLtp >= _stk.pdh) : false;
-      const pdlY = (_stk && _stk.pdl != null && _stk.spotLtp > 0) ? (_stk.spotLtp <= _stk.pdl) : false;
+      // Directional PDH (for CE) / PDL (for PE) — at alert-time spot
+      const pdhY = (_stk && _stk.pdh != null && _alertSpotH > 0) ? (_alertSpotH >= _stk.pdh) : false;
+      const pdlY = (_stk && _stk.pdl != null && _alertSpotH > 0) ? (_alertSpotH <= _stk.pdl) : false;
       const dayLvlLabel = isCE ? 'PDH' : 'PDL';
       const dayLvlVal   = isCE ? pdhY : pdlY;
       const dayLvlCls   = dayLvlVal ? 'tag-green' : 'tag-muted';
@@ -7176,27 +7317,30 @@
         ? `${dayBadgeHtml}<span class="cbadge ${cprCls}" style="font-size:7.5px;padding:1px 4px;" title="${isCE ? 'Spot ≥ TC' : 'Spot < BC'}">${cprLabel}:${cprVal ? 'Y' : 'N'}</span>` +
           `<span class="cbadge ${pivCls}" style="font-size:7.5px;padding:1px 4px;" title="Spot ${cpr.cprPivY ? '≥' : '<'} Pivot">PIV:${cpr.cprPivY ? 'Y' : 'N'}</span>`
         : '';
-      const accentStyle = isCprConfirmed ? `border-left:3px solid ${isCE ? 'var(--bull)' : 'var(--bear)'};` : '';
+      const cardDirCls = isCE ? 'bullish' : 'bearish';
+      const cprAccent = isCprConfirmed ? 'border-left-width:4.5px !important;' : '';
 
       return `
-        <div class="hot-card" data-cpr-confirmed="${isCprConfirmed ? '1' : '0'}" onclick="${onclickAttr}" title="${titleAttr}" style="${accentStyle}">
+        <div class="hot-card ${cardDirCls}" data-cpr-confirmed="${isCprConfirmed ? '1' : '0'}" onclick="${onclickAttr}" title="${titleAttr}" style="${cprAccent}">
           <div style="display:flex;align-items:center;justify-content:space-between;">
-            <div style="display:flex;align-items:center;gap:5px;">
+            <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
               <span style="font-size:9px;font-weight:800;color:var(--amb);background:rgba(245,158,11,0.15);padding:1px 4px;border-radius:3px;">#${idx + 1}</span>
               <span class="sym" style="font-size:11px;font-weight:800;color:var(--t1);cursor:pointer;">${a.symbol}</span>
-              <span style="font-size:10px;font-weight:700;color:var(--t2);">${a.strike || '-'}</span>
-              <span class="opt-badge ${badgeCls}" style="font-size:7.5px;padding:1px 3px;">${a.opt_type || '-'}</span>
+              ${spotSnippet}
             </div>
             <div style="font-size:8.5px;color:var(--t2);font-family:var(--mono);">${a.time || '-'}</div>
           </div>
 
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:2px;gap:6px;">
-            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-top:3px;gap:6px;">
+            <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+              <span style="font-size:10px;font-weight:700;color:var(--t1);">${a.strike || '-'}</span>
+              <span class="opt-badge ${badgeCls}" style="font-size:7.5px;padding:1px 3px;">${a.opt_type || '-'}</span>
+              ${layerBadge}
               <span class="hot-surge-pill" style="color:${isCE ? 'var(--bull)' : 'var(--bear)'};">
-                +${spikePct}% <span style="font-size:8.5px;font-weight:600;opacity:0.85;">Spike</span>
+                +${spikePct}% <span style="font-size:8px;font-weight:600;opacity:0.85;">Spike</span>
               </span>
               ${futBadgeHtml}
-              <span class="mono ${oiCls}" style="font-size:8.5px;font-weight:700;padding:1px 3px;border-radius:2px;background:rgba(255,255,255,0.03);" title="Stock OI Change">OI ${oiChgStr}</span>
+              <span class="mono ${oiCls}" style="font-size:8px;font-weight:700;padding:1px 3px;border-radius:2px;background:rgba(255,255,255,0.03);" title="Stock OI Change">OI ${oiChgStr}</span>
               ${cprBadgeHtml}
             </div>
             <div style="text-align:right;white-space:nowrap;">
@@ -7206,7 +7350,7 @@
 
           <div class="hot-card-flow">
             <span>Flow: &#8377;${oldPriceStr} → &#8377;${curLtpStr}</span>
-            <span style="color:var(--bull);font-weight:700;">Total Gain: ${totalGainStr}</span>
+            <span style="color:var(--bull);font-weight:700;">Total Gain: ${totalGainStr} ${multBadge}</span>
           </div>
         </div>
       `;
@@ -7219,13 +7363,11 @@
       const oiCountEl = document.getElementById('oi-hot-count');
       if (!pgHotListEl && !oiListEl) return;
 
-      // H2: Re-sort only when alert count changes — O(0) on quiet ticks
-      const currentLen = (PREM_ALERTS || []).length;
-      if (!_hotPanelSortedAlerts || currentLen !== _hotPanelAlertsLen) {
-        _hotPanelSortedAlerts = [...(PREM_ALERTS || [])].sort((a, b) => (b.time || '').localeCompare(a.time || ''));
-        _hotPanelAlertsLen = currentLen;
-      }
-      const sortedAlerts = _hotPanelSortedAlerts;
+      // Sort newest first by seq (monotonically increasing) or time string
+      const sortedAlerts = [...(PREM_ALERTS || [])].sort((a, b) => {
+        if (b.seq != null && a.seq != null) return b.seq - a.seq;
+        return (b.time || '').localeCompare(a.time || '');
+      });
 
       // P3/H1: Build O(1) lookup map once per render — 68,000 → 600 comparisons
       const stockMap = new Map((STOCKS || []).map(s => [s.sym, s]));
@@ -7252,9 +7394,6 @@
         }
       });
 
-      if (pgHotCountEl) pgHotCountEl.textContent = `${displayAlerts.length}${_hotPanelCprFilter ? '/' + sortedAlerts.length : ''} ALERTS`;
-      if (oiCountEl) oiCountEl.textContent = `${displayAlerts.length}${_hotPanelCprFilter ? '/' + sortedAlerts.length : ''} ALERTS`;
-
       if (displayAlerts.length === 0) {
         const emptyHtml = _hotPanelCprFilter
           ? `<div style="text-align:center;padding:32px 14px;color:var(--t2);">
@@ -7273,12 +7412,14 @@
             </div>`;
         if (pgHotListEl) pgHotListEl.innerHTML = emptyHtml;
         if (oiListEl) oiListEl.innerHTML = emptyHtml;
+        if (pgHotCountEl) pgHotCountEl.textContent = '0 ALERTS';
+        if (oiCountEl) oiCountEl.textContent = '0 ALERTS';
         return;
       }
 
-      // H3: Single template fn — OI panel gets modal onclick, PremGain panel gets focus onclick
       // 1. OI Scanner: Existing modal timeline behavior preserved
       if (oiListEl) {
+        if (oiCountEl) oiCountEl.textContent = `${displayAlerts.length}${_hotPanelCprFilter ? '/' + sortedAlerts.length : ''} ALERTS`;
         oiListEl.innerHTML = displayAlerts.map((a, idx) =>
           _buildHotCard(a, idx,
             `event.stopPropagation(); flashSymbolInBoard('${a.symbol}'); if (typeof openPremiumMilestones === 'function') openPremiumMilestones('${a.symbol}', ${a.strike || 0}, '${a.opt_type || 'CE'}', ${a.token || 0}, ${(+a.old_ltp||0).toFixed(1)}, ${(+a.ltp||0).toFixed(1)}, ${(a.board_gain_pct != null) ? +a.board_gain_pct : (a.open_prem > 0 ? (((+a.ltp - +a.open_prem) / +a.open_prem) * 100) : 0)});`,
@@ -7287,9 +7428,14 @@
         ).join('');
       }
 
-      // 2. PremGain Hot Panel: Alert cards point to stock row & chart (NO modal timeline popup)
+      // 2. PremGain Hot Panel: Stream feed (capped to latest 500 for high performance)
       if (pgHotListEl) {
-        pgHotListEl.innerHTML = displayAlerts.map((a, idx) =>
+        const hotSlice = displayAlerts.slice(0, 500);
+        const totalStr = displayAlerts.length > 500 ? ` / ${displayAlerts.length}` : '';
+        const cprStr = _hotPanelCprFilter ? `/${sortedAlerts.length}` : '';
+        if (pgHotCountEl) pgHotCountEl.textContent = `${hotSlice.length}${cprStr}${totalStr} ALERTS`;
+
+        pgHotListEl.innerHTML = hotSlice.map((a, idx) =>
           _buildHotCard(a, idx,
             `event.stopPropagation(); focusStockInPremGain('${a.symbol}');`,
             `Click to jump to ${a.symbol} in PremGain`,
@@ -9787,26 +9933,28 @@
         <table class="ps-table">
           <colgroup>
             <col style="width:48px;">
-            <col style="width:74px;">
+            <col style="width:72px;">
             <col style="width:42px;">
-            <col style="width:26px;">
-            <col style="width:48px;">
-            <col style="width:44px;">
+            <col style="width:42px;">
+            <col style="width:62px;">
+            <col style="width:46px;">
+            <col style="width:34px;">
             <col style="width:36px;">
             <col style="width:62px;">
-            <col style="width:54px;">
+            <col style="width:66px;">
           </colgroup>
           <thead>
             <tr>
               <th>TIME</th>
               <th>SYMBOL</th>
+              <th>SPOT%</th>
               <th>STRIKE</th>
-              <th>SIDE</th>
+              <th>OPTION</th>
               <th>SPIKE</th>
-              <th>FUT B/U</th>
+              <th>FUT</th>
               <th>OI%</th>
-               <th>FLOW</th>
-               <th>TOTAL GAIN</th>
+              <th>FLOW</th>
+              <th>TOTAL GAIN</th>
             </tr>
           </thead>
           <tbody>
@@ -9827,11 +9975,23 @@
       const premFlow = `₹${_fmtMoney(a.old_ltp)}→₹${_fmtMoney(a.ltp)}`;
       const rawTotalGain = (a.board_gain_pct != null) ? a.board_gain_pct : (a.open_prem > 0 ? ((a.ltp - a.open_prem) / a.open_prem) * 100 : 0);
       const totalGainStr = rawTotalGain >= 0 ? `+${_fmtNum(rawTotalGain)}%` : `${_fmtNum(rawTotalGain)}%`;
+      const multVal = a.mult_label || (rawTotalGain >= 100 ? `${(1.0 + rawTotalGain / 100.0).toFixed(1).replace(/\.0$/, '')}x` : '');
+      const multBadge = multVal ? `<span style="font-size:7.5px;font-weight:800;color:#f59e0b;background:rgba(245,158,11,0.18);padding:1px 3px;border-radius:2px;margin-left:2px;border:1px solid rgba(245,158,11,0.3);">${multVal}</span>` : '';
+
+      const isFarOtm = (a.label && (a.label.includes('OTM4') || a.label.includes('OTM5') || a.label.includes('OTM6') || a.label.includes('OTM7') || a.label.includes('OTM8') || a.label.includes('OTM9') || a.label.includes('OTM10'))) || (rawTotalGain >= 300);
+      const layerBadge = isFarOtm
+        ? `<span style="font-size:7.5px;font-weight:700;color:var(--pur);background:rgba(168,85,247,0.12);padding:1px 3px;border-radius:2px;" title="${a.label || 'Far-OTM Runner'}">Far-OTM</span>`
+        : `<span style="font-size:7.5px;font-weight:700;color:var(--cyn);background:rgba(6,182,212,0.12);padding:1px 3px;border-radius:2px;" title="${a.label || 'Core Strike'}">Core</span>`;
+
       const _stk = STOCKS.find(s => s.sym === a.symbol);
       const futLabel = _stk ? (_stk.fut || '—') : '—';
       const oiChgVal = _stk ? _stk.oiChg : null;
       const oiChgStr = oiChgVal != null ? `${oiChgVal > 0 ? '+' : ''}${oiChgVal}%` : '—';
       const oiCls = oiChgVal != null ? (oiChgVal > 0 ? 'bull' : oiChgVal < 0 ? 'bear' : '') : '';
+
+      const spotChgVal = a.day_spot_change_pct != null ? +a.day_spot_change_pct : (a.spot_spike_pct != null ? +a.spot_spike_pct : (_stk ? _stk.spotChg : null));
+      const spotChgStr = spotChgVal != null ? `${spotChgVal >= 0 ? '+' : ''}${spotChgVal.toFixed(2)}%` : '—';
+      const spotCls = spotChgVal != null ? (spotChgVal >= 0 ? 'bull' : 'bear') : '';
 
       let symbolContent = '';
       if (isMaster) {
@@ -9853,13 +10013,14 @@
     <tr class="${rowClass}" ${clickHandler}>
       <td class="mono" style="color:var(--t2);font-size:8.5px;">${a.time || '-'}</td>
       <td>${symbolContent}</td>
+      <td class="mono ${spotCls}" style="font-weight:800;font-size:8.5px;">${spotChgStr}</td>
       <td class="mono" title="${a.tradingsymbol || ''}">${a.strike || '-'}</td>
-      <td><span class="ps-badge ${sideCls}">${a.opt_type || '-'}</span></td>
+      <td style="white-space:nowrap;"><span class="ps-badge ${sideCls}">${a.opt_type || '-'}</span> ${layerBadge}</td>
       <td class="mono" style="color:${isCE ? 'var(--bull)' : 'var(--bear)'};font-weight:800;">+${spikePct}%</td>
       <td>${futLabel !== '—' ? `<span class="cbadge ${futLabel === 'LB' ? 'tag-green' : futLabel === 'SB' ? 'tag-red' : futLabel === 'SC' ? 'tag-blue' : futLabel === 'LU' ? 'tag-purple' : 'tag-muted'}">${futLabel}</span>` : '<span style="color:var(--t3);">—</span>'}</td>
       <td class="mono ${oiCls}" style="font-size:9px;">${oiChgStr}</td>
       <td class="mono" style="color:var(--t2);font-size:8px;white-space:nowrap;">${premFlow}</td>
-      <td class="mono" style="color:var(--bull);font-weight:800;">${totalGainStr}</td>
+      <td class="mono" style="color:var(--bull);font-weight:800;white-space:nowrap;">${totalGainStr} ${multBadge}</td>
     </tr>
   `;
     }
@@ -9907,7 +10068,7 @@
       renderAlerts();
     };
 
-    function clearAlerts() { ALERTS = []; PREM_ALERTS = []; BREAKOUT_ALERTS = []; _premExpanded.clear(); _lastPremSeq = 0; renderAlerts(); }
+    function clearAlerts() { ALERTS = []; PREM_ALERTS = []; BREAKOUT_ALERTS = []; _premExpanded.clear(); _lastPremSeq = 0; _hotPanelSortedAlerts = null; renderAlerts(); }
 
     /* ═══════════════════════════════════════════════════════════════════════
        PREM GAIN V1 — flat list, sorted by GAIN% desc
@@ -13269,7 +13430,8 @@
           }
         });
         if (!added) return;
-        PREM_ALERTS = PREM_ALERTS.slice(0, 200);
+        // Keep newest 10000 alerts in memory (matches backend MAX_ALERTS)
+        if (PREM_ALERTS.length > 10000) PREM_ALERTS = PREM_ALERTS.slice(0, 10000);
         if (_activeAlertTab === 'prem') renderAlerts();
         if (activeFilter === 'all' || activeFilter === 'confluence') renderPremHotPanel();
         fresh.forEach(a => {

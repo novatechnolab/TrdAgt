@@ -28,12 +28,15 @@ PREMIUM_SPIKE_PCT = 10.0
 SPOT_SPIKE_PCT = 0.30
 MIN_LTP = 0.10
 COOLDOWN_SECS = 180
-MAX_ALERTS = 500
+MAX_ALERTS = 10000
 MAX_TOKEN_HISTORY = 32
 
 _thread = None
 _lock = threading.Lock()
 _alerts = deque(maxlen=MAX_ALERTS)
+_seen_milestones = set()
+_MILESTONE_LEVELS = [100.0, 200.0, 300.0, 400.0, 500.0, 700.0, 900.0, 1400.0, 1900.0]
+_alerts_preloaded_date = None
 _token_history = {}
 _cooldowns = {}
 _seq = 0
@@ -153,6 +156,67 @@ def _save_alerts_to_db(alerts):
         logger.warning(f"[Premium Alerts DB] Save failed: {e}")
 
 
+def _preload_today_alerts_from_db():
+    """Restores today's session alerts from SQLite into in-memory _alerts on startup."""
+    global _seq, _alerts_preloaded_date
+    today_str = now_ist().strftime("%Y-%m-%d")
+    with _lock:
+        if _alerts_preloaded_date == today_str and len(_alerts) > 0:
+            return
+        _alerts_preloaded_date = today_str
+    try:
+        _init_alerts_db()
+        conn = _get_db_conn()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id, alert_date, alert_time, timestamp, token, symbol, tradingsymbol,
+                   opt_type, strike, label, layer, direction, open_prem, old_ltp, ltp,
+                   premium_spike_pct, board_gain_pct, old_spot, spot, spot_spike_pct,
+                   interval_volume, consistency, is_eod_snapshot
+            FROM premium_spike_alerts
+            WHERE alert_date = ?
+            ORDER BY timestamp ASC, id ASC
+        """, (today_str,))
+        rows = cursor.fetchall()
+        conn.close()
+        with _lock:
+            for r in rows:
+                _seq = max(_seq, r[0])
+                gain_val = float(r[16] or 0.0)
+                multiplier = round(1.0 + gain_val / 100.0, 1) if gain_val > 0 else 1.0
+                mult_label = f"{multiplier:g}x" if multiplier >= 2.0 else ""
+                _alerts.append({
+                    "seq": r[0],
+                    "date": r[1],
+                    "time": r[2],
+                    "ts": r[3],
+                    "token": r[4],
+                    "symbol": r[5],
+                    "tradingsymbol": r[6],
+                    "opt_type": r[7],
+                    "strike": r[8],
+                    "label": r[9],
+                    "layer": r[10],
+                    "direction": r[11],
+                    "open_prem": r[12],
+                    "old_ltp": r[13],
+                    "ltp": r[14],
+                    "premium_spike_pct": r[15],
+                    "board_gain_pct": gain_val,
+                    "old_spot": r[17],
+                    "spot": r[18],
+                    "spot_spike_pct": r[19],
+                    "day_spot_change_pct": r[19],
+                    "interval_volume": r[20],
+                    "consistency": r[21],
+                    "is_eod_snapshot": bool(r[22]),
+                    "mult_label": mult_label,
+                })
+        logger.info(f"[Premium Alerts] Preloaded {len(rows)} alerts from DB for {today_str}, current seq: {_seq}")
+    except Exception as e:
+        logger.warning(f"[Premium Alerts DB] Preload failed: {e}")
+
+
 def get_alerts_from_db_by_date(date_str):
     """Returns persisted alerts for a given date from SQLite.
     GUARD: Must not be called during live market hours to prevent stale-data leaks."""
@@ -214,6 +278,7 @@ def _get_kite():
 def start_option_gainers_alerts_scanner():
     """Starts the fresh Premium Gainers alert scanner once per process."""
     global _thread
+    _preload_today_alerts_from_db()
     if _thread is None or not _thread.is_alive():
         logger.info("[Premium Alerts] Starting fresh Premium Gainers alert scanner.")
         _thread = threading.Thread(
@@ -226,6 +291,8 @@ def start_option_gainers_alerts_scanner():
 
 def get_alerts(after=None):
     """Returns alert history, newest first by default."""
+    if len(_alerts) == 0:
+        _preload_today_alerts_from_db()
     with _lock:
         if after is not None:
             return [a for a in _alerts if a.get("seq", 0) > after]
@@ -348,6 +415,10 @@ def _scanner_loop():
                 alert = _maybe_build_alert(token, info, open_premiums[int(token)], hist, quote, spot_quotes.get(symbol, {}), now)
                 if alert:
                     _push_alert(alert)
+                else:
+                    m_alert = _maybe_build_milestone_alert(token, info, open_premiums[int(token)], ltp, spot, quote, spot_quotes.get(symbol, {}), now)
+                    if m_alert:
+                        _push_alert(m_alert)
 
             _sampled_contracts = sampled
             _last_scan = now.strftime("%Y-%m-%dT%H:%M:%S")
@@ -445,6 +516,9 @@ def _maybe_build_alert(token, info, open_prem, hist, quote, spot_quote, now):
     direction = "BULL" if opt_type == "CE" else "BEAR"
     layer = "opening" if info.get("is_opening") else "running"
 
+    multiplier = round(1.0 + board_gain_pct / 100.0, 1) if board_gain_pct > 0 else 1.0
+    mult_label = f"{multiplier:g}x" if multiplier >= 2.0 else ""
+
     return {
         "time": now.strftime("%H:%M:%S"),
         "date": now.strftime("%Y-%m-%d"),
@@ -467,7 +541,74 @@ def _maybe_build_alert(token, info, open_prem, hist, quote, spot_quote, now):
         "day_spot_change_pct": round(day_spot_change_pct, 2) if day_spot_change_pct is not None else None,
         "interval_volume": int(interval_vol),
         "consistency": consistency,
+        "mult_label": mult_label,
         "reason": "Tracked board contract: premium velocity confirmed by matching underlying move",
+    }
+
+
+def _maybe_build_milestone_alert(token, info, open_prem, ltp, spot, quote, spot_quote, now):
+    """
+    Cumulative Multiplier Milestone Watcher:
+    Fires when any contract (especially Far-OTM) crosses key multiplier levels (2x, 3x, 5x, 10x)
+    from day open with confirmed directional spot movement.
+    """
+    open_prem = float(open_prem or 0.0)
+    if open_prem <= 0.0 or ltp <= 0.0:
+        return None
+
+    board_gain_pct = ((ltp - open_prem) / open_prem) * 100.0
+    if board_gain_pct < 100.0:
+        return None
+
+    opt_type = info.get("opt_type")
+    ohlc = spot_quote.get("ohlc") or {}
+    prev_close = ohlc.get("close", 0) or 0
+    day_spot_change_pct = ((spot - prev_close) / prev_close) * 100 if prev_close > 0 else 0.0
+
+    # Ensure spot direction is confirmed
+    if opt_type == "CE" and day_spot_change_pct < -0.1:
+        return None
+    if opt_type == "PE" and day_spot_change_pct > 0.1:
+        return None
+
+    # Find highest crossed milestone level not yet alerted
+    crossed = [m for m in _MILESTONE_LEVELS if board_gain_pct >= m and (token, m) not in _seen_milestones]
+    if not crossed:
+        return None
+
+    m = max(crossed)
+    _seen_milestones.add((token, m))
+
+    multiplier = round(1.0 + m / 100.0, 1)
+    mult_label = f"{multiplier:g}x"
+    direction = "BULL" if opt_type == "CE" else "BEAR"
+    layer = "opening" if info.get("is_opening") else "running"
+
+    return {
+        "time": now.strftime("%H:%M:%S"),
+        "date": now.strftime("%Y-%m-%d"),
+        "token": token,
+        "symbol": info.get("symbol"),
+        "tradingsymbol": info.get("tradingsymbol"),
+        "opt_type": opt_type,
+        "strike": info.get("strike"),
+        "label": info.get("label"),
+        "layer": layer,
+        "direction": direction,
+        "open_prem": round(open_prem, 2),
+        "old_ltp": round(open_prem, 2),
+        "ltp": round(ltp, 2),
+        "premium_spike_pct": round(board_gain_pct, 2),
+        "board_gain_pct": round(board_gain_pct, 2),
+        "old_spot": round(prev_close, 2) if prev_close > 0 else round(spot, 2),
+        "spot": round(spot, 2),
+        "spot_spike_pct": round(day_spot_change_pct, 2),
+        "day_spot_change_pct": round(day_spot_change_pct, 2) if prev_close > 0 else None,
+        "interval_volume": int(quote.get("volume", 0) or 0),
+        "consistency": 100.0,
+        "mult_label": mult_label,
+        "is_milestone": True,
+        "reason": f"Hit {mult_label} (+{int(m)}%) cumulative gain milestone from day open",
     }
 
 
