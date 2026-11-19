@@ -1,4 +1,61 @@
 
+## 2026-11-19 — 🎨 NiftyOI Tab: Full Theme-Aware CSS (all 13 themes)
+
+**Session Goal:** Fix NiftyOI tab not applying theme colors to all panels.
+
+**Files Changed:** `app/360-command-center.html`
+
+**Root Cause:** NiftyOI CSS used ~40 hardcoded dark-navy colors (`#172542`, `rgba(16,32,65,...)`, `#1e335d`, etc.) instead of CSS variables. Only `[data-theme="light"]` overrides existed — all 11 other themes got no treatment.
+
+**Summary:**
+- Replaced all hardcoded background/border/text colors in NOI base CSS with CSS variables: `--bg`, `--card`, `--card2`, `--b`, `--acc`, `--t1`, `--t2`, `--t3`
+- Added `--acc-rgb` custom property to all 13 `[data-theme]` blocks (needed for `rgba(var(--acc-rgb),opacity)` patterns in search focus glow, hover tints, etc.)
+- Added `[data-theme="desert"]` and `[data-theme="sage"]` NOI override blocks (light-mode panels) mirroring the existing `[data-theme="light"]` overrides
+- All 3 JS script blocks validated clean with `node --check`
+
+---
+
+## 2026-11-19 — 🎨 Expanded 13-Theme System (Espresso, Arctic, Rose, Desert, Ocean, Sunset, Graphite, Sage)
+
+**Session Goal:** Add 8 new color themes to the 360 Command Center, bringing total from 5 to 13 selectable themes.
+
+**Files Changed:** `app/360-command-center.html`
+
+**Summary:**
+- Added 8 new `[data-theme]` CSS variable blocks: `espresso`, `arctic`, `rose`, `desert`, `ocean`, `sunset`, `graphite`, `sage`
+- Expanded `THEMES_CONFIG` JS object from 5 to 13 entries with icons and display names
+- Added 8 new `.theme-opt` dropdown entries with color swatches for each new theme
+- All 3 JS script blocks validated clean with `node --check`
+- Themes persist via `localStorage('ts_360_theme')` and apply instantly via CSS variables on `document.documentElement`
+- Light themes (`desert`, `sage`) inherit base light-mode override rules
+
+---
+
+## 2026-11-19 — 🎨 Multi-Theme Dropdown Selector (Option A: Midnight, Daylight, Obsidian, Emerald, Cyber)
+
+**Session Goal:** Implement a device-agnostic Theme Picker dropdown in the top header with 5 pro-trading themes (Midnight Navy, Daylight White, Obsidian OLED, Terminal Emerald, and Cyber Violet).
+
+**Files Changed:**
+- `app/360-command-center.html`
+- `CHANGELOG.md`
+
+**Agent Reuse Decision:**
+- Pure frontend CSS variable & UI theme management enhancement. Zero backend/agent changes.
+
+**Changes Applied:**
+- **3 New Theme Palettes Added:**
+  - `[data-theme="oled"]`: Pure `#000000` Obsidian black background with electric cyan accents (`#00e5ff`) and `#0a0a0c` card depth.
+  - `[data-theme="emerald"]`: Deep cyber pine/matrix background (`#05140e` / `#0a2219`) with Bloomberg-style mint green accents (`#10b981`).
+  - `[data-theme="cyber"]`: Synthwave dark violet background (`#0b0914` / `#131024`) with neon purple accents (`#a855f7`).
+- **Interactive Theme Picker Dropdown (Option A):**
+  - Replaced 2-state button with `#theme-picker-btn` pill displaying current theme icon and name.
+  - Dropdown menu (`#theme-menu`) features 5 theme options with color swatch previews (`●`), instant checkmarks (`✓`), and active highlights.
+  - Auto-closes on click-outside; ergonomic touch targets ($\ge 34\text{px}$ / mobile-friendly).
+- **Persistent State:** Saves selection to `localStorage('ts_360_theme')` and prevents theme flicker on load.
+- **Verification:** All 3 script blocks pass `node --check` ✅
+
+---
+
 ## 2026-11-18 — 🌓 PremGain Expanded View Dual Theme Support (Light & Dark)
 
 **Session Goal:** Ensure the inline expanded option contracts pane and chart subrow in the PremGain tab seamlessly support both Light and Dark themes, resolving the unadapted dark background and unreadable text when running in Light mode.
