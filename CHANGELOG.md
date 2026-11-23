@@ -1,4 +1,18 @@
 
+## 2026-11-23 (Session 6) — 🔧 Fix: Resolved JavaScript Syntax Error in DOMContentLoaded
+
+**Goal:** Fix UI initialization hang (`INITIALIZING...`) caused by unclosed `if` condition in `DOMContentLoaded` event listener.
+
+**Files Changed:**
+- `app/360-command-center.html`:
+  - Removed stray unclosed `if (window.innerWidth <= 767) {` block around line 13357.
+  - Restored clean `DOMContentLoaded` execution sequence so `startPolling()`, `renderBoard()`, and `initVisibilityGuard()` execute properly on page load.
+  - Verified all 5 `<script>` blocks with node deep syntax evaluation (`new Function(code)`). All 5 script blocks passed with 0 errors.
+
+**Agent Reuse:** Frontend presentation bug fix only. No new agents created.
+
+---
+
 ## 2026-11-23 (Session 5) — 🚀 Feature: Dual-Engine Switchable OI Timeline (Kite Futures vs Pure NSE Spurt)
 
 **Goal:** Create clean architectural separation between Kite Futures 1-Min Timeline and Pure NSE OI Spurt Timeline with dedicated DB persistence and seamless zero-reload switching in the modal UI.

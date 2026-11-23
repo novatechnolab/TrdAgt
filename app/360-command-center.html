@@ -13354,7 +13354,6 @@
       startClock();
       renderBoard(); renderOIBoard(); renderDockedOISpurt(); renderAlerts();
       fixHeight(); window.addEventListener('resize', fixHeight);
-      if (window.innerWidth <= 767) {
       startPolling();
       initVisibilityGuard(); // Fix #4/#8/#16: pause pollers when page hidden
     });
