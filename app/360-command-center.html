@@ -1090,6 +1090,73 @@
       border: 1px solid var(--b);
     }
 
+    /* TOP 5 GAINERS HEADER STRIP */
+    .top-gainers-strip {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      flex: 1;
+      min-width: 0;
+      padding: 1px 2px;
+    }
+    .top-gainers-strip::-webkit-scrollbar {
+      display: none;
+    }
+    .tg-label {
+      font-size: 8.5px;
+      font-weight: 800;
+      letter-spacing: .08em;
+      color: var(--t3);
+      white-space: nowrap;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      margin-right: 2px;
+    }
+    .top-gainer-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--card2);
+      border: 1px solid var(--b);
+      border-radius: 4px;
+      padding: 2px 7px;
+      font-size: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-family: var(--mono, monospace);
+      transition: border-color .15s, background-color .15s, transform .1s;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .top-gainer-pill:hover {
+      border-color: var(--acc);
+      background: var(--row-hover);
+      transform: translateY(-1px);
+    }
+    .top-gainer-pill .tg-sym {
+      font-weight: 700;
+      color: var(--t1);
+      letter-spacing: .02em;
+    }
+    .top-gainer-pill .tg-spot {
+      font-weight: 600;
+    }
+    .top-gainer-pill .tg-sep {
+      color: var(--t3);
+      font-size: 9px;
+      opacity: .6;
+    }
+    .top-gainer-pill .tg-gain {
+      color: var(--amb, #f59e0b);
+      font-weight: 600;
+    }
+
     .cb {
       flex: 1;
       overflow-y: auto;
@@ -2451,6 +2518,15 @@
     .sym {
       font-weight: 800;
       font-size: 12px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: color .12s, text-shadow .12s;
+    }
+    .sym:hover {
+      color: var(--acc) !important;
+      text-decoration: underline;
+      text-underline-offset: 3px;
     }
 
     .mono {
@@ -6063,6 +6139,16 @@
         border-radius: 14px 14px 0 0;
       }
 
+      #oi-milestone-modal {
+        width: 100% !important;
+        max-width: 100% !important;
+        right: 0 !important;
+        max-height: 90vh;
+        bottom: 0;
+        top: auto !important;
+        border-radius: 14px 14px 0 0;
+      }
+
       .pm-body {
         touch-action: pan-y;
       }
@@ -6432,8 +6518,11 @@
     <!-- COL 1: UNIFIED MASTER BOARD -->
     <div class="col mcol-active" id="col-board">
       <div class="ch">
-        <div class="ct">🎯 Unified Master Board <span class="cbadge" id="mc">0</span></div>
-        <div style="display:flex;gap:5px;align-items:center;">
+        <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:0;overflow:hidden;">
+          <div class="ct" style="white-space:nowrap;flex-shrink:0;">🎯 Unified Master Board <span class="cbadge" id="mc">0</span></div>
+          <div id="top-gainers-strip" class="top-gainers-strip"></div>
+        </div>
+        <div style="display:flex;gap:5px;align-items:center;flex-shrink:0;">
           <button class="fbtn on" id="btn-toggle-oi-dock" onclick="toggleOIDock()" title="Toggle Docked OI Spurt Panel"
             style="padding:2px 8px;font-size:10px;display:flex;align-items:center;gap:3px;">⚡ OI Spurt</button>
           <select class="sel" onchange="sortBoard(this.value)">
@@ -7774,6 +7863,63 @@
       setTimeout(doScrollAndPulse, 80);
     }
 
+    function focusTopGainerStock(sym) {
+      if (!sym) return;
+      const targetSym = sym.trim().toUpperCase();
+      if (activeFilter === 'futbld') {
+        if (_activeChartStock !== targetSym) {
+          toggleStockChart(targetSym);
+        }
+        const scrollTarget = () => {
+          const targetRow = document.getElementById(`row-${targetSym}`);
+          if (!targetRow) return;
+          targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          targetRow.classList.add('selected', 'row-focus-pulse');
+          setTimeout(() => targetRow.classList.remove('row-focus-pulse'), 2500);
+        };
+        requestAnimationFrame(() => requestAnimationFrame(scrollTarget));
+        setTimeout(scrollTarget, 80);
+      } else {
+        focusStockInPremGain(targetSym);
+      }
+    }
+
+    function renderTopGainers() {
+      const strip = document.getElementById('top-gainers-strip');
+      if (!strip) return;
+      if (!STOCKS || !STOCKS.length) {
+        strip.innerHTML = '';
+        return;
+      }
+      // Top 5 stocks by Spot % Gain
+      const top5 = [...STOCKS]
+        .filter(s => s && s.sym && (s.spot != null || s.gain != null))
+        .sort((a, b) => (b.spot || 0) - (a.spot || 0))
+        .slice(0, 5);
+
+      if (!top5.length) {
+        strip.innerHTML = '';
+        return;
+      }
+
+      strip.innerHTML = `
+        <span class="tg-label">TOP 5:</span>
+        ${top5.map(s => {
+          const spotVal = s.spot != null ? +s.spot : 0;
+          const spotStr = `${spotVal > 0 ? '+' : ''}${spotVal.toFixed(2)}%`;
+          const spotCls = spotVal > 0 ? 'bull' : (spotVal < 0 ? 'bear' : 'neu');
+          const gainVal = s.gain != null ? +s.gain : 0;
+          const gainStr = `${gainVal > 0 ? '+' : ''}${gainVal.toFixed(1)}%`;
+          return `<div class="top-gainer-pill" onclick="focusTopGainerStock('${s.sym}')" title="Click to view ${s.sym} inline chart & contracts">
+            <span class="tg-sym">${s.sym}</span>
+            <span class="tg-spot ${spotCls}">${spotStr}</span>
+            <span class="tg-sep">|</span>
+            <span class="tg-gain">${gainStr}</span>
+          </div>`;
+        }).join('')}
+      `;
+    }
+
     /* ── PremGain & OI Scanner: Hot Panel (Direct pick from Prem Spikes feed, sorted by time) ───── */
     // H2: Module-level sort cache — rebuild only when alert count changes (new alert or reset)
     let _hotPanelSortedAlerts = null;
@@ -7998,6 +8144,7 @@
     }
 
     function renderBoard() {
+      renderTopGainers();
       const _cfPanel = document.getElementById('oi-confluence-panel');
       const _viPanel = document.getElementById('volimbalance-panel');
       const _noiPanel = document.getElementById('noi-wrap');
@@ -8607,12 +8754,12 @@
             </tr>`;
         }
 
-        return `<tr class="${dir} ${glow} ${isExp ? 'selected' : ''}" id="row-${s.sym}" data-sym="${s.sym}" style="cursor:pointer;" onclick="toggleStockContracts('${s.sym}')">
-      <td class="rank">${s.rank}</td><td class="sym">${expIcon}${s.sym}</td>
+        return `<tr class="${dir} ${glow} ${isExp ? 'selected' : ''}" id="row-${s.sym}" data-sym="${s.sym}">
+      <td class="rank">${s.rank}</td><td class="sym" onclick="event.stopPropagation();toggleStockContracts('${s.sym}')" title="Click to view ${s.sym} inline chart & option contracts">${expIcon}${s.sym}</td>
       <td class="mono"><div class="gain-cell"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span></div></td>
       <td>${futBadge(s.fut)}</td>
       <td class="mono"><span class="spot-badge ${fCls}">${futChgStr}</span></td>
-      <td class="mono ${oiCls}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
+      <td class="mono ${oiCls} oi-tl-cell" onclick="event.stopPropagation(); openOIMilestones('${s.sym}', ${s.oiChg})" title="Click to view OI% milestone timeline for ${s.sym}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
       <td style="white-space:nowrap;">${tfBadge(s.conf[0], '15m')}${tfBadge(s.conf[1], '1H')}${tfBadge(s.conf[2], 'D')}</td>
       <td>${capBadge(s.cap)}</td>
       <td class="mono neu">${s.lin}%</td>
@@ -13293,7 +13440,8 @@
           ? contracts.slice().sort((a, b) => a.strike - b.strike).map(c => c.gain_pct || 0).slice(-7)
           : [0, s.best_gain || 0];
 
-        const oiVal = oiMap[sym] != null ? oiMap[sym] : (fb.oi_chg_pct || 0);
+        // Pure NSE OI Spurt: do NOT fall back to fb.oi_chg_pct (Futures OI) to prevent confusion
+        const oiVal = oiMap[sym] != null ? oiMap[sym] : 0;
         const wasStockOIPct = _prevOIPctMap[sym];
         const oiChanged = _hasPrevOIRank && wasStockOIPct !== undefined && Math.abs(oiVal - wasStockOIPct) >= 0.1;
 
@@ -13368,7 +13516,8 @@
         const pvtBot = cpr.piv ? cpr.piv.split('/')[1] : 'N';
         const capRaw = (fb.cap || '').toLowerCase();
         const cap = capRaw.includes('large') ? 'L' : (capRaw.includes('small') ? 'S' : 'M');
-        const oiVal = oiMap[sym] != null ? oiMap[sym] : (fb.oi_chg_pct || 0);
+        // Pure NSE OI Spurt: do NOT fall back to fb.oi_chg_pct (Futures OI) to prevent confusion
+        const oiVal = oiMap[sym] != null ? oiMap[sym] : 0;
         const spotLtp = fb.ltp || 0;
 
         if (fb.token || fb.instrument_token) _tokenCache[sym] = fb.token || fb.instrument_token;
@@ -14221,7 +14370,7 @@
 
     // Global escape key to close modal
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closePremiumMilestones();
+      if (e.key === 'Escape') { closePremiumMilestones(); closeOIMilestones(); }
     });
 
     document.addEventListener('focusin', e => {
@@ -14230,12 +14379,153 @@
     document.addEventListener('focusout', e => {
       if (e.target && e.target.id === 'ps-search-input') _searchHadFocus = false;
     });
+
+    // ── OI% Milestone Timeline ────────────────────────────────────────────────
+    let _oiCurrentSym = null;
+    let _oiRefreshTimer = null;
+
+    function openOIMilestones(sym, currentOiPct) {
+      _oiCurrentSym = { sym, currentOiPct };
+      const modal = document.getElementById('oi-milestone-modal');
+      if (!modal) return;
+
+      document.getElementById('oi-sym').textContent = sym;
+      document.getElementById('oi-current-pct').textContent =
+        (currentOiPct > 0 ? '+' : '') + currentOiPct + '%';
+
+      modal.classList.add('active');
+      fetchOITimeline();
+
+      if (_oiRefreshTimer) clearInterval(_oiRefreshTimer);
+      _oiRefreshTimer = setInterval(() => {
+        if (!_pageHidden && modal.classList.contains('active')) fetchOITimeline(true);
+      }, 15000);
+    }
+
+    function closeOIMilestones(e) {
+      if (e && e.target && e.target.id !== 'oi-milestone-modal' && !e.target.classList.contains('oi-close-btn')) return;
+      const modal = document.getElementById('oi-milestone-modal');
+      if (modal) modal.classList.remove('active');
+      if (_oiRefreshTimer) { clearInterval(_oiRefreshTimer); _oiRefreshTimer = null; }
+      _oiCurrentSym = null;
+    }
+
+    async function fetchOITimeline(isBgRefresh = false) {
+      if (!_oiCurrentSym) return;
+      const body = document.getElementById('oi-timeline-body');
+      if (!body) return;
+      if (!isBgRefresh) {
+        body.innerHTML = '<div style="text-align:center;padding:36px;color:var(--t2);"><div style="font-size:24px;margin-bottom:8px;">⏳</div><div>Loading OI% milestone timeline…</div></div>';
+      }
+
+      const { sym } = _oiCurrentSym;
+      const activeDate = (typeof _lastEodDate !== 'undefined' && _lastEodDate && _lastEodDate !== 'LIVE') ? _lastEodDate : '';
+      const url = `/api/oi/oi-timeline?symbol=${encodeURIComponent(sym)}&date=${encodeURIComponent(activeDate)}`;
+
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!data.success) {
+          body.innerHTML = `<div style="text-align:center;padding:30px;color:var(--bear);">⚠️ ${data.error || 'Failed to load OI timeline'}</div>`;
+          return;
+        }
+        // Update current pct live
+        const badge = document.getElementById('oi-current-pct');
+        if (badge) badge.textContent = (data.current_pct > 0 ? '+' : '') + data.current_pct + '%';
+        renderOITimeline(data);
+      } catch (err) {
+        if (!isBgRefresh) {
+          body.innerHTML = '<div style="text-align:center;padding:30px;color:var(--bear);">⚠️ Network error loading OI timeline</div>';
+        }
+      }
+    }
+
+    function renderOITimeline(data) {
+      const body = document.getElementById('oi-timeline-body');
+      if (!body) return;
+
+      const milestones = data.milestones || [];
+      const currentPct = data.current_pct || 0;
+      const sym = data.symbol || '';
+      const baselinePct = (data.baseline_pct != null) ? data.baseline_pct : null;
+      const baselinePctStr = baselinePct != null
+        ? (baselinePct > 0 ? '+' : '') + baselinePct.toFixed(2) + '%'
+        : '—';
+      const currentStr = (currentPct > 0 ? '+' : '') + currentPct.toFixed(2) + '%';
+
+      // Update subtitle: SYMBOL: Baseline: X.XX% | Current: Y.YY%
+      // On Expiry Day: SYMBOL: Baseline: X.XX% | Current: Y.YY% | Expiring: -Z.ZZ%
+      const sub = document.getElementById('oi-modal-subtitle');
+      let subHtml = `${sym}: &nbsp;Baseline: <b style="color:${baselinePct != null && baselinePct > 0 ? 'var(--bull)' : baselinePct != null && baselinePct < 0 ? 'var(--bear)' : 'var(--t1)'}">${baselinePctStr}</b> &nbsp;|&nbsp; Current: <b style="color:${currentPct >= 0 ? 'var(--bull)' : 'var(--bear)'}">${currentStr}</b>`;
+      if (data.is_expiry_day && data.expiring_oi_pct != null) {
+        const expStr = (data.expiring_oi_pct > 0 ? '+' : '') + data.expiring_oi_pct.toFixed(2) + '%';
+        subHtml += ` &nbsp;|&nbsp; Expiring (${data.expiring_contract || 'Nov'}): <b style="color:${data.expiring_oi_pct >= 0 ? 'var(--bull)' : 'var(--bear)'}">${expStr}</b>`;
+      }
+      if (sub) sub.innerHTML = subHtml;
+
+      if (!milestones.length) {
+        body.innerHTML = `<div style="text-align:center;padding:36px;color:var(--t2);">
+          <div style="font-size:22px;margin-bottom:6px;">📊</div>
+          <div style="font-weight:700;color:var(--t1);">No 1% OI milestones crossed yet</div>
+          <div style="font-size:10px;margin-top:4px;font-family:var(--mono);">Current OI%: ${currentPct > 0 ? '+' : ''}${currentPct}% · vs Prev Day Close</div>
+          <div style="font-size:9px;margin-top:6px;color:var(--t3);">OI timeline builds as the session progresses.</div>
+        </div>`;
+        return;
+      }
+
+      let html = `<div class="pm-timeline">
+      <div class="pm-node-open" style="margin-bottom:12px;font-size:9.5px;color:var(--t2);font-family:var(--mono);display:flex;align-items:center;gap:6px;">
+        <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--t2);flex-shrink:0;"></span>
+        <b>09:15 AM</b> &mdash; Baseline: <b style="color:${baselinePct != null && baselinePct > 0 ? 'var(--bull)' : baselinePct != null && baselinePct < 0 ? 'var(--bear)' : 'var(--t1)'}">${baselinePctStr}</b> <span style="font-size:8px;color:var(--t3);">(Prev Day Close OI)</span>
+      </div>`;
+
+      milestones.forEach((m, idx) => {
+        const isPeak = idx === milestones.length - 1;
+        const isDoubler = m.milestone % 10 === 0;
+        const nodeCls = isPeak ? 'milestone-peak' : (isDoubler ? 'milestone-doubler' : '');
+        const elapsedStr = m.elapsed_min != null ? `${m.elapsed_min}m from open` : '';
+        const paceStr = (m.elapsed_min === 0) ? '⚡ burst' : (m.elapsed_min != null ? `⏱️ +${m.elapsed_min}m` : '');
+
+        html += `<div class="pm-node ${nodeCls}">
+        <div class="pm-node-left">
+          <div class="pm-node-header">
+            <span class="pm-pct-pill" style="background:rgba(99,179,237,0.18);color:#63b3ed;">+${m.milestone}% OI</span>
+            <span class="pm-node-time">${m.crossed_at}</span>
+          </div>
+        </div>
+        <div class="pm-node-right">
+          ${paceStr ? `<span class="pm-delta-tag">${paceStr}</span>` : ''}
+          <span style="font-size:8px;color:var(--t3);">${elapsedStr}</span>
+        </div>
+      </div>`;
+      });
+
+      // Live in-progress next target — only show when OI is still positive and approaching next milestone
+      const nextMilestone = milestones.length + 1;
+      const isMarketHours = typeof is_market_hours !== 'undefined' ? is_market_hours : true;
+      if (currentPct >= 0 && currentPct < nextMilestone) {
+        const pctNeeded = (nextMilestone - currentPct).toFixed(1);
+        html += `<div class="pm-in-progress">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+          <span style="font-size:10px;font-weight:800;color:var(--bull);display:flex;align-items:center;gap:4px;">
+            <span class="sdot p" style="background:var(--bull);"></span> LIVE IN PROGRESS
+          </span>
+          <span style="font-size:10px;font-weight:700;font-family:var(--mono);color:var(--t1);">OI: ${currentPct > 0 ? '+' : ''}${currentPct}%</span>
+        </div>
+        <div style="font-size:9.5px;color:var(--t2);font-family:var(--mono);">
+          👉 Next Target: <b style="color:var(--acc);">+${nextMilestone}% OI</b>
+          <span style="color:#f59e0b;margin-left:6px;">(+${pctNeeded}% more needed)</span>
+        </div>
+      </div>`;
+      }
+
+      html += `</div>`;
+      body.innerHTML = html;
+    }
   </script>
 
   <!-- PREMIUM MILESTONE TIMELINE MODAL -->
-  <div id="prem-milestone-modal" class="modal-overlay" onclick="closePremiumMilestones(event)">
-    <div class="modal-card prem-milestone-drawer" onclick="event.stopPropagation()">
-      <div class="pm-header">
+  <div id="prem-milestone-modal" class="modal-overlay" onclick="closePremiumMilestones(event)">    <div class="modal-card prem-milestone-drawer" onclick="event.stopPropagation()">      <div class="pm-header">
         <div class="pm-title-wrap">
           <span class="pm-icon">⚡</span>
           <div>
@@ -14269,6 +14559,41 @@
       </div>
     </div>
   </div>
+
+  <!-- OI% MILESTONE TIMELINE MODAL -->
+  <div id="oi-milestone-modal" class="modal-overlay" onclick="closeOIMilestones(event)">
+    <div class="modal-card prem-milestone-drawer" onclick="event.stopPropagation()">
+      <div class="pm-header">
+        <div class="pm-title-wrap">
+          <span class="pm-icon">📊</span>
+          <div>
+            <div class="pm-title">
+              <span id="oi-sym">SYMBOL</span>
+              <span class="aside" style="background:rgba(99,179,237,0.18);color:#63b3ed;font-size:9px;padding:2px 6px;border-radius:4px;">OI%</span>
+              <span id="oi-current-pct" class="pm-gain-badge" style="background:rgba(99,179,237,0.15);color:#63b3ed;">+0%</span>
+            </div>
+            <div class="pm-subtitle" id="oi-modal-subtitle">1% Incremental OI Milestone Timeline · Ref: Prev Day Close OI</div>
+          </div>
+        </div>
+        <button class="pm-close-btn oi-close-btn" onclick="closeOIMilestones()">✕</button>
+      </div>
+      <div class="pm-controls">
+        <div style="font-size:9px;color:var(--t2);">Tracks every +1% OI change from prev day close</div>
+        <div class="pm-live-tag" style="display:flex;">
+          <span class="sdot p" style="background:var(--bull);"></span> Auto 15s
+        </div>
+      </div>
+      <div class="pm-body" id="oi-timeline-body">
+        <div class="pm-loading" style="text-align:center;padding:36px;color:var(--t2);">⏳ Loading OI milestone timeline…</div>
+      </div>
+    </div>
+  </div>
+
+  <style>
+    /* OI% COLUMN CLICKABLE */
+    .oi-tl-cell { cursor: pointer; }
+    .oi-tl-cell:hover { text-decoration: underline; opacity: .82; }
+  </style>
 
   <style>
     /* PREMIUM MILESTONE MODAL */
