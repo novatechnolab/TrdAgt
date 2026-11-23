@@ -1,4 +1,30 @@
 
+## 2026-11-23 (Session 5) — 🚀 Feature: Dual-Engine Switchable OI Timeline (Kite Futures vs Pure NSE Spurt)
+
+**Goal:** Create clean architectural separation between Kite Futures 1-Min Timeline and Pure NSE OI Spurt Timeline with dedicated DB persistence and seamless zero-reload switching in the modal UI.
+
+**Architecture & Database Separation:**
+- **Kite Engine (Futures 1-Min Candles):**
+  - Uses `oi_pct_history` and `oi_timeline_state`.
+  - Default for PremGain tab (`OI%` column).
+- **NSE Engine (Pure Underlying Spurt Snapshots):**
+  - Uses dedicated isolated tables: `nse_oi_spurt_timeline` (chronological snapshot logs with deltas) and `oi_spurt_session_state` (persists `base_oi_pct`, `curr_oi_pct`, and `delta_oi_pct` in SQLite across sessions).
+  - Default for OI Scanner tab (`OI Total%` column).
+
+**Files Changed:**
+- `app/backend/oi_spurt_routes.py`:
+  - `sync_spurt_timestamps()`: Created `nse_oi_spurt_timeline` table and automated snapshot insertion on every poll when OI% changes. Persisted opening session baseline and delta to `oi_spurt_session_state`.
+  - `/api/oi/oi-timeline`: Added `source` parameter (`source=kite` or `source=nse`). When `source=nse`, queries isolated `nse_oi_spurt_timeline` and returns pure exchange-wide underlying snapshots with delta indicators.
+- `app/360-command-center.html`:
+  - PremGain `OI%` cell opens modal with default `source='kite'`.
+  - OI Scanner `OI Total%` cell opens modal with default `source='nse'`.
+  - Added interactive engine toggle pills `[ 🪁 Kite ]` and `[ ⚡ NSE Spurt ]` in the modal header for instant, seamless switching on any symbol.
+  - Enhanced `renderOITimeline()` to render delta badges (`▲+X%` / `▼-X%`) for NSE snapshots.
+
+**Agent Reuse:** Presentation and existing route extension. No new agents created.
+
+---
+
 ## 2026-11-23 (Session 4) — 🔧 Fix: Strict Separation of NSE OI Spurt from Futures OI
 
 **Goal:** Ensure the `OI%` column strictly represents pure NSE OI Spurt and never falls back to Futures contract OI change (`fb.oi_chg_pct`), eliminating the confusing flip between -32.6% and +100.9%.

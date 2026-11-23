@@ -585,13 +585,46 @@ def sync_spurt_timestamps(spurt_list):
                 )
             """)
 
+            # Persistent Session State Table: tracks opening baseline%, latest refresh delta%, and total%
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS oi_spurt_session_state (
+                    date TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    base_oi_pct REAL NOT NULL,
+                    last_oi_pct REAL NOT NULL,
+                    curr_oi_pct REAL NOT NULL,
+                    delta_oi_pct REAL NOT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (date, symbol)
+                )
+            """)
+
+            # Pure NSE OI Spurt Timeline Table: stores chronological snapshot timeline for NSE engine
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS nse_oi_spurt_timeline (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    date TEXT NOT NULL,
+                    symbol TEXT NOT NULL,
+                    snapshot_time TEXT NOT NULL,
+                    snapshot_ts REAL NOT NULL,
+                    curr_oi_pct REAL NOT NULL,
+                    delta_pct REAL NOT NULL
+                )
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_nse_tl_date_sym ON nse_oi_spurt_timeline(date, symbol)")
+
             conn.commit()
 
             cursor = conn.cursor()
             cursor.execute("SELECT symbol, spurt_time, oi_change_pct FROM oi_spurt_log WHERE date = ?", (today_str,))
             db_rows = {r[0]: (r[1], r[2]) for r in cursor.fetchall()}
 
+            cursor.execute("SELECT symbol, base_oi_pct, last_oi_pct, curr_oi_pct, delta_oi_pct FROM oi_spurt_session_state WHERE date = ?", (today_str,))
+            state_rows = {r[0]: {"base": r[1], "last": r[2], "curr": r[3], "delta": r[4]} for r in cursor.fetchall()}
+
             db_updates = []
+            state_updates = []
+            timeline_inserts = []
 
             for item in spurt_list:
                 sym = item.get("symbol")
@@ -600,6 +633,7 @@ def sync_spurt_timestamps(spurt_list):
                 pct = item.get("oi_change_pct", 0.0)
                 mem_key = (today_str, sym)
 
+                # ── Timestamp tracking ──────────────────────────────────────────
                 if mem_key in _spurt_time_memory:
                     existing_time, existing_pct = _spurt_time_memory[mem_key]
                     if abs(pct - existing_pct) > 0.01:
@@ -622,12 +656,47 @@ def sync_spurt_timestamps(spurt_list):
                     db_updates.append((today_str, sym, now_time_str, pct))
                     item["spurt_time"] = now_time_str
 
+                # ── DB-backed Baseline & Delta tracking ────────────────────────
+                if sym in state_rows:
+                    s_info = state_rows[sym]
+                    base_val = s_info["base"]
+                    last_val = s_info["last"]
+                    # If current refresh differs from last seen, compute new delta and record timeline snapshot
+                    if abs(pct - last_val) >= 0.05:
+                        delta_val = round(pct - last_val, 2)
+                        state_updates.append((today_str, sym, base_val, pct, pct, delta_val))
+                        timeline_inserts.append((today_str, sym, now_time_str, now_ts, pct, delta_val))
+                        state_rows[sym] = {"base": base_val, "last": pct, "curr": pct, "delta": delta_val}
+                    else:
+                        delta_val = s_info["delta"]
+                else:
+                    # First time seeing this symbol today: baseline is established
+                    base_val = pct
+                    delta_val = 0.0
+                    state_updates.append((today_str, sym, base_val, pct, pct, delta_val))
+                    timeline_inserts.append((today_str, sym, now_time_str, now_ts, pct, delta_val))
+                    state_rows[sym] = {"base": base_val, "last": pct, "curr": pct, "delta": delta_val}
+
+                item["base_oi_pct"] = base_val
+                item["curr_oi_pct"] = pct
+                item["delta_oi_pct"] = delta_val
+
             if db_updates:
                 cursor.executemany(
                     "INSERT OR REPLACE INTO oi_spurt_log (date, symbol, spurt_time, oi_change_pct) VALUES (?, ?, ?, ?)",
                     db_updates
                 )
-            if db_updates:
+            if state_updates:
+                cursor.executemany(
+                    "INSERT OR REPLACE INTO oi_spurt_session_state (date, symbol, base_oi_pct, last_oi_pct, curr_oi_pct, delta_oi_pct) VALUES (?, ?, ?, ?, ?, ?)",
+                    state_updates
+                )
+            if timeline_inserts:
+                cursor.executemany(
+                    "INSERT INTO nse_oi_spurt_timeline (date, symbol, snapshot_time, snapshot_ts, curr_oi_pct, delta_pct) VALUES (?, ?, ?, ?, ?, ?)",
+                    timeline_inserts
+                )
+            if db_updates or state_updates or timeline_inserts:
                 conn.commit()
             conn.close()
         except Exception as e:
@@ -2569,6 +2638,7 @@ def oi_timeline():
 
     symbol = (request.args.get("symbol") or "").strip().upper()
     date_str = (request.args.get("date") or "").strip()
+    source = (request.args.get("source") or "kite").strip().lower()
 
     if not symbol:
         return jsonify({"success": False, "error": "symbol is required"}), 400
@@ -2576,11 +2646,85 @@ def oi_timeline():
         date_str = datetime.date.today().isoformat()
 
     # ── Tier 1: In-memory cache (0ms, 120s TTL) ───────────────────────────────
-    cache_key = (symbol, date_str)
+    cache_key = (symbol, date_str, source)
     with _oi_timeline_cache_lock:
         cached = _oi_timeline_cache.get(cache_key)
         if cached and (time.time() - cached["ts"]) < _OI_TIMELINE_TTL:
             return jsonify(cached["data"])
+
+    # ── ENGINE BRANCH 1: Pure NSE OI Spurt Timeline (source=nse) ─────────────
+    if source == "nse":
+        try:
+            target_date = datetime.date.fromisoformat(date_str)
+            MARKET_OPEN_DT = datetime.datetime.combine(target_date, datetime.time(9, 15))
+            conn = sqlite3.connect(DB_PATH)
+            conn.row_factory = sqlite3.Row
+
+            # Read session state (baseline, latest total, delta)
+            state_row = conn.execute("""
+                SELECT base_oi_pct, curr_oi_pct, delta_oi_pct
+                FROM oi_spurt_session_state
+                WHERE date = ? AND symbol = ?
+            """, (date_str, symbol)).fetchone()
+
+            # Read recorded chronological snapshots
+            tl_rows = conn.execute("""
+                SELECT snapshot_time, snapshot_ts, curr_oi_pct, delta_pct
+                FROM nse_oi_spurt_timeline
+                WHERE date = ? AND symbol = ?
+                ORDER BY snapshot_ts ASC
+            """, (date_str, symbol)).fetchall()
+
+            conn.close()
+
+            milestones = []
+            for r in tl_rows:
+                elapsed = _elapsed_from_open(r["snapshot_time"], MARKET_OPEN_DT)
+                milestones.append({
+                    "milestone": round(float(r["curr_oi_pct"]), 1),
+                    "crossed_at": r["snapshot_time"],
+                    "elapsed_min": elapsed,
+                    "oi_pct": round(float(r["curr_oi_pct"]), 2),
+                    "delta_pct": round(float(r["delta_pct"]), 2)
+                })
+
+            base_pct = float(state_row["base_oi_pct"]) if state_row else 0.0
+            curr_pct = float(state_row["curr_oi_pct"]) if state_row else (milestones[-1]["oi_pct"] if milestones else 0.0)
+
+            # If no timeline rows recorded yet today, use latest from memory
+            if not milestones and curr_pct != 0.0:
+                with _spurt_time_lock:
+                    mem_key = (date_str, symbol)
+                    if mem_key in _spurt_time_memory:
+                        sp_time, _ = _spurt_time_memory[mem_key]
+                        milestones.append({
+                            "milestone": round(curr_pct, 1),
+                            "crossed_at": sp_time,
+                            "elapsed_min": _elapsed_from_open(sp_time, MARKET_OPEN_DT),
+                            "oi_pct": round(curr_pct, 2),
+                            "delta_pct": 0.0
+                        })
+
+            result = {
+                "success": True,
+                "source": "nse",
+                "symbol": symbol,
+                "date": date_str,
+                "baseline_pct": round(base_pct, 2),
+                "current_pct": round(curr_pct, 2),
+                "milestones": milestones,
+                "snapshot_count": len(milestones)
+            }
+
+            with _oi_timeline_cache_lock:
+                _oi_timeline_cache[cache_key] = {"ts": time.time(), "data": result}
+
+            return jsonify(result)
+        except Exception as nse_err:
+            log.error(f"[OITimeline-NSE] Error for {symbol}: {nse_err}", exc_info=True)
+            return jsonify({"success": False, "error": str(nse_err)}), 500
+
+    # ── ENGINE BRANCH 2: Kite 1-Min Futures Candles Timeline (source=kite) ─────
 
     try:
         target_date_is_today = (date_str == datetime.date.today().isoformat())
@@ -2846,6 +2990,7 @@ def oi_timeline():
 
         result = {
             "success": True,
+            "source": "kite",
             "symbol": symbol,
             "contract": active_sym,
             "date": date_str,

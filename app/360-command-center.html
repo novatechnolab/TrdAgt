@@ -10123,7 +10123,7 @@
           <td class="cf-sym">${expChartIcon}${s.symbol}</td>
           <td class="mono ${chgCls}">${chgSign}${s.spot_chg_pct.toFixed(2)}%</td>
           <td class="mono ${baseCls}">${baseSign}${basePct.toFixed(2)}%</td>
-          <td class="mono ${oiTotalCls}">${oiTotalSign}${oiTotalPct.toFixed(2)}%</td>
+          <td class="mono ${oiTotalCls} oi-tl-cell" onclick="event.stopPropagation(); openOIMilestones('${s.symbol}', ${oiTotalPct}, 'nse')" title="Click to view NSE OI Spurt timeline for ${s.symbol}">${oiTotalSign}${oiTotalPct.toFixed(2)}%</td>
           <td class="mono" style="text-align:center;">${deltaHtml}</td>
           <td style="text-align:center;">${futTag}</td>
           <td class="mono" style="padding:4px 3px;">${mktBiasBadge(mktBiasVal)}</td>
@@ -13355,11 +13355,6 @@
       renderBoard(); renderOIBoard(); renderDockedOISpurt(); renderAlerts();
       fixHeight(); window.addEventListener('resize', fixHeight);
       if (window.innerWidth <= 767) {
-        showMobileCol(0);
-        const btn = document.getElementById('btn-toggle-oi-dock');
-        if (btn) btn.classList.remove('on');
-      }
-      initSocketIO();
       startPolling();
       initVisibilityGuard(); // Fix #4/#8/#16: pause pollers when page hidden
     });
@@ -14380,11 +14375,13 @@
       if (e.target && e.target.id === 'ps-search-input') _searchHadFocus = false;
     });
 
-    // ── OI% Milestone Timeline ────────────────────────────────────────────────
+    // ── OI% Milestone Timeline (Dual Engine: Kite 1-Min & Pure NSE Spurt) ──
     let _oiCurrentSym = null;
+    let _oiCurrentSource = 'kite'; // 'kite' | 'nse'
     let _oiRefreshTimer = null;
 
-    function openOIMilestones(sym, currentOiPct) {
+    function openOIMilestones(sym, currentOiPct, defaultSource = 'kite') {
+      _oiCurrentSource = defaultSource;
       _oiCurrentSym = { sym, currentOiPct };
       const modal = document.getElementById('oi-milestone-modal');
       if (!modal) return;
@@ -14393,6 +14390,7 @@
       document.getElementById('oi-current-pct').textContent =
         (currentOiPct > 0 ? '+' : '') + currentOiPct + '%';
 
+      _updateOIEngineToggleUI();
       modal.classList.add('active');
       fetchOITimeline();
 
@@ -14400,6 +14398,27 @@
       _oiRefreshTimer = setInterval(() => {
         if (!_pageHidden && modal.classList.contains('active')) fetchOITimeline(true);
       }, 15000);
+    }
+
+    function switchOITimelineEngine(source) {
+      if (_oiCurrentSource === source) return;
+      _oiCurrentSource = source;
+      _updateOIEngineToggleUI();
+      fetchOITimeline(false);
+    }
+
+    function _updateOIEngineToggleUI() {
+      const btnKite = document.getElementById('oi-engine-kite');
+      const btnNse = document.getElementById('oi-engine-nse');
+      if (btnKite && btnNse) {
+        if (_oiCurrentSource === 'nse') {
+          btnNse.classList.add('active-engine');
+          btnKite.classList.remove('active-engine');
+        } else {
+          btnKite.classList.add('active-engine');
+          btnNse.classList.remove('active-engine');
+        }
+      }
     }
 
     function closeOIMilestones(e) {
@@ -14415,12 +14434,12 @@
       const body = document.getElementById('oi-timeline-body');
       if (!body) return;
       if (!isBgRefresh) {
-        body.innerHTML = '<div style="text-align:center;padding:36px;color:var(--t2);"><div style="font-size:24px;margin-bottom:8px;">⏳</div><div>Loading OI% milestone timeline…</div></div>';
+        body.innerHTML = `<div style="text-align:center;padding:36px;color:var(--t2);"><div style="font-size:24px;margin-bottom:8px;">⏳</div><div>Loading ${_oiCurrentSource.toUpperCase()} OI timeline…</div></div>`;
       }
 
       const { sym } = _oiCurrentSym;
       const activeDate = (typeof _lastEodDate !== 'undefined' && _lastEodDate && _lastEodDate !== 'LIVE') ? _lastEodDate : '';
-      const url = `/api/oi/oi-timeline?symbol=${encodeURIComponent(sym)}&date=${encodeURIComponent(activeDate)}`;
+      const url = `/api/oi/oi-timeline?symbol=${encodeURIComponent(sym)}&date=${encodeURIComponent(activeDate)}&source=${encodeURIComponent(_oiCurrentSource)}`;
 
       try {
         const res = await fetch(url);
@@ -14481,15 +14500,19 @@
 
       milestones.forEach((m, idx) => {
         const isPeak = idx === milestones.length - 1;
-        const isDoubler = m.milestone % 10 === 0;
+        const isDoubler = (typeof m.milestone === 'number') && (m.milestone % 10 === 0);
         const nodeCls = isPeak ? 'milestone-peak' : (isDoubler ? 'milestone-doubler' : '');
         const elapsedStr = m.elapsed_min != null ? `${m.elapsed_min}m from open` : '';
         const paceStr = (m.elapsed_min === 0) ? '⚡ burst' : (m.elapsed_min != null ? `⏱️ +${m.elapsed_min}m` : '');
+        const deltaTag = (data.source === 'nse' && m.delta_pct != null && m.delta_pct !== 0)
+          ? `<span style="font-size:8px;padding:1px 4px;border-radius:3px;background:${m.delta_pct > 0 ? 'rgba(74,222,128,0.15)' : 'rgba(248,113,113,0.15)'};color:${m.delta_pct > 0 ? 'var(--bull)' : 'var(--bear)'};margin-left:4px;">${m.delta_pct > 0 ? '▲+' : '▼'}${m.delta_pct}%</span>`
+          : '';
 
         html += `<div class="pm-node ${nodeCls}">
         <div class="pm-node-left">
           <div class="pm-node-header">
-            <span class="pm-pct-pill" style="background:rgba(99,179,237,0.18);color:#63b3ed;">+${m.milestone}% OI</span>
+            <span class="pm-pct-pill" style="background:rgba(99,179,237,0.18);color:#63b3ed;">${m.milestone > 0 ? '+' : ''}${m.milestone}% OI</span>
+            ${deltaTag}
             <span class="pm-node-time">${m.crossed_at}</span>
           </div>
         </div>
@@ -14567,10 +14590,14 @@
         <div class="pm-title-wrap">
           <span class="pm-icon">📊</span>
           <div>
-            <div class="pm-title">
+            <div class="pm-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <span id="oi-sym">SYMBOL</span>
               <span class="aside" style="background:rgba(99,179,237,0.18);color:#63b3ed;font-size:9px;padding:2px 6px;border-radius:4px;">OI%</span>
               <span id="oi-current-pct" class="pm-gain-badge" style="background:rgba(99,179,237,0.15);color:#63b3ed;">+0%</span>
+              <div class="oi-engine-toggle" style="display:inline-flex;align-items:center;background:rgba(15,23,42,0.6);border:1px solid rgba(255,255,255,0.1);border-radius:14px;padding:1px;margin-left:6px;">
+                <button id="oi-engine-kite" class="oi-engine-btn active-engine" onclick="switchOITimelineEngine('kite')" title="Kite 1-Minute Futures Timeline">🪁 Kite</button>
+                <button id="oi-engine-nse" class="oi-engine-btn" onclick="switchOITimelineEngine('nse')" title="Pure NSE OI Spurt Snapshots Timeline">⚡ NSE Spurt</button>
+              </div>
             </div>
             <div class="pm-subtitle" id="oi-modal-subtitle">1% Incremental OI Milestone Timeline · Ref: Prev Day Close OI</div>
           </div>
@@ -14593,6 +14620,24 @@
     /* OI% COLUMN CLICKABLE */
     .oi-tl-cell { cursor: pointer; }
     .oi-tl-cell:hover { text-decoration: underline; opacity: .82; }
+
+    /* OI TIMELINE ENGINE TOGGLE */
+    .oi-engine-btn {
+      background: transparent;
+      border: none;
+      color: var(--t3, #64748b);
+      font-size: 8.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all .15s ease;
+    }
+    .oi-engine-btn.active-engine {
+      background: rgba(56, 189, 248, 0.2);
+      color: var(--acc, #38bdf8);
+      box-shadow: 0 0 6px rgba(56, 189, 248, 0.3);
+    }
   </style>
 
   <style>
