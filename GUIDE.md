@@ -123,7 +123,7 @@ Always start your work by syncing your local repository with the latest producti
   ```bash
   .venv/bin/python app/backend/server.py
   ```
-- Access the dashboard at `http://localhost:5000/app/360-command-center.html`.
+- Access the dashboard at `http://localhost:5000/360-command-center.html`.
 - **Your active IDE server and port 5000 are never disturbed.**
 
 ---
@@ -137,7 +137,7 @@ When you make standalone changes to a Python component, formula, or script, run 
 1. Validates Python syntax across all backend files.
 2. Validates JavaScript syntax in `360-command-center.html` using Node VM.
 3. Runs standalone math, milestone calculation, and option matrix tests.
-4. Completes in **< 5 seconds** and records an audit pass token.
+4. Completes in **< 1 second** (typically ~0.38s) and records an audit pass token.
 
 ---
 
@@ -150,7 +150,7 @@ When your feature is complete and you want to qualify it for release:
 1. Ensures ST has passed.
 2. Automatically checks and frees port `5001`.
 3. Spins up the SIT backend server on **Port 5001** connected to **`tradesignal_sit.db`**.
-4. Waits for health probe verification (`/api/oi/spurt`).
+4. Waits for health probe verification (`/api/fno-symbols`).
 5. Executes the full integration test suite:
    - REST API contracts for `/api/oi/oi-timeline` (Kite & NSE modes).
    - SQLite table schema verification (`ce_oi_pct`, `pe_oi_pct`, `spot_ltp`).
@@ -167,7 +167,7 @@ To inspect whether your current commit is qualified for promotion:
 ```
 *Sample Output:*
 ```
-Current Commit: 0a6fe3c
+Current Commit: 4b63ac6
 Pipeline Gate Qualification Status:
   [ST Gate]  : ✔ PASSED (Audited at 2026-11-24T23:55:00Z)
   [SIT Gate] : ✔ PASSED (Audited at 2026-11-24T23:55:20Z)
@@ -191,7 +191,53 @@ Upon approval, it pushes directly to `https://github.com/novatechnolab/TrdAgt.gi
 
 ---
 
-## 4. Troubleshooting & Safety FAQ
+## 4. Working Directly from the Ubuntu Terminal (No IDE Required)
+
+You can perform 100% of your development, testing, and promotion directly from a standard Ubuntu command prompt (`bash`).
+
+### Daily Terminal Workflow Cheatsheet
+
+```bash
+# 1. Open Terminal and navigate to the Test Environment
+cd /home/rajk/Documents/TradeSignal005/TestEnv
+
+# 2. Check current active environment and database
+./scripts/env.sh current
+# Output: Current Active Environment: DEV | Port: 5000 | DB: tradesignal_cache.db
+
+# 3. Pull latest commits from production repo (trdagt/main)
+./scripts/devops.sh pull
+
+# 4. Make code edits using your favorite terminal editor (e.g., nano, vim, or gedit)
+nano app/backend/oi_spurt_routes.py
+
+# 5. Run Standalone Component Tests immediately (< 1 second)
+./scripts/devops.sh st
+
+# 6. Run System Integration Tests on Port 5001 (< 1 second)
+./scripts/devops.sh sit
+
+# 7. Check if your current commit is qualified to promote
+./scripts/devops.sh status
+
+# 8. Promote & Push directly to the production repo (Maker-Checker Gate)
+./scripts/devops.sh promote
+# Prompts Checker to type 'Approve' -> automatically pushes to trdagt/main
+```
+
+### Environment Switching Utility (`./scripts/env.sh`)
+
+If you want to manually configure `.env` to a specific profile for manual terminal runs:
+```bash
+./scripts/env.sh dev     # Configures .env for DEV (Port 5000, live Kite)
+./scripts/env.sh st      # Configures .env for ST (Offline test mode)
+./scripts/env.sh sit     # Configures .env for SIT (Port 5001, tradesignal_sit.db)
+./scripts/env.sh current # Inspects current active profile
+```
+
+---
+
+## 5. Troubleshooting & Safety FAQ
 
 ### Q: What happens if a test crashes while SIT is running?
 **A:** `scripts/devops.sh` uses Linux POSIX `trap` handlers on `EXIT`, `INT`, and `TERM`. Even if you press `Ctrl+C` or a test throws an unhandled exception, the SIT daemon is automatically terminated and port `5001` is freed.
@@ -204,3 +250,4 @@ Upon approval, it pushes directly to `https://github.com/novatechnolab/TrdAgt.gi
 
 ### Q: Does this pipeline comply with the Zero Synthetic Data rule?
 **A:** Yes. All test fixtures in `tests/fixtures/` are genuine historical snapshots captured directly from live NSE/Kite sessions. No synthetic sine waves or dummy placeholders are generated.
+
