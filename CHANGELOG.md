@@ -1,4 +1,29 @@
 
+## 2026-11-24 (Session 1) — 🚀 Feature: CE/PE OI% Tracking in OI Milestone Timeline & Matrix
+
+**Goal:** Track which side (CE vs PE) is contributing to stock price movements, display an overall Options Chain Landscape matrix (Total CE OI%, Total PE OI%, PCR, Dominant bias), breakdown CE/PE OI% changes per 1% milestone crossing, and persist all metrics in SQLite for multi-day historical analysis.
+
+**Architecture & Database Enhancements:**
+- **Database Schema Alteration (`tradesignal_cache.db`):**
+  - Added `ce_oi_pct REAL DEFAULT 0.0`, `pe_oi_pct REAL DEFAULT 0.0`, and `spot_ltp REAL DEFAULT 0.0` to both `oi_pct_history` (Kite Futures timeline) and `nse_oi_spurt_timeline` (Pure NSE Spurt snapshots).
+- **Backend Aggregation & Caching (`app/backend/oi_spurt_routes.py`):**
+  - Implemented `_get_option_totals()` with 60-second in-memory cache to compute aggregate CE and PE OI changes vs previous day baseline, Put-Call Ratio (PCR), and market dominance (`PE` writing/support vs `CE` writing/resistance).
+  - Enhanced `/api/oi/oi-timeline` endpoint to populate and return `option_landscape` matrix and per-milestone `ce_oi_pct`, `pe_oi_pct`, and `spot_ltp` values.
+  - Inserted CE/PE and spot values on every recorded milestone for both Kite 1-min walk and NSE spurt snapshots.
+- **Frontend Presentation (`app/360-command-center.html`):**
+  - Added **Options Landscape Bar** at top of OI timeline modal displaying: `Total CE: ±X.X% | Total PE: ±Y.Y% | PCR: Z.ZZ` and directional bias badge (`🟢 PE Buildup (Put Writing / Support)` vs `🔴 CE Buildup (Call Writing / Resistance)` vs `⚖️ Balanced`).
+  - Added per-milestone breakdown pills: `[ CE: ±X.X% · PE: ±Y.Y% ]` (color-coded red for CE dominant, green for PE dominant) and Spot price pill (`₹X,XXX.X`) next to each 1% milestone.
+  - Device-agnostic responsive layout with fluid wrapping, preventing horizontal clipping across mobile and desktop.
+
+**Files Changed:**
+- `app/backend/oi_spurt_routes.py`: Added `_get_option_totals()`, updated queries and inserts in `oi_timeline()` and `sync_spurt_timestamps()`.
+- `app/360-command-center.html`: Updated `renderOITimeline()` to render options landscape bar and milestone CE/PE pills.
+- `app/backend/tradesignal_cache.db`: Executed schema migrations for `oi_pct_history` and `nse_oi_spurt_timeline`.
+
+**Agent Reuse:** Extended existing `oi_spurt_routes.py` backend service and `360-command-center.html` frontend components. No new agents created.
+
+---
+
 ## 2026-11-23 (Session 6) — 🔧 Fix: Resolved JavaScript Syntax Error in DOMContentLoaded
 
 **Goal:** Fix UI initialization hang (`INITIALIZING...`) caused by unclosed `if` condition in `DOMContentLoaded` event listener.

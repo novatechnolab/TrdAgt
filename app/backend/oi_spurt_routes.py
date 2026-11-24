@@ -608,7 +608,10 @@ def sync_spurt_timestamps(spurt_list):
                     snapshot_time TEXT NOT NULL,
                     snapshot_ts REAL NOT NULL,
                     curr_oi_pct REAL NOT NULL,
-                    delta_pct REAL NOT NULL
+                    delta_pct REAL NOT NULL,
+                    ce_oi_pct REAL DEFAULT 0.0,
+                    pe_oi_pct REAL DEFAULT 0.0,
+                    spot_ltp REAL DEFAULT 0.0
                 )
             """)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_nse_tl_date_sym ON nse_oi_spurt_timeline(date, symbol)")
@@ -656,6 +659,12 @@ def sync_spurt_timestamps(spurt_list):
                     db_updates.append((today_str, sym, now_time_str, pct))
                     item["spurt_time"] = now_time_str
 
+                # Retrieve cached option breakdown if available for this symbol
+                cached_opt = _option_totals_cache.get(sym, {}).get("data", {}) if "_option_totals_cache" in globals() else {}
+                ce_val_snap = float(cached_opt.get("ce_oi_pct", 0.0))
+                pe_val_snap = float(cached_opt.get("pe_oi_pct", 0.0))
+                spot_ltp_snap = float(item.get("ltp") or cached_opt.get("fut_ltp") or 0.0)
+
                 # ── DB-backed Baseline & Delta tracking ────────────────────────
                 if sym in state_rows:
                     s_info = state_rows[sym]
@@ -665,7 +674,7 @@ def sync_spurt_timestamps(spurt_list):
                     if abs(pct - last_val) >= 0.05:
                         delta_val = round(pct - last_val, 2)
                         state_updates.append((today_str, sym, base_val, pct, pct, delta_val))
-                        timeline_inserts.append((today_str, sym, now_time_str, now_ts, pct, delta_val))
+                        timeline_inserts.append((today_str, sym, now_time_str, now_ts, pct, delta_val, ce_val_snap, pe_val_snap, spot_ltp_snap))
                         state_rows[sym] = {"base": base_val, "last": pct, "curr": pct, "delta": delta_val}
                     else:
                         delta_val = s_info["delta"]
@@ -674,7 +683,7 @@ def sync_spurt_timestamps(spurt_list):
                     base_val = pct
                     delta_val = 0.0
                     state_updates.append((today_str, sym, base_val, pct, pct, delta_val))
-                    timeline_inserts.append((today_str, sym, now_time_str, now_ts, pct, delta_val))
+                    timeline_inserts.append((today_str, sym, now_time_str, now_ts, pct, delta_val, ce_val_snap, pe_val_snap, spot_ltp_snap))
                     state_rows[sym] = {"base": base_val, "last": pct, "curr": pct, "delta": delta_val}
 
                 item["base_oi_pct"] = base_val
@@ -693,7 +702,7 @@ def sync_spurt_timestamps(spurt_list):
                 )
             if timeline_inserts:
                 cursor.executemany(
-                    "INSERT INTO nse_oi_spurt_timeline (date, symbol, snapshot_time, snapshot_ts, curr_oi_pct, delta_pct) VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO nse_oi_spurt_timeline (date, symbol, snapshot_time, snapshot_ts, curr_oi_pct, delta_pct, ce_oi_pct, pe_oi_pct, spot_ltp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     timeline_inserts
                 )
             if db_updates or state_updates or timeline_inserts:
@@ -2535,6 +2544,50 @@ _oi_timeline_cache = {}   # { (symbol, date_str): {"ts": float, "data": dict} }
 _oi_timeline_cache_lock = threading.Lock()
 _OI_TIMELINE_TTL = 120    # seconds
 
+# In-memory cache for aggregate Option Chain totals (CE vs PE OI change & spot)
+_option_totals_cache = {}  # { symbol: {"ts": float, "data": dict} }
+_option_totals_lock = threading.Lock()
+
+def _get_option_totals(kite, symbol):
+    """Compute aggregate CE and PE OI change% for symbol across active strikes."""
+    now = time.time()
+    with _option_totals_lock:
+        cached = _option_totals_cache.get(symbol)
+        if cached and (now - cached["ts"]) < 60:
+            return cached["data"]
+
+    try:
+        rows, expiry, fut_oi, fut_prev, fut_ltp, fut_close, err = get_option_chain(kite, symbol)
+        if rows:
+            total_ce_oi = sum(r.get("ce_oi", 0) for r in rows)
+            total_pe_oi = sum(r.get("pe_oi", 0) for r in rows)
+            total_ce_prev = sum(r.get("ce_prev_oi", 0) for r in rows)
+            total_pe_prev = sum(r.get("pe_prev_oi", 0) for r in rows)
+
+            ce_pct = round(((total_ce_oi - total_ce_prev) / total_ce_prev * 100.0), 2) if total_ce_prev > 0 else 0.0
+            pe_pct = round(((total_pe_oi - total_pe_prev) / total_pe_prev * 100.0), 2) if total_pe_prev > 0 else 0.0
+            pcr = round(total_pe_oi / total_ce_oi, 2) if total_ce_oi > 0 else 1.0
+
+            dominant = "PE" if pe_pct > ce_pct else ("CE" if ce_pct > pe_pct else "NEUTRAL")
+
+            res = {
+                "ce_oi_pct": ce_pct,
+                "pe_oi_pct": pe_pct,
+                "ce_oi": total_ce_oi,
+                "pe_oi": total_pe_oi,
+                "pcr": pcr,
+                "dominant_side": dominant,
+                "fut_ltp": fut_ltp
+            }
+            with _option_totals_lock:
+                _option_totals_cache[symbol] = {"ts": now, "data": res}
+            return res
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning(f"[OptionTotals] Failed for {symbol}: {e}")
+
+    return {"ce_oi_pct": 0.0, "pe_oi_pct": 0.0, "ce_oi": 0, "pe_oi": 0, "pcr": 1.0, "dominant_side": "NEUTRAL", "fut_ltp": 0.0}
+
 
 def _elapsed_from_open(snap_time_str, market_open_dt):
     """Return minutes elapsed from market_open_dt to snap_time_str (HH:MM am/pm).
@@ -2645,6 +2698,10 @@ def oi_timeline():
     if not date_str:
         date_str = datetime.date.today().isoformat()
 
+    # Pre-fetch aggregate Option Chain breakdown (CE vs PE OI change, PCR, Spot/Fut LTP)
+    kite_inst = _get_kite()
+    opt_totals = _get_option_totals(kite_inst, symbol)
+
     # ── Tier 1: In-memory cache (0ms, 120s TTL) ───────────────────────────────
     cache_key = (symbol, date_str, source)
     with _oi_timeline_cache_lock:
@@ -2669,7 +2726,7 @@ def oi_timeline():
 
             # Read recorded chronological snapshots
             tl_rows = conn.execute("""
-                SELECT snapshot_time, snapshot_ts, curr_oi_pct, delta_pct
+                SELECT snapshot_time, snapshot_ts, curr_oi_pct, delta_pct, ce_oi_pct, pe_oi_pct, spot_ltp
                 FROM nse_oi_spurt_timeline
                 WHERE date = ? AND symbol = ?
                 ORDER BY snapshot_ts ASC
@@ -2680,12 +2737,19 @@ def oi_timeline():
             milestones = []
             for r in tl_rows:
                 elapsed = _elapsed_from_open(r["snapshot_time"], MARKET_OPEN_DT)
+                r_keys = r.keys()
+                ce_val = round(float(r["ce_oi_pct"]), 2) if ("ce_oi_pct" in r_keys and r["ce_oi_pct"] is not None and r["ce_oi_pct"] != 0.0) else opt_totals.get("ce_oi_pct")
+                pe_val = round(float(r["pe_oi_pct"]), 2) if ("pe_oi_pct" in r_keys and r["pe_oi_pct"] is not None and r["pe_oi_pct"] != 0.0) else opt_totals.get("pe_oi_pct")
+                spot_val = round(float(r["spot_ltp"]), 2) if ("spot_ltp" in r_keys and r["spot_ltp"] is not None and r["spot_ltp"] != 0.0) else opt_totals.get("fut_ltp")
                 milestones.append({
                     "milestone": round(float(r["curr_oi_pct"]), 1),
                     "crossed_at": r["snapshot_time"],
                     "elapsed_min": elapsed,
                     "oi_pct": round(float(r["curr_oi_pct"]), 2),
-                    "delta_pct": round(float(r["delta_pct"]), 2)
+                    "delta_pct": round(float(r["delta_pct"]), 2),
+                    "ce_oi_pct": ce_val,
+                    "pe_oi_pct": pe_val,
+                    "spot_ltp": spot_val
                 })
 
             base_pct = float(state_row["base_oi_pct"]) if state_row else 0.0
@@ -2702,7 +2766,10 @@ def oi_timeline():
                             "crossed_at": sp_time,
                             "elapsed_min": _elapsed_from_open(sp_time, MARKET_OPEN_DT),
                             "oi_pct": round(curr_pct, 2),
-                            "delta_pct": 0.0
+                            "delta_pct": 0.0,
+                            "ce_oi_pct": opt_totals.get("ce_oi_pct"),
+                            "pe_oi_pct": opt_totals.get("pe_oi_pct"),
+                            "spot_ltp": opt_totals.get("fut_ltp")
                         })
 
             result = {
@@ -2713,7 +2780,12 @@ def oi_timeline():
                 "baseline_pct": round(base_pct, 2),
                 "current_pct": round(curr_pct, 2),
                 "milestones": milestones,
-                "snapshot_count": len(milestones)
+                "snapshot_count": len(milestones),
+                "option_landscape": opt_totals,
+                "total_ce_oi_pct": opt_totals.get("ce_oi_pct", 0.0),
+                "total_pe_oi_pct": opt_totals.get("pe_oi_pct", 0.0),
+                "pcr": opt_totals.get("pcr", 1.0),
+                "dominant_side": opt_totals.get("dominant_side", "NEUTRAL")
             }
 
             with _oi_timeline_cache_lock:
@@ -2802,7 +2874,10 @@ def oi_timeline():
                 snapshot_time TEXT NOT NULL,
                 snapshot_ts REAL NOT NULL,
                 oi_change_pct REAL NOT NULL,
-                milestone_pct INTEGER NOT NULL
+                milestone_pct INTEGER NOT NULL,
+                ce_oi_pct REAL DEFAULT 0.0,
+                pe_oi_pct REAL DEFAULT 0.0,
+                spot_ltp REAL DEFAULT 0.0
             );
             CREATE INDEX IF NOT EXISTS idx_oih_date_sym ON oi_pct_history(date, symbol);
             CREATE TABLE IF NOT EXISTS oi_timeline_state (
@@ -2817,7 +2892,7 @@ def oi_timeline():
 
         # Read stored milestones for today
         rows = conn.execute("""
-            SELECT milestone_pct, snapshot_time, snapshot_ts, oi_change_pct
+            SELECT milestone_pct, snapshot_time, snapshot_ts, oi_change_pct, ce_oi_pct, pe_oi_pct, spot_ltp
             FROM oi_pct_history
             WHERE date = ? AND symbol = ?
             ORDER BY milestone_pct ASC
@@ -2836,11 +2911,18 @@ def oi_timeline():
         for r in rows:
             m_pct = int(r["milestone_pct"])
             if m_pct not in db_milestones:   # keep first (lowest ts) per milestone
+                r_keys = r.keys()
+                ce_val = round(float(r["ce_oi_pct"]), 2) if ("ce_oi_pct" in r_keys and r["ce_oi_pct"] is not None and r["ce_oi_pct"] != 0.0) else opt_totals.get("ce_oi_pct")
+                pe_val = round(float(r["pe_oi_pct"]), 2) if ("pe_oi_pct" in r_keys and r["pe_oi_pct"] is not None and r["pe_oi_pct"] != 0.0) else opt_totals.get("pe_oi_pct")
+                spot_val = round(float(r["spot_ltp"]), 2) if ("spot_ltp" in r_keys and r["spot_ltp"] is not None and r["spot_ltp"] != 0.0) else opt_totals.get("fut_ltp")
                 db_milestones[m_pct] = {
                     "milestone": m_pct,
                     "crossed_at": r["snapshot_time"],
                     "elapsed_min": _elapsed_from_open(r["snapshot_time"], MARKET_OPEN_DT),
-                    "oi_pct": round(float(r["oi_change_pct"]), 2)
+                    "oi_pct": round(float(r["oi_change_pct"]), 2),
+                    "ce_oi_pct": ce_val,
+                    "pe_oi_pct": pe_val,
+                    "spot_ltp": spot_val
                 }
 
         baseline_oi = float(state_row["baseline_oi"]) if state_row else None
@@ -2897,6 +2979,8 @@ def oi_timeline():
 
                             if baseline_oi:
                                 db_inserts = []
+                                ce_now = opt_totals.get("ce_oi_pct", 0.0)
+                                pe_now = opt_totals.get("pe_oi_pct", 0.0)
                                 for c in candles:
                                     raw_oi = c.get("oi", 0)
                                     if not raw_oi or raw_oi <= 0:
@@ -2913,6 +2997,9 @@ def oi_timeline():
                                             candle_dt = None
 
                                     candle_ts = candle_dt.timestamp() if candle_dt else time.time()
+                                    candle_close = float(c.get("close") or 0.0)
+                                    spot_now = candle_close if candle_close > 0 else (opt_totals.get("fut_ltp") or 0.0)
+
                                     # Strip tzinfo for naive arithmetic (Kite returns IST-aware datetimes)
                                     if candle_dt and candle_dt.tzinfo:
                                         candle_dt = candle_dt.replace(tzinfo=None)
@@ -2938,11 +3025,15 @@ def oi_timeline():
                                                     "milestone": m,
                                                     "crossed_at": time_str,
                                                     "elapsed_min": elapsed,
-                                                    "oi_pct": round(oi_pct, 2)
+                                                    "oi_pct": round(oi_pct, 2),
+                                                    "ce_oi_pct": ce_now,
+                                                    "pe_oi_pct": pe_now,
+                                                    "spot_ltp": round(spot_now, 2)
                                                 }
                                                 db_inserts.append((
                                                     date_str, symbol, time_str,
-                                                    candle_ts, round(oi_pct, 4), m
+                                                    candle_ts, round(oi_pct, 4), m,
+                                                    ce_now, pe_now, round(spot_now, 2)
                                                 ))
                                         max_stored_milestone = milestone
 
@@ -2953,8 +3044,8 @@ def oi_timeline():
                                         if db_inserts:
                                             wconn.executemany(
                                                 "INSERT INTO oi_pct_history "
-                                                "(date, symbol, snapshot_time, snapshot_ts, oi_change_pct, milestone_pct) "
-                                                "VALUES (?, ?, ?, ?, ?, ?)",
+                                                "(date, symbol, snapshot_time, snapshot_ts, oi_change_pct, milestone_pct, ce_oi_pct, pe_oi_pct, spot_ltp) "
+                                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                                 db_inserts
                                             )
                                         if baseline_oi and last_processed_ts:
@@ -3002,7 +3093,12 @@ def oi_timeline():
             "baseline_pct": computed_baseline_pct,
             "current_pct": round(current_pct, 2),
             "milestones": milestones,
-            "snapshot_count": len(milestones)
+            "snapshot_count": len(milestones),
+            "option_landscape": opt_totals,
+            "total_ce_oi_pct": opt_totals.get("ce_oi_pct", 0.0),
+            "total_pe_oi_pct": opt_totals.get("pe_oi_pct", 0.0),
+            "pcr": opt_totals.get("pcr", 1.0),
+            "dominant_side": opt_totals.get("dominant_side", "NEUTRAL")
         }
 
         # Store in memory cache
