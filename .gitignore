@@ -57,3 +57,8 @@ app/uploads/pasted_*.png
 # Debug data artifacts
 *.csv
 app/backend/vol_imbalance_cache.json
+
+# Local DevOps Pipeline Audit & Test Artifacts
+.devops/
+app/backend/*_sit.db
+app/backend/*_st.db

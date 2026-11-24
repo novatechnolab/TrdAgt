@@ -1,4 +1,34 @@
 
+## 2026-11-24 (Session 2) — 🚀 DevOps: 3-Tier Enterprise Pipeline (DEV, ST, SIT) & Maker-Checker Git Gate
+
+**Goal:** Establish enterprise-grade local CI/CD testing pipeline replicating institutional standards in `/home/rajk/Documents/TradeSignal005/TestEnv` with automated ST and SIT test suites, process/DB isolation, and Maker-Checker promotion to production repo (`trdagt/main`).
+
+**Architecture & Pipeline Components:**
+- **Dedicated Isolated Workspace:** Built entirely in `/home/rajk/Documents/TradeSignal005/TestEnv`, leaving the primary development workspace completely untouched.
+- **Three-Tier Environment Profiles:**
+  - `.env.dev`: DEV profile on Port 5000 with live Kite session.
+  - `.env.st`: Standalone component testing profile (offline, in-memory, execution time < 5s).
+  - `.env.sit`: Integration testing profile on isolated Port 5001 with `tradesignal_sit.db`.
+- **Automated Test Harness (`pytest`):**
+  - `tests/st/`: Standalone unit tests for syntax governance (Python + Node VM), OI spurt logic, and options landscape calculations.
+  - `tests/sit/`: End-to-end integration tests for REST API contract validation, database schema & column persistence (`ce_oi_pct`, `pe_oi_pct`, `spot_ltp`), and headless UI sanity on port 5001.
+  - `tests/fixtures/`: Real captured market snapshot fixtures strictly complying with Zero Synthetic Data discipline.
+- **Pipeline Automation Engine (`scripts/devops.sh`):**
+  - Commands: `pull` (sync from trdagt/main), `st` (run component tests in ~0.38s), `sit` (daemon boot, E2E test, and clean teardown in ~0.14s), `all` (full pipeline), `status`, and `promote`.
+  - **Maker-Checker Promotion Gate:** Enforces ST Pass + SIT Pass + clean working tree + dated CHANGELOG entry + explicit Checker approval before permitting push to `trdagt/main`.
+- **Operational Guide (`GUIDE.md`):** Complete architectural diagrams, environment comparison matrix, step-by-step developer cheat sheet, and troubleshooting manual.
+
+**Files Created/Updated in TestEnv:**
+- `GUIDE.md`, `scripts/devops.sh`, `scripts/env.sh`
+- `.env.dev`, `.env.st`, `.env.sit`
+- `tests/st/test_syntax_governance.py`, `tests/st/test_oi_spurt_logic.py`, `tests/st/test_options_landscape.py`
+- `tests/sit/test_api_contracts.py`, `tests/sit/test_db_persistence.py`, `tests/sit/test_ui_headless.py`
+- `tests/fixtures/aplapollo_option_chain.json`, `tests/fixtures/aplapollo_milestones.json`
+
+**Agent Reuse:** DevOps and CI/CD test harness setup. No changes to core agent interfaces.
+
+---
+
 ## 2026-11-24 (Session 1) — 🚀 Feature: CE/PE OI% Tracking in OI Milestone Timeline & Matrix
 
 **Goal:** Track which side (CE vs PE) is contributing to stock price movements, display an overall Options Chain Landscape matrix (Total CE OI%, Total PE OI%, PCR, Dominant bias), breakdown CE/PE OI% changes per 1% milestone crossing, and persist all metrics in SQLite for multi-day historical analysis.
