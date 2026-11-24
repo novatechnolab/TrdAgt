@@ -251,3 +251,21 @@ If you want to manually configure `.env` to a specific profile for manual termin
 ### Q: Does this pipeline comply with the Zero Synthetic Data rule?
 **A:** Yes. All test fixtures in `tests/fixtures/` are genuine historical snapshots captured directly from live NSE/Kite sessions. No synthetic sine waves or dummy placeholders are generated.
 
+---
+
+## 6. Next Task Roadmap: High-Throughput Message Queue & Event Streaming (Redpanda / Kafka)
+
+**Objective:** Uplift the architecture to enterprise event-driven streaming for live ticks, OI spurts, and agent communication using **Redpanda** (C++ Kafka API drop-in replacement).
+
+### Architecture Blueprint for Next Task:
+- **Broker Engine:** Redpanda (Zero JVM, zero ZooKeeper, ultra-low microsecond P99 latency, native Linux Ubuntu support).
+- **Core Event Topics:**
+  - `market.ticks.raw`: Partitioned stream of incoming Kite WebSocket ticks by instrument token.
+  - `options.chain.snapshots`: Real-time updates of strike-level CE and PE OI changes.
+  - `signals.alerts`: Confluence alerts emitted by multi-agent scanners for Socket.io broadcasting.
+- **Environment Integration:**
+  - **DEV:** Redpanda broker on `localhost:9092`.
+  - **ST:** In-memory queue / direct component test.
+  - **SIT:** Automated pipeline boots lightweight Redpanda container on port `9093`, streams 100-tick test fixture, validates consumer lag & output alerts, and cleanly terminates.
+
+
