@@ -253,19 +253,49 @@ If you want to manually configure `.env` to a specific profile for manual termin
 
 ---
 
-## 6. Next Task Roadmap: High-Throughput Message Queue & Event Streaming (Redpanda / Kafka)
+## 6. Shared Platform Services: High-Throughput Message Queue & Event Streaming (Kafka + Redis)
 
-**Objective:** Uplift the architecture to enterprise event-driven streaming for live ticks, OI spurts, and agent communication using **Redpanda** (C++ Kafka API drop-in replacement).
+**Status:** ACTIVE & OPERATIONAL at `/home/rajk/shared-services/` (Host-wide generic service for all projects).
 
-### Architecture Blueprint for Next Task:
-- **Broker Engine:** Redpanda (Zero JVM, zero ZooKeeper, ultra-low microsecond P99 latency, native Linux Ubuntu support).
-- **Core Event Topics:**
-  - `market.ticks.raw`: Partitioned stream of incoming Kite WebSocket ticks by instrument token.
-  - `options.chain.snapshots`: Real-time updates of strike-level CE and PE OI changes.
-  - `signals.alerts`: Confluence alerts emitted by multi-agent scanners for Socket.io broadcasting.
-- **Environment Integration:**
-  - **DEV:** Redpanda broker on `localhost:9092`.
-  - **ST:** In-memory queue / direct component test.
-  - **SIT:** Automated pipeline boots lightweight Redpanda container on port `9093`, streams 100-tick test fixture, validates consumer lag & output alerts, and cleanly terminates.
+### Architecture & Service Endpoints
+- **Broker Engine:** Redpanda (C++ Native, zero-JVM, zero-ZooKeeper, 100% Apache Kafka wire-protocol compatible, <384MB RAM).
+- **Web Console:** Redpanda Console (Real-time visual monitoring of topics, partitions, consumer groups, and messages).
+- **In-Memory MQ / Cache:** Redis (Port 6379) for low-latency queuing, Celery jobs, and Pub/Sub.
+
+| Service | Port | Endpoint | Protocol / UI |
+| :--- | :--- | :--- | :--- |
+| **Kafka Broker** | `9092` | `localhost:9092` | Kafka Wire Protocol (PLAINTEXT) |
+| **Kafka Web Console** | `9090` | `http://localhost:9090` | Browser Web UI |
+| **Kafka Schema Registry**| `8081` | `localhost:8081` | Confluent Schema Registry API |
+| **Kafka REST Proxy** | `8082` | `localhost:8082` | HTTP REST API |
+| **Redis MQ / PubSub** | `6379` | `localhost:6379` | RESP Protocol |
+
+### Management Commands (Anywhere on Ubuntu)
+```bash
+# Check status of Kafka, Console, and Redis
+/home/rajk/shared-services/manage.sh status
+
+# Start services
+/home/rajk/shared-services/manage.sh start
+
+# Stop services
+/home/rajk/shared-services/manage.sh stop
+
+# Create a topic (e.g. market.ticks with 3 partitions)
+/home/rajk/shared-services/manage.sh create-topic market.ticks 3
+
+# List topics
+/home/rajk/shared-services/manage.sh list-topics
+
+# Run end-to-end publish/subscribe verification
+/home/rajk/shared-services/manage.sh test
+```
+
+### Core Event Topics Architecture for TradeSignal / NextGen
+- `market.ticks.raw`: Partitioned stream of incoming Kite WebSocket ticks by instrument token.
+- `options.chain.snapshots`: Real-time updates of strike-level CE and PE OI changes.
+- `signals.alerts`: Confluence alerts emitted by multi-agent scanners for Socket.io broadcasting.
+- `oi.spurts.events`: Real-time 15m/60m/EOD OI spurts emitted across F&O universe.
+
 
 
