@@ -4698,3 +4698,160 @@ On mobile (< 767px), `.right-dock-wrap` is `position: absolute; right: 0; width:
   - Replaced `_hotPanelExpandedSyms = new Set()` with `_hotPanelExpandedSym = null`.
   - In `toggleHotPairedCard(sym, evt)`: clicking a stock card collapses any previously expanded stock card and opens only the active one, while executing `focusStockInPremGain(sym)` to keep the PremGain 5m chart open and synced. Clicking the already open stock card collapses it back to the Core + Runner view.
 - **Agentic Architecture Note:** Pure UI presentation refinement. Zero backend changes. Zero new agents.
+
+## 2026-11-25 — Unify OI% Timeline to Pure NSE OI Spurt & Remove Kite Dead Code
+- **Goal:** Fix baseline/current OI% mismatch between `PremGain` (`OI%`) / `OI SPURT` sidebar and the `OI% Timeline` modal, and remove unused Kite 1-min Futures-only timeline dead code and table references.
+- **Files Changed:**
+  - `app/backend/oi_spurt_routes.py`: Removed `_find_futures_contracts()`, `_find_nearest_futures_token()`, and the `source=kite` branch in `/api/oi/oi-timeline` along with all references to `oi_pct_history` and `oi_timeline_state`. Unified `/api/oi/oi-timeline` to always serve Pure NSE OI Spurt (`oi_spurt_session_state` + `nse_oi_spurt_timeline`) while retaining `_get_option_totals()` for Options Landscape.
+  - `app/360-command-center.html`: Unified `PremGain` `OI%` click and `openOIMilestones()` to NSE Spurt, removed the dual-engine toggle, fixed `nextMilestone` calculation (`Math.floor(currentPct) + 1`), and updated baseline label to `(Session Open Baseline)`.
+- **Verification:** Verified via `TestEnv` ST (`6 passed`) and SIT (`5 passed`) and zero-reference check.
+
+## 2026-11-25 — +1% Threshold Milestones & Final OI% Display in OI% Timeline
+- **Goal:** Replace noisy 0.05% tick rows with clean +1% threshold milestones, filter pre-09:15:30 stale rows, avoid faking CE/PE on historical 0.0 rows, and show Final OI% on every milestone node.
+- **Files Changed:**
+  - `app/backend/oi_spurt_routes.py`: Aggregated `nse_oi_spurt_timeline` rows into +1% integer threshold milestones in `oi_timeline()`, filtered pre-09:15:30 rows when market-hours rows exist, and returned `None` for uncaptured CE/PE values.
+  - `app/360-command-center.html`: Added `Final: +X.XX%` badge next to each `+M% OI` milestone pill in `renderOITimeline()`.
+- **Verification:** Verified via `TestEnv` ST (`6 passed`) and SIT (`5 passed`) and `py_compile`.
+
+## 2026-11-25 — Fix Duplicate Milestone Final OI% & Settled Market Baseline
+- **Goal:** Eliminate duplicate `Final OI%` rows on multi-percent jumps, capture pullbacks (`>= 1%`), and use settled `>= 09:15:30` market-open baseline instead of pre-market spikes.
+- **Files Changed:**
+  - `app/backend/oi_spurt_routes.py`: Emitted 1 node per threshold jump/pullback in `oi_timeline()`, used `market_rows[0]` when pre-market rows exist, and guarded `oi_spurt_session_state` writes to `>= 09:15:30`.
+- **Verification:** Verified via `TestEnv` ST (`6 passed`) and SIT (`5 passed`) and `py_compile`.
+
+## 2026-11-25 — Background Option Totals Cache Warmer for Milestone CE/PE
+- **Goal:** Ensure every OI% milestone snapshot captures live `ce_oi_pct` and `pe_oi_pct` even when the timeline modal is closed.
+- **Files Changed:**
+  - `app/backend/oi_spurt_routes.py`: Added `_warm_option_totals_async()` and triggered it from `_sync_spurt_timestamps()` for top 25 active spurt symbols when `_option_totals_cache` is missing or >60s old.
+- **Verification:** Verified via `TestEnv` ST (`6 passed`) and SIT (`5 passed`) and `py_compile`.
+
+## 2026-11-25 — Persist Daily Vol Imbalance Board & Detail in SQLite (DB-First UI)
+- **Goal:** Store Daily Vol Imbalance Board columns and Institutional Accumulation/Distribution summaries in SQLite (`vol_imbalance_history`, `vol_imbalance_summary`) and render DB-first without slowing down UI.
+- **Files Changed:**
+  - `app/backend/volume_imbalance_routes.py`: Added `vol_imbalance_history` and `vol_imbalance_summary` tables, `_save_board_to_db()`, `_load_board_from_db()`, `_save_detail_to_db()` (`interval == 'day'` only), `_load_detail_from_db()`, and safe `SystemExit` handling in `_get_kite()`.
+  - `app/360-command-center.html`: Passed active `_lastEodDate` to `/api/volume-imbalance/board` and `/api/volume-imbalance/detail`.
+- **Verification:** Verified via `TestEnv` ST (`6 passed`) and SIT (`7 passed`) and `py_compile`.
+
+## 2026-11-25 — Backfill 10-Day Vol Imbalance History for All F&O Stocks & DB-First Detail View
+- **Goal:** Store 10 days of Daily Vol Imbalance rows + Institutional Summary for every F&O stock during board scan, and serve both Board and Daily Detail views DB-first.
+- **Files Changed:**
+  - `app/backend/volume_imbalance_routes.py`: Extracted `_build_detail_payload()`, invoked it inside `_compute_stock_summary()` to persist last 10 Daily rows + summary per stock, aligned `bar_date_iso` key (`YYYY-MM-DD`), and enabled DB-first serving for `/detail` (`interval='day'`) after market close or EOD.
+- **Verification:** Verified via `TestEnv` ST (`6 passed`) and SIT (`7 passed`) and `py_compile`.
+
+## 2026-11-25 — Fix NaN JSON Serialization Error in Vol Imbalance Board
+- **Goal:** Resolve `Unexpected token 'N', ..."adx":NaN... is not valid JSON` error when loading `/api/volume-imbalance/board`.
+- **Files Changed:**
+  - `app/backend/volume_imbalance_routes.py`: Replaced raw `round(float(...))` with `_safe_float()` in `_compute_stock_summary()` and added `_sanitize_json_obj()` for `vol_imbalance_cache.json` loads.
+  - `app/360-command-center.html`: Added `NaN`/`Infinity` sanitization in `loadVolImbalanceScan()`.
+- **Verification:** Verified via `TestEnv` ST (`6 passed`) and SIT (`7 passed`) and `py_compile`.
+
+
+## 2026-11-25 — 🔧 Fix: Vol Imbalance NaN JSON Sanitization & F&O Context Persistence
+
+**Goal:** Eliminate `NaN` JSON serialization errors on the Vol Imbalance Board and capture daily F&O derivative signals (`futures_buildup`, `futures_oi_chg_pct`, `ce_oi_pct`, `pe_oi_pct`, `ce_pe_dominant`) in `vol_imbalance_history` for future verdict backtesting.
+
+**Files Changed:**
+- `app/backend/volume_imbalance_routes.py`:
+  - Added auto-migrated columns (`futures_buildup`, `futures_oi_chg_pct`, `ce_oi_pct`, `pe_oi_pct`, `ce_pe_dominant`) to `vol_imbalance_history`.
+  - Added `_load_fno_context_for_date()` to join `oi_spurt_session_state`, `fno_futures_buildup_snapshot`, and `nse_oi_spurt_timeline` during `_save_board_to_db()`.
+  - Applied `_sanitize_json_obj()` in `_background_board_scan()`, `_save_board_to_db()`, `_load_board_from_db()`, and `get_vol_imbalance_board()`.
+  - Exposed the new F&O fields in `_load_board_from_db()` and `_load_detail_from_db()`.
+- `tests/sit/test_db_persistence.py`: Extended `test_vol_imbalance_db_persistence` to cover `NaN` sanitization and F&O context join persistence.
+
+**Agent Reuse:** Extended existing `volume_imbalance_routes.py` blueprint and DB persistence layer without creating new agents or modifying verdict formulas.
+
+
+## 2026-11-25 (Session 2) — ⏱️ Feature: 15:11 IST Auto-Scan Scheduler & Batched `kite.quote()`
+
+**Goal:** Automatically populate `vol_imbalance_history` and `vol_imbalance_summary` (with F&O context) by 3:15 PM IST every weekday while reducing Kite API call volume by ~66%.
+
+**Files Changed:**
+- `app/backend/volume_imbalance_routes.py`:
+  - Added `_batch_fetch_quotes()` and `_build_live_candle_from_quote()` to fetch all scanner quotes in chunks of 400 before the board scan loop (reducing ~456 per-stock quote calls to 1–2 calls).
+  - Updated `_compute_stock_summary()` to accept `resolved` and `prefetched_quote`, and set `_background_board_scan()` throttle to `0.40s` (`2.5 req/s`).
+  - Added `should_trigger_vi_eod_scan()` and `start_vi_eod_scheduler()` to auto-run `_background_board_scan()` once per weekday at `15:11–15:29 IST`.
+- `app/backend/server.py`:
+  - Wired `start_vi_eod_scheduler(get_kite)` inside `_start_kite_services()`.
+- `tests/st/test_vol_imbalance_scheduler.py`:
+  - Added unit tests for the 15:11 IST trigger window and live-candle quote builder.
+
+**Agent Reuse:** Extended existing `volume_imbalance_routes.py` and `server.py` startup service wiring (alongside `_daily_baseline_scheduler_loop`); no new agents created.
+
+
+## 2026-11-26 — 🎯 Enhancement: Symmetric Daily Verdict Guards (EMA9/EMA21, VWAP Slope, PDH/PDL Price Action)
+
+**Goal:** Improve Daily Actionable Verdict accuracy for next-day bias (`RIDE BULL TREND` `48.3% → 54.5%` Up, `RIDE BEAR / SHORT` `60.6% → 62.6%` Down in 10-day 1,962-sample backtest) by adding symmetric EMA alignment and PDH/PDL price-action guards.
+
+**Files Changed:**
+- `candle_volume_imbalance.py`:
+  - Added `_apply_daily_verdict_guards()` and wired it into `compute_summary_verdict()` when `is_intraday=False`:
+    - **Bull:** `EMA9 < EMA21` or `VWAP_Chg <= 0` → `⚪ STAY OUT / CHOP`; `Open < PDH and Close < prev_Close` → `📈 BULL LEAN` if `Close > Open` else `⚪ STAY OUT / CHOP`; `Close > PDH` → `📈 BULL LEAN (WAIT PULLBACK)`; native `BULL LEAN` with `Gap_VWAP_Pct > 6.0` → `⚪ STAY OUT / CHOP`.
+    - **Bear:** `EMA9 > EMA21` → `⚪ STAY OUT / CHOP`; `Open > PDL and Close > prev_Close` → `📉 BEAR LEAN` if `Close < Open` else `⚪ STAY OUT / CHOP`.
+- `tests/st/test_vol_imbalance_scheduler.py`:
+  - Added `test_daily_verdict_guards_symmetric` covering Bull & Bear EMA traps, `Close > PDH` breakout-chase downgrade, and Bear bounce guard.
+
+**Agent Reuse:** Extended existing `candle_volume_imbalance.py` verdict engine; no new agents created.
+
+
+## 2026-11-26 (Session 2) — 🐛 Fix: Unpacking Bug in `_compute_stock_summary` 10-Day Detail Backfill
+
+**Goal:** Fix silent `ValueError` in `_compute_stock_summary()` where `_build_detail_payload()` returns 2 values `(candles_10, summary_10)` instead of 3, ensuring all 10 daily rows and `vol_imbalance_summary` persist during board scan.
+
+**Files Changed:**
+- `app/backend/volume_imbalance_routes.py`: Changed `candles_10, summary_10, _ = _build_detail_payload(...)` to `candles_10, summary_10 = _build_detail_payload(...)`.
+
+**Agent Reuse:** Fixed existing `volume_imbalance_routes.py`; no new agents created.
+
+
+## 2026-11-26 (Session 3) — 🕯️ UI Enhancement: Visual Mini-Candlesticks in Vol Imbalance `candleT` Column
+
+**Goal:** Render an inline SVG candlestick (drawn from real `Open`, `High`, `Low`, `Close` with pattern label and OHLC tooltip) in the `candleT` column on both the Vol Imbalance Board and the 10-Day Daily Expanded Window.
+
+**Files Changed:**
+- `app/backend/volume_imbalance_routes.py`: Exposed `open`, `high`, `low` in `_compute_stock_summary()`, `_save_board_to_db()`, and `_load_board_from_db()` for the Board endpoint.
+- `app/360-command-center.html`: Added `renderMiniCandleCell()` SVG candlestick renderer and wired it into both `_renderViTable()` (Board) and the Daily detail table (`openVolImbalanceDetail()`).
+
+**Agent Reuse:** Extended existing `volume_imbalance_routes.py` and `360-command-center.html` UI components; no new agents created.
+
+
+## 2026-11-26 (Session 4) — 📊 UI Enhancement: Inline Daily Candlestick Chart in Vol Imbalance Tab
+
+**Goal:** Enable clicking any stock row in the Vol Imbalance tab to expand an inline Daily (`1D`) candlestick chart (with `1D`/`15m`/`5m` switcher, zoom, and crosshair HUD) similar to the PremGain tab, while keeping `🔍 View` for the 10-day detail modal.
+
+**Files Changed:**
+- `app/360-command-center.html`:
+  - Extended `initInlineChart()`, `switchInlineChartTf()`, `getChartViewState()`, `resetInlineChartZoom()`, `drawInlineCandleCanvas()`, and Socket.IO tick guards to support `_inlineChartTf === 'day'` (120-day `/api/historical?interval=day` fetch, 60-bar daily view).
+  - Added `_viExpandedSym` and `toggleViInlineChart()` in Vol Imbalance Board (`_renderViTable()`), rendering `.inline-chart-box` directly beneath the clicked stock row.
+
+**Agent Reuse:** Reused existing `initInlineChart` / `drawInlineCandleCanvas` chart engine in `360-command-center.html`; no backend changes or new agents required.
+
+
+## 2026-11-26 (Session 5) — 🐛 Fix: Re-render Vol Imbalance Inline Chart on Board Auto-Refresh
+
+**Goal:** Prevent the expanded inline candlestick chart in the Vol Imbalance tab from getting stuck on `"Loading ... chart data..."` when `_renderViTable()` rebuilds the table on auto-refresh/sort/filter.
+
+**Files Changed:**
+- `app/360-command-center.html`: Added `requestAnimationFrame(() => initInlineChart(symToDraw, {}))` at the end of `_renderViTable()` when `_viExpandedSym` is present in `filtered`.
+
+**Agent Reuse:** Fixed existing `_renderViTable()` in `360-command-center.html`; no new agents created.
+
+
+## 2026-11-28 — 🪟 Enhancement: Windows Launcher & Cross-Platform Export Paths
+
+**Goal:** Enable native Windows startup and cross-platform export output directories.
+
+**Files Changed:**
+- `launch_tradesignal.bat`: Added Windows batch launcher that initializes/activates `.venv`, installs `requirements.txt` if missing, sets `PYTHONUTF8=1` and `PYTHONUNBUFFERED=1`, starts `app/backend/server.py`, and opens `http://localhost:5000/`.
+- `export_vol_imbalance_html.py`, `export_vol_imbalance_xlsx.py` (uncommitted): Replaced hardcoded Linux path with `os.path.join(os.path.expanduser("~"), "Documents", "TradeSignal005")`.
+
+**Agent Reuse:** Added standalone launcher matching `launch_tradesignal.sh`; no new agents created.
+
+
+## 2026-11-28 (Session 2) — 🪟 Enhancement: Windows Startup Auto-Install Dependencies
+
+**Goal:** Ensure `launch_tradesignal.bat` automatically installs Python (via `winget`), creates `.venv`, syncs `requirements.txt` + `pytz`, and initializes `.env` on every startup if missing.
+
+**Files Changed:**
+- `launch_tradesignal.bat`: Added Python discovery & `winget` auto-install, `.venv` creation, `pip install -q -r requirements.txt pytz`, and `.env` template copy before starting `server.py`.
+
+**Agent Reuse:** Extended existing `launch_tradesignal.bat`; no new agents created.

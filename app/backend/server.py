@@ -1409,6 +1409,13 @@ def start_kite_dependent_services(kite):
 
     threading.Thread(target=_daily_baseline_scheduler_loop, daemon=True, name="DailyBaselineScheduler").start()
 
+    # 9b. Daily Vol Imbalance EOD Scheduler (auto-populates DB at 15:11 IST so ready by 15:15)
+    try:
+        from volume_imbalance_routes import start_vi_eod_scheduler
+        start_vi_eod_scheduler(get_kite)
+    except Exception as _e:
+        logging.warning(f"[VolImbalance EOD] Failed to start scheduler: {_e}")
+
     # ── Off-market EOD snapshot pre-warm check on startup ─────────────────────
     def _startup_eod_snapshot_check():
         try:

@@ -562,8 +562,10 @@ def sync_spurt_timestamps(spurt_list):
         return spurt_list
 
     today_str = datetime.date.today().isoformat()
-    now_time_str = datetime.datetime.now().strftime("%I:%M:%S %p").lower()
+    now_dt = datetime.datetime.now()
+    now_time_str = now_dt.strftime("%I:%M:%S %p").lower()
     now_ts = time.time()
+    is_market_settled = now_dt.time() >= datetime.time(9, 15, 30)
 
     with _spurt_time_lock:
         # Purge stale dates from RAM memory
@@ -665,26 +667,30 @@ def sync_spurt_timestamps(spurt_list):
                 pe_val_snap = float(cached_opt.get("pe_oi_pct", 0.0))
                 spot_ltp_snap = float(item.get("ltp") or cached_opt.get("fut_ltp") or 0.0)
 
-                # ── DB-backed Baseline & Delta tracking ────────────────────────
-                if sym in state_rows:
-                    s_info = state_rows[sym]
-                    base_val = s_info["base"]
-                    last_val = s_info["last"]
-                    # If current refresh differs from last seen, compute new delta and record timeline snapshot
-                    if abs(pct - last_val) >= 0.05:
-                        delta_val = round(pct - last_val, 2)
+                # ── DB-backed Baseline & Delta tracking (only after 09:15:30 settle) ──
+                if is_market_settled:
+                    if sym in state_rows:
+                        s_info = state_rows[sym]
+                        base_val = s_info["base"]
+                        last_val = s_info["last"]
+                        # If current refresh differs from last seen, compute new delta and record timeline snapshot
+                        if abs(pct - last_val) >= 0.05:
+                            delta_val = round(pct - last_val, 2)
+                            state_updates.append((today_str, sym, base_val, pct, pct, delta_val))
+                            timeline_inserts.append((today_str, sym, now_time_str, now_ts, pct, delta_val, ce_val_snap, pe_val_snap, spot_ltp_snap))
+                            state_rows[sym] = {"base": base_val, "last": pct, "curr": pct, "delta": delta_val}
+                        else:
+                            delta_val = s_info["delta"]
+                    else:
+                        # First time seeing this symbol after market settle: baseline is established
+                        base_val = pct
+                        delta_val = 0.0
                         state_updates.append((today_str, sym, base_val, pct, pct, delta_val))
                         timeline_inserts.append((today_str, sym, now_time_str, now_ts, pct, delta_val, ce_val_snap, pe_val_snap, spot_ltp_snap))
                         state_rows[sym] = {"base": base_val, "last": pct, "curr": pct, "delta": delta_val}
-                    else:
-                        delta_val = s_info["delta"]
                 else:
-                    # First time seeing this symbol today: baseline is established
                     base_val = pct
                     delta_val = 0.0
-                    state_updates.append((today_str, sym, base_val, pct, pct, delta_val))
-                    timeline_inserts.append((today_str, sym, now_time_str, now_ts, pct, delta_val, ce_val_snap, pe_val_snap, spot_ltp_snap))
-                    state_rows[sym] = {"base": base_val, "last": pct, "curr": pct, "delta": delta_val}
 
                 item["base_oi_pct"] = base_val
                 item["curr_oi_pct"] = pct
@@ -714,6 +720,22 @@ def sync_spurt_timestamps(spurt_list):
             for item in spurt_list:
                 if "spurt_time" not in item:
                     item["spurt_time"] = now_time_str
+
+    if is_market_settled and "_warm_option_totals_async" in globals():
+        try:
+            stale_syms = []
+            with _option_totals_lock:
+                for item in spurt_list[:25]:
+                    s = item.get("symbol")
+                    if not s:
+                        continue
+                    c = _option_totals_cache.get(s)
+                    if not c or (now_ts - c.get("ts", 0)) >= 60:
+                        stale_syms.append(s)
+            if stale_syms:
+                _warm_option_totals_async(stale_syms)
+        except Exception:
+            pass
 
     return spurt_list
 
@@ -2547,6 +2569,41 @@ _OI_TIMELINE_TTL = 120    # seconds
 # In-memory cache for aggregate Option Chain totals (CE vs PE OI change & spot)
 _option_totals_cache = {}  # { symbol: {"ts": float, "data": dict} }
 _option_totals_lock = threading.Lock()
+_option_totals_warm_lock = threading.Lock()
+_option_totals_warming = False
+
+
+def _warm_option_totals_async(symbols):
+    """Non-blocking background warmer for _option_totals_cache (max 1 thread at a time)."""
+    global _option_totals_warming
+    with _option_totals_warm_lock:
+        if _option_totals_warming or not symbols:
+            return
+        _option_totals_warming = True
+
+    def _worker():
+        global _option_totals_warming
+        try:
+            try:
+                kite_inst = _get_kite()
+            except Exception:
+                kite_inst = None
+            if not kite_inst:
+                return
+            for sym in symbols[:25]:
+                with _option_totals_lock:
+                    c = _option_totals_cache.get(sym)
+                    if c and (time.time() - c.get("ts", 0)) < 60:
+                        continue
+                _get_option_totals(kite_inst, sym)
+                time.sleep(0.15)
+        except Exception:
+            pass
+        finally:
+            with _option_totals_warm_lock:
+                _option_totals_warming = False
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 def _get_option_totals(kite, symbol):
     """Compute aggregate CE and PE OI change% for symbol across active strikes."""
@@ -2604,494 +2661,159 @@ def _elapsed_from_open(snap_time_str, market_open_dt):
     return None
 
 
-def _find_futures_contracts(symbol):
-    """Return (active_token, active_symbol, is_expiry_day, expiring_token, expiring_symbol)
-    Queries instruments table in tradesignal_cache.db.
-    If today is an expiry day for near contract:
-      - active = next month contract (rollover where real new OI builds up, covering all milestones)
-      - expiring = today's expiring contract (unwinding)
-      - is_expiry_day = True
-    Otherwise:
-      - active = near contract
-      - expiring = None
-      - is_expiry_day = False
-    """
-    today_str = datetime.date.today().isoformat()
-    try:
-        conn = sqlite3.connect(DB_PATH)
-        conn.row_factory = sqlite3.Row
-        # Check if there is an expiring contract today
-        expiring_row = conn.execute("""
-            SELECT instrument_token, tradingsymbol, expiry
-            FROM instruments
-            WHERE exchange = 'NFO' AND instrument_type = 'FUT' AND name = ? AND expiry = ?
-            LIMIT 1
-        """, (symbol, today_str)).fetchone()
-
-        # Get next active contract (expiry > today)
-        next_row = conn.execute("""
-            SELECT instrument_token, tradingsymbol, expiry
-            FROM instruments
-            WHERE exchange = 'NFO' AND instrument_type = 'FUT' AND name = ? AND expiry > ?
-            ORDER BY expiry ASC
-            LIMIT 1
-        """, (symbol, today_str)).fetchone()
-
-        conn.close()
-
-        if expiring_row and next_row:
-            return (int(next_row["instrument_token"]), next_row["tradingsymbol"],
-                    True, int(expiring_row["instrument_token"]), expiring_row["tradingsymbol"])
-        elif next_row:
-            return (int(next_row["instrument_token"]), next_row["tradingsymbol"], False, None, None)
-        elif expiring_row:
-            return (int(expiring_row["instrument_token"]), expiring_row["tradingsymbol"], True, None, None)
-    except Exception as e:
-        import logging
-        logging.getLogger(__name__).warning(f"[OITimeline] Instrument lookup failed for {symbol}: {e}")
-    return None, None, False, None, None
-
-
-def _find_nearest_futures_token(symbol):
-    token, sym, _, _, _ = _find_futures_contracts(symbol)
-    return token, sym
-
-
 @oi_spurt_bp.route("/oi-timeline")
 def oi_timeline():
     """
-    Returns the OI% milestone timeline for a symbol using Kite 1-min historical candles.
-
-    For each candle: oi_pct = (candle.oi - baseline_oi) / baseline_oi * 100
-    baseline_oi = first candle of session (9:15 AM) = prev day close OI.
-    Finds the FIRST candle where each integer 1% milestone was crossed.
-    Result is cached per (symbol, date) for 120 seconds.
+    Returns the Pure NSE OI Spurt milestone timeline for a symbol,
+    enriched with live Option Chain Landscape (CE vs PE OI change, PCR, Spot/Fut LTP).
 
     Query params:
-        symbol  : e.g. AXISBANK
+        symbol  : e.g. MFSL
         date    : YYYY-MM-DD  (defaults to today)
-
-    Response:
-        {
-          success: true,
-          symbol: "AXISBANK",
-          date: "2026-11-23",
-          baseline_oi: 36500000,
-          baseline_pct: 0.0,
-          current_pct: 6.1,
-          milestones: [
-            { milestone: 1, crossed_at: "09:31 am", elapsed_min: 16, oi_pct: 1.3 },
-            { milestone: 2, crossed_at: "09:48 am", elapsed_min: 33, oi_pct: 2.1 },
-            ...
-          ]
-        }
     """
     import logging
     log = logging.getLogger(__name__)
 
     symbol = (request.args.get("symbol") or "").strip().upper()
     date_str = (request.args.get("date") or "").strip()
-    source = (request.args.get("source") or "kite").strip().lower()
 
     if not symbol:
         return jsonify({"success": False, "error": "symbol is required"}), 400
     if not date_str:
         date_str = datetime.date.today().isoformat()
 
+    try:
+        target_date = datetime.date.fromisoformat(date_str)
+    except ValueError:
+        return jsonify({"success": False, "error": f"Invalid date: {date_str}"}), 400
+
     # Pre-fetch aggregate Option Chain breakdown (CE vs PE OI change, PCR, Spot/Fut LTP)
-    kite_inst = _get_kite()
+    try:
+        kite_inst = _get_kite()
+    except Exception:
+        kite_inst = None
     opt_totals = _get_option_totals(kite_inst, symbol)
 
     # ── Tier 1: In-memory cache (0ms, 120s TTL) ───────────────────────────────
-    cache_key = (symbol, date_str, source)
+    cache_key = (symbol, date_str, "nse")
     with _oi_timeline_cache_lock:
         cached = _oi_timeline_cache.get(cache_key)
         if cached and (time.time() - cached["ts"]) < _OI_TIMELINE_TTL:
             return jsonify(cached["data"])
 
-    # ── ENGINE BRANCH 1: Pure NSE OI Spurt Timeline (source=nse) ─────────────
-    if source == "nse":
-        try:
-            target_date = datetime.date.fromisoformat(date_str)
-            MARKET_OPEN_DT = datetime.datetime.combine(target_date, datetime.time(9, 15))
-            conn = sqlite3.connect(DB_PATH)
-            conn.row_factory = sqlite3.Row
-
-            # Read session state (baseline, latest total, delta)
-            state_row = conn.execute("""
-                SELECT base_oi_pct, curr_oi_pct, delta_oi_pct
-                FROM oi_spurt_session_state
-                WHERE date = ? AND symbol = ?
-            """, (date_str, symbol)).fetchone()
-
-            # Read recorded chronological snapshots
-            tl_rows = conn.execute("""
-                SELECT snapshot_time, snapshot_ts, curr_oi_pct, delta_pct, ce_oi_pct, pe_oi_pct, spot_ltp
-                FROM nse_oi_spurt_timeline
-                WHERE date = ? AND symbol = ?
-                ORDER BY snapshot_ts ASC
-            """, (date_str, symbol)).fetchall()
-
-            conn.close()
-
-            milestones = []
-            for r in tl_rows:
-                elapsed = _elapsed_from_open(r["snapshot_time"], MARKET_OPEN_DT)
-                r_keys = r.keys()
-                ce_val = round(float(r["ce_oi_pct"]), 2) if ("ce_oi_pct" in r_keys and r["ce_oi_pct"] is not None and r["ce_oi_pct"] != 0.0) else opt_totals.get("ce_oi_pct")
-                pe_val = round(float(r["pe_oi_pct"]), 2) if ("pe_oi_pct" in r_keys and r["pe_oi_pct"] is not None and r["pe_oi_pct"] != 0.0) else opt_totals.get("pe_oi_pct")
-                spot_val = round(float(r["spot_ltp"]), 2) if ("spot_ltp" in r_keys and r["spot_ltp"] is not None and r["spot_ltp"] != 0.0) else opt_totals.get("fut_ltp")
-                milestones.append({
-                    "milestone": round(float(r["curr_oi_pct"]), 1),
-                    "crossed_at": r["snapshot_time"],
-                    "elapsed_min": elapsed,
-                    "oi_pct": round(float(r["curr_oi_pct"]), 2),
-                    "delta_pct": round(float(r["delta_pct"]), 2),
-                    "ce_oi_pct": ce_val,
-                    "pe_oi_pct": pe_val,
-                    "spot_ltp": spot_val
-                })
-
-            base_pct = float(state_row["base_oi_pct"]) if state_row else 0.0
-            curr_pct = float(state_row["curr_oi_pct"]) if state_row else (milestones[-1]["oi_pct"] if milestones else 0.0)
-
-            # If no timeline rows recorded yet today, use latest from memory
-            if not milestones and curr_pct != 0.0:
-                with _spurt_time_lock:
-                    mem_key = (date_str, symbol)
-                    if mem_key in _spurt_time_memory:
-                        sp_time, _ = _spurt_time_memory[mem_key]
-                        milestones.append({
-                            "milestone": round(curr_pct, 1),
-                            "crossed_at": sp_time,
-                            "elapsed_min": _elapsed_from_open(sp_time, MARKET_OPEN_DT),
-                            "oi_pct": round(curr_pct, 2),
-                            "delta_pct": 0.0,
-                            "ce_oi_pct": opt_totals.get("ce_oi_pct"),
-                            "pe_oi_pct": opt_totals.get("pe_oi_pct"),
-                            "spot_ltp": opt_totals.get("fut_ltp")
-                        })
-
-            result = {
-                "success": True,
-                "source": "nse",
-                "symbol": symbol,
-                "date": date_str,
-                "baseline_pct": round(base_pct, 2),
-                "current_pct": round(curr_pct, 2),
-                "milestones": milestones,
-                "snapshot_count": len(milestones),
-                "option_landscape": opt_totals,
-                "total_ce_oi_pct": opt_totals.get("ce_oi_pct", 0.0),
-                "total_pe_oi_pct": opt_totals.get("pe_oi_pct", 0.0),
-                "pcr": opt_totals.get("pcr", 1.0),
-                "dominant_side": opt_totals.get("dominant_side", "NEUTRAL")
-            }
-
-            with _oi_timeline_cache_lock:
-                _oi_timeline_cache[cache_key] = {"ts": time.time(), "data": result}
-
-            return jsonify(result)
-        except Exception as nse_err:
-            log.error(f"[OITimeline-NSE] Error for {symbol}: {nse_err}", exc_info=True)
-            return jsonify({"success": False, "error": str(nse_err)}), 500
-
-    # ── ENGINE BRANCH 2: Kite 1-Min Futures Candles Timeline (source=kite) ─────
-
     try:
-        target_date_is_today = (date_str == datetime.date.today().isoformat())
-        try:
-            target_date = datetime.date.fromisoformat(date_str)
-        except ValueError:
-            return jsonify({"success": False, "error": f"Invalid date: {date_str}"}), 400
-
         MARKET_OPEN_DT = datetime.datetime.combine(target_date, datetime.time(9, 15))
-
-        # ── Contract resolution: Active & Expiring (if Expiry Day) ───────────
-        active_token, active_sym, is_expiry_day, expiring_token, expiring_sym = _find_futures_contracts(symbol)
-        expiring_oi_pct = None
-
-        # ── Prev-day close OI: fetch last candle of prev trading day ──────────
-        # Used to compute real baseline_pct (non-hardcoded).
-        # For NSE futures, prev-day 3:29 PM OI == today's 9:15 AM OI (no overnight trading),
-        # so baseline_pct is naturally ~0% on normal days, non-zero on expiry/rollover days.
-        prev_close_oi = None
-        try:
-            _token_tmp = active_token
-            if _token_tmp:
-                _kite_tmp = _get_kite()
-                if _kite_tmp:
-                    # Walk back up to 7 calendar days to find a trading day with OI > 0
-                    for _days_back in range(1, 8):
-                        _prev_day = target_date - datetime.timedelta(days=_days_back)
-                        # Skip weekends
-                        if _prev_day.weekday() >= 5:
-                            continue
-                        _prev_from = datetime.datetime.combine(_prev_day, datetime.time(15, 25))
-                        _prev_to   = datetime.datetime.combine(_prev_day, datetime.time(15, 31))
-                        try:
-                            _prev_candles = _kite_tmp.historical_data(
-                                _token_tmp, _prev_from, _prev_to, "minute", oi=True
-                            )
-                            if _prev_candles:
-                                for _c in reversed(_prev_candles):
-                                    if _c.get("oi", 0) and _c["oi"] > 0:
-                                        prev_close_oi = float(_c["oi"])
-                                        break
-                            if prev_close_oi:
-                                break
-                        except Exception:
-                            break
-
-                    # If today is expiry day, also calculate expiring contract's OI change (unwinding)
-                    if is_expiry_day and expiring_token:
-                        try:
-                            _exp_from = MARKET_OPEN_DT
-                            _exp_to = datetime.datetime.combine(target_date, datetime.time(15, 30))
-                            _exp_candles = _kite_tmp.historical_data(
-                                expiring_token, _exp_from, _exp_to, "minute", oi=True
-                            )
-                            if _exp_candles:
-                                _exp_base = _exp_candles[0].get("oi")
-                                _exp_last = _exp_candles[-1].get("oi")
-                                if _exp_base and _exp_base > 0:
-                                    expiring_oi_pct = round((_exp_last - _exp_base) / _exp_base * 100.0, 2)
-                        except Exception as _e_exp:
-                            log.warning(f"[OITimeline] expiring contract fetch failed: {_e_exp}")
-        except Exception as _e:
-            log.warning(f"[OITimeline] prev-close OI fetch failed for {symbol}: {_e}")
-
-        # ── Tier 2: Read persisted milestones + state from DB ─────────────────
         conn = sqlite3.connect(DB_PATH)
         conn.row_factory = sqlite3.Row
 
-        # Auto-create tables (safe if already exist)
         conn.executescript("""
-            CREATE TABLE IF NOT EXISTS oi_pct_history (
+            CREATE TABLE IF NOT EXISTS oi_spurt_session_state (
+                date TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                base_oi_pct REAL NOT NULL,
+                last_oi_pct REAL NOT NULL,
+                curr_oi_pct REAL NOT NULL,
+                delta_oi_pct REAL NOT NULL,
+                PRIMARY KEY (date, symbol)
+            );
+            CREATE TABLE IF NOT EXISTS nse_oi_spurt_timeline (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 date TEXT NOT NULL,
                 symbol TEXT NOT NULL,
                 snapshot_time TEXT NOT NULL,
                 snapshot_ts REAL NOT NULL,
-                oi_change_pct REAL NOT NULL,
-                milestone_pct INTEGER NOT NULL,
+                curr_oi_pct REAL NOT NULL,
+                delta_pct REAL NOT NULL,
                 ce_oi_pct REAL DEFAULT 0.0,
                 pe_oi_pct REAL DEFAULT 0.0,
                 spot_ltp REAL DEFAULT 0.0
             );
-            CREATE INDEX IF NOT EXISTS idx_oih_date_sym ON oi_pct_history(date, symbol);
-            CREATE TABLE IF NOT EXISTS oi_timeline_state (
-                date TEXT NOT NULL,
-                symbol TEXT NOT NULL,
-                baseline_oi REAL NOT NULL,
-                last_candle_ts REAL NOT NULL,
-                PRIMARY KEY (date, symbol)
-            );
+            CREATE INDEX IF NOT EXISTS idx_nse_tl_date_sym ON nse_oi_spurt_timeline(date, symbol);
         """)
-        conn.commit()
 
-        # Read stored milestones for today
-        rows = conn.execute("""
-            SELECT milestone_pct, snapshot_time, snapshot_ts, oi_change_pct, ce_oi_pct, pe_oi_pct, spot_ltp
-            FROM oi_pct_history
-            WHERE date = ? AND symbol = ?
-            ORDER BY milestone_pct ASC
-        """, (date_str, symbol)).fetchall()
-
-        # Read state: baseline_oi + last candle timestamp already processed
+        # Read session state (baseline, latest total, delta)
         state_row = conn.execute("""
-            SELECT baseline_oi, last_candle_ts
-            FROM oi_timeline_state
+            SELECT base_oi_pct, curr_oi_pct, delta_oi_pct
+            FROM oi_spurt_session_state
             WHERE date = ? AND symbol = ?
         """, (date_str, symbol)).fetchone()
+
+        # Read recorded chronological snapshots
+        tl_rows = conn.execute("""
+            SELECT snapshot_time, snapshot_ts, curr_oi_pct, delta_pct, ce_oi_pct, pe_oi_pct, spot_ltp
+            FROM nse_oi_spurt_timeline
+            WHERE date = ? AND symbol = ?
+            ORDER BY snapshot_ts ASC
+        """, (date_str, symbol)).fetchall()
+
         conn.close()
 
-        # Build milestones list from DB
-        db_milestones = {}
-        for r in rows:
-            m_pct = int(r["milestone_pct"])
-            if m_pct not in db_milestones:   # keep first (lowest ts) per milestone
-                r_keys = r.keys()
-                ce_val = round(float(r["ce_oi_pct"]), 2) if ("ce_oi_pct" in r_keys and r["ce_oi_pct"] is not None and r["ce_oi_pct"] != 0.0) else opt_totals.get("ce_oi_pct")
-                pe_val = round(float(r["pe_oi_pct"]), 2) if ("pe_oi_pct" in r_keys and r["pe_oi_pct"] is not None and r["pe_oi_pct"] != 0.0) else opt_totals.get("pe_oi_pct")
-                spot_val = round(float(r["spot_ltp"]), 2) if ("spot_ltp" in r_keys and r["spot_ltp"] is not None and r["spot_ltp"] != 0.0) else opt_totals.get("fut_ltp")
-                db_milestones[m_pct] = {
-                    "milestone": m_pct,
-                    "crossed_at": r["snapshot_time"],
-                    "elapsed_min": _elapsed_from_open(r["snapshot_time"], MARKET_OPEN_DT),
-                    "oi_pct": round(float(r["oi_change_pct"]), 2),
-                    "ce_oi_pct": ce_val,
-                    "pe_oi_pct": pe_val,
-                    "spot_ltp": spot_val
-                }
+        MARKET_SETTLED_TS = datetime.datetime.combine(target_date, datetime.time(9, 15, 30)).timestamp()
+        market_rows = [r for r in tl_rows if float(r["snapshot_ts"]) >= MARKET_SETTLED_TS]
+        has_pre_market_only_state = bool(market_rows and tl_rows and float(tl_rows[0]["snapshot_ts"]) < MARKET_SETTLED_TS)
+        effective_rows = market_rows if market_rows else tl_rows
 
-        baseline_oi = float(state_row["baseline_oi"]) if state_row else None
-        last_candle_ts = float(state_row["last_candle_ts"]) if state_row else None
-        max_stored_milestone = max(db_milestones.keys()) if db_milestones else 0
+        milestones = []
+        last_emitted_int = 0
+        prev_milestone_oi = None
+        for r in effective_rows:
+            oi_pct = float(r["curr_oi_pct"])
+            m_int = int(oi_pct)
+            crossed_up = (m_int >= 1 and m_int > last_emitted_int)
+            pulled_back = (prev_milestone_oi is not None and (prev_milestone_oi - oi_pct) >= 1.0 and m_int < last_emitted_int)
+            if not crossed_up and not pulled_back:
+                continue
 
-        # ── Tier 3: Kite delta — only fetch candles NOT yet processed ─────────
-        # For past dates (session over): only fetch if DB is completely empty.
-        # For today: always fetch delta from last_candle_ts → now.
-        need_kite = (not state_row) or (target_date_is_today)
+            elapsed = _elapsed_from_open(r["snapshot_time"], MARKET_OPEN_DT)
+            r_keys = r.keys()
+            ce_val = round(float(r["ce_oi_pct"]), 2) if ("ce_oi_pct" in r_keys and r["ce_oi_pct"] is not None and r["ce_oi_pct"] != 0.0) else None
+            pe_val = round(float(r["pe_oi_pct"]), 2) if ("pe_oi_pct" in r_keys and r["pe_oi_pct"] is not None and r["pe_oi_pct"] != 0.0) else None
+            spot_val = round(float(r["spot_ltp"]), 2) if ("spot_ltp" in r_keys and r["spot_ltp"] is not None and r["spot_ltp"] != 0.0) else None
+            delta_from_prev = round(oi_pct - prev_milestone_oi, 2) if prev_milestone_oi is not None else round(oi_pct, 2)
 
-        new_milestones = {}
-        current_pct = 0.0
-        last_processed_ts = last_candle_ts  # will update if we fetch
+            milestones.append({
+                "milestone": m_int,
+                "crossed_at": r["snapshot_time"],
+                "elapsed_min": elapsed,
+                "oi_pct": round(oi_pct, 2),
+                "delta_pct": delta_from_prev,
+                "ce_oi_pct": ce_val,
+                "pe_oi_pct": pe_val,
+                "spot_ltp": spot_val
+            })
+            last_emitted_int = m_int
+            prev_milestone_oi = oi_pct
 
-        if need_kite:
-            token, fut_sym = active_token, active_sym
-            if not token:
-                # Return what we have from DB even if incomplete
-                if not db_milestones and not state_row:
-                    return jsonify({"success": False,
-                                    "error": f"No active NFO futures found for {symbol}. "
-                                             f"Instruments DB may need refresh."}), 404
+        if has_pre_market_only_state:
+            base_pct = float(market_rows[0]["curr_oi_pct"])
+        else:
+            base_pct = float(state_row["base_oi_pct"]) if state_row else (float(effective_rows[0]["curr_oi_pct"]) if effective_rows else 0.0)
+        curr_pct = float(state_row["curr_oi_pct"]) if state_row else (milestones[-1]["oi_pct"] if milestones else 0.0)
 
-            if token:
-                kite = _get_kite()
-                if kite:
-                    # Delta: fetch only from last processed candle forward
-                    if last_candle_ts:
-                        # +1 min offset to avoid re-processing the last candle
-                        from_dt = datetime.datetime.fromtimestamp(last_candle_ts) + datetime.timedelta(minutes=1)
-                    else:
-                        from_dt = MARKET_OPEN_DT   # Full fetch (first time)
-
-                    to_dt = datetime.datetime.combine(target_date, datetime.time(15, 30))
-                    if target_date_is_today:
-                        to_dt = datetime.datetime.now()
-
-                    # Only call Kite if there's a meaningful time window to fetch
-                    if from_dt < to_dt:
-                        try:
-                            candles = kite.historical_data(token, from_dt, to_dt, "minute", oi=True)
-                        except Exception as kite_err:
-                            log.warning(f"[OITimeline] Kite fetch failed for {symbol}: {kite_err}")
-                            candles = []
-
-                        if candles:
-                            # Establish baseline from first ever candle (9:15 AM, OI > 0)
-                            if baseline_oi is None:
-                                for c in candles:
-                                    if c.get("oi", 0) and c["oi"] > 0:
-                                        baseline_oi = float(c["oi"])
-                                        break
-
-                            if baseline_oi:
-                                db_inserts = []
-                                ce_now = opt_totals.get("ce_oi_pct", 0.0)
-                                pe_now = opt_totals.get("pe_oi_pct", 0.0)
-                                for c in candles:
-                                    raw_oi = c.get("oi", 0)
-                                    if not raw_oi or raw_oi <= 0:
-                                        continue
-
-                                    oi_pct = (raw_oi - baseline_oi) / baseline_oi * 100.0
-                                    current_pct = oi_pct
-
-                                    candle_dt = c["date"]
-                                    if isinstance(candle_dt, str):
-                                        try:
-                                            candle_dt = datetime.datetime.fromisoformat(candle_dt)
-                                        except Exception:
-                                            candle_dt = None
-
-                                    candle_ts = candle_dt.timestamp() if candle_dt else time.time()
-                                    candle_close = float(c.get("close") or 0.0)
-                                    spot_now = candle_close if candle_close > 0 else (opt_totals.get("fut_ltp") or 0.0)
-
-                                    # Strip tzinfo for naive arithmetic (Kite returns IST-aware datetimes)
-                                    if candle_dt and candle_dt.tzinfo:
-                                        candle_dt = candle_dt.replace(tzinfo=None)
-                                    if candle_ts > (last_processed_ts or 0):
-                                        last_processed_ts = candle_ts
-
-                                    milestone = int(oi_pct) if oi_pct >= 0 else 0
-                                    if milestone < 1:
-                                        continue
-
-                                    # Fill ALL integer milestones between last recorded and current level.
-                                    # If OI jumps e.g. 5→10% in one candle, records +6%,+7%,+8%,+9%,+10%
-                                    # all at this candle's timestamp — ensuring no gaps up to current OI%.
-                                    if milestone > max_stored_milestone:
-                                        elapsed = None
-                                        time_str = ""
-                                        if candle_dt:
-                                            elapsed = max(0, int((candle_dt - MARKET_OPEN_DT).total_seconds() / 60))
-                                            time_str = candle_dt.strftime("%I:%M %p").lower().lstrip("0")
-                                        for m in range(max_stored_milestone + 1, milestone + 1):
-                                            if m not in db_milestones and m not in new_milestones:
-                                                new_milestones[m] = {
-                                                    "milestone": m,
-                                                    "crossed_at": time_str,
-                                                    "elapsed_min": elapsed,
-                                                    "oi_pct": round(oi_pct, 2),
-                                                    "ce_oi_pct": ce_now,
-                                                    "pe_oi_pct": pe_now,
-                                                    "spot_ltp": round(spot_now, 2)
-                                                }
-                                                db_inserts.append((
-                                                    date_str, symbol, time_str,
-                                                    candle_ts, round(oi_pct, 4), m,
-                                                    ce_now, pe_now, round(spot_now, 2)
-                                                ))
-                                        max_stored_milestone = milestone
-
-                                # Persist new milestones + update state
-                                if db_inserts or last_processed_ts != last_candle_ts or baseline_oi is not None:
-                                    try:
-                                        wconn = sqlite3.connect(DB_PATH)
-                                        if db_inserts:
-                                            wconn.executemany(
-                                                "INSERT INTO oi_pct_history "
-                                                "(date, symbol, snapshot_time, snapshot_ts, oi_change_pct, milestone_pct, ce_oi_pct, pe_oi_pct, spot_ltp) "
-                                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                                                db_inserts
-                                            )
-                                        if baseline_oi and last_processed_ts:
-                                            wconn.execute(
-                                                "INSERT OR REPLACE INTO oi_timeline_state "
-                                                "(date, symbol, baseline_oi, last_candle_ts) VALUES (?, ?, ?, ?)",
-                                                (date_str, symbol, baseline_oi, last_processed_ts)
-                                            )
-                                        wconn.commit()
-                                        wconn.close()
-                                    except Exception as db_err:
-                                        log.warning(f"[OITimeline] DB write failed: {db_err}")
-
-        # Merge DB milestones + newly computed milestones
-        all_milestones = {**db_milestones, **new_milestones}
-        milestones = [all_milestones[m] for m in sorted(all_milestones.keys())]
-
-        # current_pct: use latest from memory/DB if Kite not called this round
-        if current_pct == 0.0:
+        # If no timeline rows recorded yet today, use latest from memory
+        if not milestones and curr_pct != 0.0:
             with _spurt_time_lock:
                 mem_key = (date_str, symbol)
                 if mem_key in _spurt_time_memory:
-                    current_pct = float(_spurt_time_memory[mem_key][1])
-            if current_pct == 0.0 and milestones:
-                current_pct = milestones[-1]["oi_pct"]  # best estimate from last milestone
-
-        # Compute real baseline_pct from prev-day close OI vs today's 9:15 AM OI
-        # Non-zero when there's overnight OI change (expiry rollover, contract switch, etc.)
-        if prev_close_oi and prev_close_oi > 0 and baseline_oi and baseline_oi > 0:
-            computed_baseline_pct = round((baseline_oi - prev_close_oi) / prev_close_oi * 100.0, 2)
-        else:
-            computed_baseline_pct = 0.0
+                    sp_time, _ = _spurt_time_memory[mem_key]
+                    milestones.append({
+                        "milestone": round(curr_pct, 1),
+                        "crossed_at": sp_time,
+                        "elapsed_min": _elapsed_from_open(sp_time, MARKET_OPEN_DT),
+                        "oi_pct": round(curr_pct, 2),
+                        "delta_pct": 0.0,
+                        "ce_oi_pct": opt_totals.get("ce_oi_pct"),
+                        "pe_oi_pct": opt_totals.get("pe_oi_pct"),
+                        "spot_ltp": opt_totals.get("fut_ltp")
+                    })
 
         result = {
             "success": True,
-            "source": "kite",
+            "source": "nse",
             "symbol": symbol,
-            "contract": active_sym,
             "date": date_str,
-            "is_expiry_day": is_expiry_day,
-            "expiring_contract": expiring_sym,
-            "expiring_oi_pct": expiring_oi_pct,
-            "baseline_oi": int(baseline_oi) if baseline_oi else 0,
-            "prev_close_oi": int(prev_close_oi) if prev_close_oi else 0,
-            "baseline_pct": computed_baseline_pct,
-            "current_pct": round(current_pct, 2),
+            "baseline_pct": round(base_pct, 2),
+            "current_pct": round(curr_pct, 2),
             "milestones": milestones,
             "snapshot_count": len(milestones),
             "option_landscape": opt_totals,
@@ -3101,13 +2823,10 @@ def oi_timeline():
             "dominant_side": opt_totals.get("dominant_side", "NEUTRAL")
         }
 
-        # Store in memory cache
         with _oi_timeline_cache_lock:
             _oi_timeline_cache[cache_key] = {"ts": time.time(), "data": result}
 
         return jsonify(result)
-
-    except Exception as e:
-        log.error(f"[OITimeline] Error for {symbol}: {e}", exc_info=True)
-        return jsonify({"success": False, "error": str(e)}), 500
-
+    except Exception as nse_err:
+        log.error(f"[OITimeline-NSE] Error for {symbol}: {nse_err}", exc_info=True)
+        return jsonify({"success": False, "error": str(nse_err)}), 500

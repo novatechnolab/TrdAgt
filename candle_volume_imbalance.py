@@ -1133,6 +1133,45 @@ def enrich_interpretations(df: pd.DataFrame):
     return df
 
 
+def _apply_daily_verdict_guards(verdict: str, rows: pd.DataFrame) -> str:
+    """
+    Apply backtest-verified Daily EMA alignment, 20d VWAP slope/stretch, and PDH/PDL
+    price-action guards to prevent chasing breakouts or riding counter-trend setups.
+    """
+    if len(rows) < 2:
+        return verdict
+    last = rows.iloc[-1]
+    prev = rows.iloc[-2]
+
+    ema9 = float(last.get("EMA9", 0.0) or 0.0)
+    ema21 = float(last.get("EMA21", 0.0) or 0.0)
+    vwap_chg = float(last.get("VWAP_Chg", 0.0) or 0.0)
+    gap_vwap = float(last.get("Gap_VWAP_Pct", 0.0) or 0.0)
+    o_px = float(last.get("Open", 0.0) or 0.0)
+    c_px = float(last.get("Close", 0.0) or 0.0)
+    prev_c = float(prev.get("Close", 0.0) or 0.0)
+    pdh = float(prev.get("High", 0.0) or 0.0)
+    pdl = float(prev.get("Low", 0.0) or 0.0)
+
+    if verdict == "\U0001f680 RIDE BULL TREND":
+        if (ema21 > 0 and ema9 < ema21) or vwap_chg <= 0:
+            return "\u26aa STAY OUT / CHOP"
+        if pdh > 0 and prev_c > 0 and o_px < pdh and c_px < prev_c:
+            return "\U0001f4c8 BULL LEAN (WAIT PULLBACK)" if c_px > o_px else "\u26aa STAY OUT / CHOP"
+        if pdh > 0 and c_px > pdh:
+            return "\U0001f4c8 BULL LEAN (WAIT PULLBACK)"
+    elif verdict == "\U0001f4c8 BULL LEAN (WAIT PULLBACK)":
+        if gap_vwap > 6.0:
+            return "\u26aa STAY OUT / CHOP"
+    elif verdict == "\U0001f53b RIDE BEAR / SHORT":
+        if ema21 > 0 and ema9 > ema21:
+            return "\u26aa STAY OUT / CHOP"
+        if pdl > 0 and prev_c > 0 and o_px > pdl and c_px > prev_c:
+            return "\U0001f4c9 BEAR LEAN (DO NOT BUY)" if c_px < o_px else "\u26aa STAY OUT / CHOP"
+
+    return verdict
+
+
 def compute_summary_verdict(slice_df: pd.DataFrame, n_sessions: int = 5, is_intraday: bool = False) -> str:
     """
     Multi-session weighted summary verdict.
@@ -1187,24 +1226,30 @@ def compute_summary_verdict(slice_df: pd.DataFrame, n_sessions: int = 5, is_intr
 
     if bull_share >= cont_threshold and last_adx >= cont_adx_gate:
         if score_slope <= -1.0 and last_bearish:
-            return "\U0001f4c9 BEAR LEAN (DO NOT BUY)"   # trajectory declining + last session bear
-        return "\U0001f680 RIDE BULL TREND"
+            verdict = "\U0001f4c9 BEAR LEAN (DO NOT BUY)"   # trajectory declining + last session bear
+        else:
+            verdict = "\U0001f680 RIDE BULL TREND"
     elif bear_share >= cont_threshold and last_adx >= cont_adx_gate:
         if score_slope >= 1.0 and not last_bearish:
-            return "\U0001f4c8 BULL LEAN (WAIT PULLBACK)"  # trajectory recovering + last session bull
-        return "\U0001f53b RIDE BEAR / SHORT"
+            verdict = "\U0001f4c8 BULL LEAN (WAIT PULLBACK)"  # trajectory recovering + last session bull
+        else:
+            verdict = "\U0001f53b RIDE BEAR / SHORT"
     elif bull_share >= lean_threshold and last_adx >= lean_adx_gate:
         if score_slope <= -1.0 and last_bearish:
-            return "\U0001f4c9 BEAR LEAN (DO NOT BUY)"   # declining lean → flip to bear
-        return "\U0001f4c8 BULL LEAN (WAIT PULLBACK)"
+            verdict = "\U0001f4c9 BEAR LEAN (DO NOT BUY)"   # declining lean → flip to bear
+        else:
+            verdict = "\U0001f4c8 BULL LEAN (WAIT PULLBACK)"
     elif bear_share >= lean_threshold and last_adx >= lean_adx_gate:
         if score_slope >= 1.0 and not last_bearish:
-            return "\U0001f4c8 BULL LEAN (WAIT PULLBACK)"  # recovering bear lean → flip to bull
-        return "\U0001f4c9 BEAR LEAN (DO NOT BUY)"
+            verdict = "\U0001f4c8 BULL LEAN (WAIT PULLBACK)"  # recovering bear lean → flip to bull
+        else:
+            verdict = "\U0001f4c9 BEAR LEAN (DO NOT BUY)"
     elif "REVERSAL" in last_verdict or "REV" in last_verdict:
-        return last_verdict
+        verdict = last_verdict
     else:
-        return "\u26aa STAY OUT / CHOP"
+        verdict = "\u26aa STAY OUT / CHOP"
+
+    return verdict if is_intraday else _apply_daily_verdict_guards(verdict, rows)
 
 
 # ==============================================================================

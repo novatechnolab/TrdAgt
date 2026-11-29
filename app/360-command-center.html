@@ -8759,7 +8759,7 @@
       <td class="mono"><div class="gain-cell"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span></div></td>
       <td>${futBadge(s.fut)}</td>
       <td class="mono"><span class="spot-badge ${fCls}">${futChgStr}</span></td>
-      <td class="mono ${oiCls} oi-tl-cell" onclick="event.stopPropagation(); openOIMilestones('${s.sym}', ${s.oiChg})" title="Click to view OI% milestone timeline for ${s.sym}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
+      <td class="mono ${oiCls} oi-tl-cell" onclick="event.stopPropagation(); openOIMilestones('${s.sym}', ${s.oiChg}, 'nse')" title="Click to view OI% milestone timeline for ${s.sym}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
       <td style="white-space:nowrap;">${tfBadge(s.conf[0], '15m')}${tfBadge(s.conf[1], '1H')}${tfBadge(s.conf[2], 'D')}</td>
       <td>${capBadge(s.cap)}</td>
       <td class="mono neu">${s.lin}%</td>
@@ -8851,6 +8851,10 @@
       return mins >= 9 * 60 + 15 && mins <= 15 * 60 + 30; // 09:15 to 15:30 IST
     }
 
+    function _getDefaultVisibleCandles(tf) {
+      return tf === 'day' ? 60 : Math.round(375 / (tf || 5));
+    }
+
     function switchInlineChartTf(sym, tf) {
       _inlineChartTf = tf;
       if (_chartViewState && _chartViewState[sym]) delete _chartViewState[sym];
@@ -8860,6 +8864,9 @@
       if (_chartCandlesCache[sym]) delete _chartCandlesCache[sym];
       if (activeFilter === 'confluence') {
         _renderCfTable(_cfData);
+      } else if (_viExpandedSym === sym && typeof _renderViTable === 'function' && Array.isArray(_viData)) {
+        _renderViTable(_viData);
+        setTimeout(() => initInlineChart(sym, {}), 30);
       } else {
         renderBoard();
       }
@@ -8881,7 +8888,7 @@
         if (d.sym !== _activeChartStock) return;
         if (_serverMarketOpen === false) return; // server says market closed
         const data = _chartCandlesCache[d.sym];
-        if (!data || !data.candles || !data.candles.length) return;
+        if (!data || !data.candles || !data.candles.length || data.tf === 'day') return;
 
         // Per-candle volume delta: track baseline at each candle boundary
         const tf = (data.tf || 5) * 60000;
@@ -8928,7 +8935,7 @@
       const mktOpen = _serverMarketOpen !== null ? _serverMarketOpen : isMarketOpen();
       if (!mktOpen) return;
       const data = _chartCandlesCache[sym];
-      if (!data || !data.candles || !data.candles.length || !data.rawCandles || !data.rawCandles.length) return;
+      if (!data || !data.candles || !data.candles.length || !data.rawCandles || !data.rawCandles.length || data.tf === 'day') return;
 
 
       const tfMinutes = data.tf || 5;
@@ -9031,7 +9038,7 @@
     let _chartViewState = {}; // { [sym]: { visibleCount: 75, offsetRight: 0 } }
 
     function getChartViewState(sym, totalCandles) {
-      const defaultVisible = Math.round(375 / (_inlineChartTf || 5)); // 75 for 5m (09:15 to 15:30), 25 for 15m
+      const defaultVisible = _getDefaultVisibleCandles(_inlineChartTf);
       if (!_chartViewState[sym]) {
         _chartViewState[sym] = {
           visibleCount: Math.min(totalCandles || defaultVisible, defaultVisible),
@@ -9064,7 +9071,7 @@
       const data = _chartCandlesCache[sym];
       if (!data || !data.candles || !data.candles.length) return;
       const total = data.candles.length;
-      const defaultVisible = Math.round(375 / (_inlineChartTf || 5));
+      const defaultVisible = _getDefaultVisibleCandles(data.tf || _inlineChartTf);
       _chartViewState[sym] = {
         visibleCount: Math.min(total, defaultVisible),
         offsetRight: 0
@@ -9086,7 +9093,7 @@
       let touchStartOffsetRight = 0;
       let isTouchDragging = false;
       let pinchStartDist = 0;
-      let pinchStartVisible = Math.round(375 / (_inlineChartTf || 5));
+      let pinchStartVisible = _getDefaultVisibleCandles(_inlineChartTf);
 
       const handlePointer = (clientX, clientY) => {
         const rect = canvas.getBoundingClientRect();
@@ -9228,7 +9235,7 @@
         // Guard: skip re-fetch if last candle is within current timeframe period (not fetch-time based)
         // Works correctly for both 5m (guard=310s) and 15m (guard=910s)
         const lastCandleTs = cached.candles[cached.candles.length - 1]?.timestamp || 0;
-        const tfMs = (_inlineChartTf || 5) * 60 * 1000;
+        const tfMs = _inlineChartTf === 'day' ? 180000 : (_inlineChartTf || 5) * 60 * 1000;
         const candleIsRecent = (Date.now() - lastCandleTs) < tfMs + 10000;
         if (!marketIsOpen || candleIsRecent) {
           startInlineChartTickFeed(sym);
@@ -9262,14 +9269,15 @@
       }
 
       // Fetch Historical Candles
-      const intervalStr = _inlineChartTf === 15 ? '15minute' : '5minute';
+      const intervalStr = _inlineChartTf === 'day' ? 'day' : (_inlineChartTf === 15 ? '15minute' : '5minute');
       // FIX: Compute dates in IST (UTC+5:30) to avoid midnight UTC/IST boundary bug
       // where toISOString() returns previous UTC date between 00:00–05:30 IST
       const now = new Date();
       const istOffset = 5.5 * 60 * 60 * 1000; // +5:30 in ms
       const nowIST = new Date(now.getTime() + istOffset);
       const toDate = nowIST.toISOString().split('T')[0];
-      const fromDateObj = new Date(nowIST.getTime() - 6 * 24 * 3600000);
+      const lookbackDays = _inlineChartTf === 'day' ? 120 : 6;
+      const fromDateObj = new Date(nowIST.getTime() - lookbackDays * 24 * 3600000);
       const fromDate = fromDateObj.toISOString().split('T')[0];
 
       let candles = [];
@@ -9293,21 +9301,26 @@
 
       if (loadingEl) loadingEl.style.display = 'none';
 
-      // FIX: Derive actual candles-per-session from data (Kite returns 72, not 75)
-      // Count candles by date to get real session size instead of assuming 375/tf
-      const dateCounts = {};
-      candles.forEach(c => {
-        const d = new Date(c.timestamp).toISOString().split('T')[0];
-        dateCounts[d] = (dateCounts[d] || 0) + 1;
-      });
-      const dateKeys = Object.keys(dateCounts).sort();
-      const actualPerSession = dateKeys.length > 0
-        ? Math.round(dateKeys.reduce((sum, k) => sum + dateCounts[k], 0) / dateKeys.length)
-        : Math.round(375 / _inlineChartTf);
-      const THREE_SESSION_CANDLES = 3 * actualPerSession;
-      const activeCandles = candles.length > THREE_SESSION_CANDLES
-        ? candles.slice(-THREE_SESSION_CANDLES)
-        : candles;
+      let activeCandles = candles;
+      if (_inlineChartTf === 'day') {
+        activeCandles = candles.length > 60 ? candles.slice(-60) : candles;
+      } else {
+        // FIX: Derive actual candles-per-session from data (Kite returns 72, not 75)
+        // Count candles by date to get real session size instead of assuming 375/tf
+        const dateCounts = {};
+        candles.forEach(c => {
+          const d = new Date(c.timestamp).toISOString().split('T')[0];
+          dateCounts[d] = (dateCounts[d] || 0) + 1;
+        });
+        const dateKeys = Object.keys(dateCounts).sort();
+        const actualPerSession = dateKeys.length > 0
+          ? Math.round(dateKeys.reduce((sum, k) => sum + dateCounts[k], 0) / dateKeys.length)
+          : Math.round(375 / _inlineChartTf);
+        const THREE_SESSION_CANDLES = 3 * actualPerSession;
+        activeCandles = candles.length > THREE_SESSION_CANDLES
+          ? candles.slice(-THREE_SESSION_CANDLES)
+          : candles;
+      }
 
       // Indicators calculated over full fetched window (warmup), then sliced
       const fullCloses = candles.map(c => c.close);
@@ -9393,7 +9406,7 @@
       const ch = height - pt - pb;
 
       // View state calculation (windowed slice)
-      const defaultVisible = Math.round(375 / (data.tf || _inlineChartTf || 5));
+      const defaultVisible = _getDefaultVisibleCandles(data.tf || _inlineChartTf);
       const vs = getChartViewState(sym, total);
       const visibleCount = Math.max(10, Math.min(total, vs.visibleCount || defaultVisible));
       const offsetRight = Math.max(0, Math.min(total - visibleCount, vs.offsetRight || 0));
@@ -9455,7 +9468,8 @@
       ctx.font = 'bold 10px Inter,system-ui,sans-serif';
       ctx.fillStyle = '#1e293b';
       const navHint = offsetRight > 0 ? ` (scrolled -${offsetRight})` : '';
-      const hdrTxt = `${sym} · ${data.tf || 5}m${navHint}   `;
+      const tfLabel = data.tf === 'day' ? '1D' : `${data.tf || 5}m`;
+      const hdrTxt = `${sym} · ${tfLabel}${navHint}   `;
       ctx.fillText(hdrTxt, cx, L1Y);
       cx += ctx.measureText(hdrTxt).width;
 
@@ -14374,13 +14388,13 @@
       if (e.target && e.target.id === 'ps-search-input') _searchHadFocus = false;
     });
 
-    // ── OI% Milestone Timeline (Dual Engine: Kite 1-Min & Pure NSE Spurt) ──
+    // ── OI% Milestone Timeline (Pure NSE Spurt) ──
     let _oiCurrentSym = null;
-    let _oiCurrentSource = 'kite'; // 'kite' | 'nse'
+    let _oiCurrentSource = 'nse';
     let _oiRefreshTimer = null;
 
-    function openOIMilestones(sym, currentOiPct, defaultSource = 'kite') {
-      _oiCurrentSource = defaultSource;
+    function openOIMilestones(sym, currentOiPct, defaultSource = 'nse') {
+      _oiCurrentSource = 'nse';
       _oiCurrentSym = { sym, currentOiPct };
       const modal = document.getElementById('oi-milestone-modal');
       if (!modal) return;
@@ -14389,7 +14403,6 @@
       document.getElementById('oi-current-pct').textContent =
         (currentOiPct > 0 ? '+' : '') + currentOiPct + '%';
 
-      _updateOIEngineToggleUI();
       modal.classList.add('active');
       fetchOITimeline();
 
@@ -14397,27 +14410,6 @@
       _oiRefreshTimer = setInterval(() => {
         if (!_pageHidden && modal.classList.contains('active')) fetchOITimeline(true);
       }, 15000);
-    }
-
-    function switchOITimelineEngine(source) {
-      if (_oiCurrentSource === source) return;
-      _oiCurrentSource = source;
-      _updateOIEngineToggleUI();
-      fetchOITimeline(false);
-    }
-
-    function _updateOIEngineToggleUI() {
-      const btnKite = document.getElementById('oi-engine-kite');
-      const btnNse = document.getElementById('oi-engine-nse');
-      if (btnKite && btnNse) {
-        if (_oiCurrentSource === 'nse') {
-          btnNse.classList.add('active-engine');
-          btnKite.classList.remove('active-engine');
-        } else {
-          btnKite.classList.add('active-engine');
-          btnNse.classList.remove('active-engine');
-        }
-      }
     }
 
     function closeOIMilestones(e) {
@@ -14525,7 +14517,7 @@
           <div style="text-align:center;padding:36px;color:var(--t2);">
             <div style="font-size:22px;margin-bottom:6px;">📊</div>
             <div style="font-weight:700;color:var(--t1);">No 1% OI milestones crossed yet</div>
-            <div style="font-size:10px;margin-top:4px;font-family:var(--mono);">Current OI%: ${currentPct > 0 ? '+' : ''}${currentPct}% · vs Prev Day Close</div>
+            <div style="font-size:10px;margin-top:4px;font-family:var(--mono);">Current OI%: ${currentPct > 0 ? '+' : ''}${currentPct}% · vs Session Open</div>
             <div style="font-size:9px;margin-top:6px;color:var(--t3);">OI timeline builds as the session progresses.</div>
           </div>`;
         return;
@@ -14535,7 +14527,7 @@
       ${landscapeBarHtml}
       <div class="pm-node-open" style="margin-bottom:12px;font-size:9.5px;color:var(--t2);font-family:var(--mono);display:flex;align-items:center;gap:6px;">
         <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--t2);flex-shrink:0;"></span>
-        <b>09:15 AM</b> &mdash; Baseline: <b style="color:${baselinePct != null && baselinePct > 0 ? 'var(--bull)' : baselinePct != null && baselinePct < 0 ? 'var(--bear)' : 'var(--t1)'}">${baselinePctStr}</b> <span style="font-size:8px;color:var(--t3);">(Prev Day Close OI)</span>
+        <b>09:15 AM</b> &mdash; Baseline: <b style="color:${baselinePct != null && baselinePct > 0 ? 'var(--bull)' : baselinePct != null && baselinePct < 0 ? 'var(--bear)' : 'var(--t1)'}">${baselinePctStr}</b> <span style="font-size:8px;color:var(--t3);">(Session Open Baseline)</span>
       </div>`;
 
       milestones.forEach((m, idx) => {
@@ -14569,10 +14561,15 @@
           spotPill = `<span style="font-size:8px;font-family:var(--mono);color:var(--t2);padding:1px 4px;border-radius:3px;background:rgba(255,255,255,0.05);margin-left:3px;">₹${m.spot_ltp.toLocaleString('en-IN', {minimumFractionDigits: 1, maximumFractionDigits: 1})}</span>`;
         }
 
+        const finalOiTag = (m.oi_pct != null)
+          ? `<span style="font-size:8.5px;font-family:var(--mono);font-weight:700;padding:1px 5px;border-radius:3px;background:rgba(56,189,248,0.12);color:#7dd3fc;border:1px solid rgba(56,189,248,0.22);">Final: ${m.oi_pct > 0 ? '+' : ''}${Number(m.oi_pct).toFixed(2)}%</span>`
+          : '';
+
         html += `<div class="pm-node ${nodeCls}">
         <div class="pm-node-left" style="min-width:0;flex:1;">
           <div class="pm-node-header" style="flex-wrap:wrap;gap:4px;">
             <span class="pm-pct-pill" style="background:rgba(99,179,237,0.18);color:#63b3ed;">${m.milestone > 0 ? '+' : ''}${m.milestone}% OI</span>
+            ${finalOiTag}
             ${deltaTag}
             ${cePePill}
             ${spotPill}
@@ -14587,7 +14584,7 @@
       });
 
       // Live in-progress next target — only show when OI is still positive and approaching next milestone
-      const nextMilestone = milestones.length + 1;
+      const nextMilestone = Math.floor(currentPct) + 1;
       const isMarketHours = typeof is_market_hours !== 'undefined' ? is_market_hours : true;
       if (currentPct >= 0 && currentPct < nextMilestone) {
         const pctNeeded = (nextMilestone - currentPct).toFixed(1);
@@ -14657,18 +14654,15 @@
               <span id="oi-sym">SYMBOL</span>
               <span class="aside" style="background:rgba(99,179,237,0.18);color:#63b3ed;font-size:9px;padding:2px 6px;border-radius:4px;">OI%</span>
               <span id="oi-current-pct" class="pm-gain-badge" style="background:rgba(99,179,237,0.15);color:#63b3ed;">+0%</span>
-              <div class="oi-engine-toggle" style="display:inline-flex;align-items:center;background:rgba(15,23,42,0.6);border:1px solid rgba(255,255,255,0.1);border-radius:14px;padding:1px;margin-left:6px;">
-                <button id="oi-engine-kite" class="oi-engine-btn active-engine" onclick="switchOITimelineEngine('kite')" title="Kite 1-Minute Futures Timeline">🪁 Kite</button>
-                <button id="oi-engine-nse" class="oi-engine-btn" onclick="switchOITimelineEngine('nse')" title="Pure NSE OI Spurt Snapshots Timeline">⚡ NSE Spurt</button>
-              </div>
+              <span class="oi-engine-badge" style="display:inline-flex;align-items:center;background:rgba(15,23,42,0.6);border:1px solid rgba(99,179,237,0.25);border-radius:14px;padding:2px 8px;margin-left:6px;font-size:9.5px;color:#63b3ed;font-weight:700;">⚡ NSE Spurt</span>
             </div>
-            <div class="pm-subtitle" id="oi-modal-subtitle">1% Incremental OI Milestone Timeline · Ref: Prev Day Close OI</div>
+            <div class="pm-subtitle" id="oi-modal-subtitle">Pure NSE OI Spurt Timeline · Ref: Session Open Baseline</div>
           </div>
         </div>
         <button class="pm-close-btn oi-close-btn" onclick="closeOIMilestones()">✕</button>
       </div>
       <div class="pm-controls">
-        <div style="font-size:9px;color:var(--t2);">Tracks every +1% OI change from prev day close</div>
+        <div style="font-size:9px;color:var(--t2);">Tracks NSE Combined OI% changes across the session</div>
         <div class="pm-live-tag" style="display:flex;">
           <span class="sdot p" style="background:var(--bull);"></span> Auto 15s
         </div>
@@ -15369,8 +15363,12 @@
       if (errEl) errEl.style.display = 'none';
       if (emptyEl) emptyEl.style.display = 'none';
 
-      fetch('/api/volume-imbalance/board')
-        .then(r => r.json())
+      const viDateParam = (typeof _lastEodDate !== 'undefined' && _lastEodDate && _lastEodDate !== 'LIVE')
+        ? `?date=${encodeURIComponent(_lastEodDate)}`
+        : '';
+      fetch(`/api/volume-imbalance/board${viDateParam}`)
+        .then(r => r.text())
+        .then(t => JSON.parse(t.replace(/:\s*NaN\b/g, ': null').replace(/:\s*Infinity\b/g, ': null').replace(/:\s*-Infinity\b/g, ': null')))
         .then(data => {
           if (data.error) {
             if (errEl) { errEl.textContent = '⚠️ ' + data.error; errEl.style.display = 'block'; }
@@ -15400,6 +15398,46 @@
         .finally(() => {
           if (spinner) spinner.style.display = 'none';
         });
+    }
+
+    function renderMiniCandleCell(o, h, l, c, label, tooltip, textClr) {
+      const oN = Number(o), hN = Number(h), lN = Number(l), cN = Number(c);
+      if (!isFinite(oN) || !isFinite(hN) || !isFinite(lN) || !isFinite(cN) || hN <= lN || oN <= 0) {
+        return `<span title="${tooltip}">${label}</span>`;
+      }
+      const rng = hN - lN;
+      const H = 24, pad = 2, span = H - pad * 2;
+      const yOf = (px) => pad + ((hN - px) / rng) * span;
+      const topBody = yOf(Math.max(oN, cN));
+      const botBody = yOf(Math.min(oN, cN));
+      const bodyH = Math.max(2, botBody - topBody);
+      const clr = cN >= oN ? '#10b981' : '#f43f5e';
+      const svg = `<svg width="14" height="24" viewBox="0 0 14 24" style="flex-shrink:0;display:inline-block;vertical-align:middle;"><line x1="7" y1="${yOf(hN).toFixed(1)}" x2="7" y2="${yOf(lN).toFixed(1)}" stroke="${clr}" stroke-width="1.4"/><rect x="3" y="${topBody.toFixed(1)}" width="8" height="${bodyH.toFixed(1)}" rx="1" fill="${clr}"/></svg>`;
+      return `<span title="${tooltip} (O:${oN} H:${hN} L:${lN} C:${cN})" style="display:inline-flex;align-items:center;gap:5px;color:${textClr};">${svg}<span>${label}</span></span>`;
+    }
+
+    let _viExpandedSym = null;
+
+    function toggleViInlineChart(sym) {
+      if (_viExpandedSym === sym) {
+        _viExpandedSym = null;
+        if (typeof stopInlineChartTickFeed === 'function') stopInlineChartTickFeed();
+        _renderViTable(_viData);
+        return;
+      }
+      _viExpandedSym = sym;
+      _inlineChartTf = 'day';
+      const st = Array.isArray(_viData) ? _viData.find(x => x.symbol === sym) : null;
+      if (st && st.token && typeof _tokenCache === 'object') {
+        _tokenCache[sym] = st.token;
+      }
+      _renderViTable(_viData);
+      setTimeout(() => {
+        if (typeof initInlineChart === 'function') {
+          _activeChartStock = sym;
+          initInlineChart(sym, {});
+        }
+      }, 30);
     }
 
     function _renderViTable(stocks) {
@@ -15477,13 +15515,15 @@
         let cTagClr = '#94a3b8';
         if (s.candle_tag && s.candle_tag.includes('🟢')) cTagClr = '#10b981';
         else if (s.candle_tag && s.candle_tag.includes('🔻')) cTagClr = '#f43f5e';
+        const cLabel = s.candle_pattern || s.candle_tag || '—';
+        const cCellHtml = renderMiniCandleCell(s.open, s.high, s.low, s.close, cLabel, s.candle_tag || cLabel, cTagClr);
 
         const subSymHtml = (s.tradingsymbol && s.tradingsymbol !== s.symbol)
           ? `<br><span style="font-size:9.5px;font-weight:600;opacity:0.75;letter-spacing:0.3px;">${s.tradingsymbol}</span>`
           : '';
 
         html += `
-          <tr class="vi-row" onclick="openVolImbalanceDetail('${s.symbol}')">
+          <tr class="vi-row" onclick="toggleViInlineChart('${s.symbol}')">
             <td style="padding:6px 6px;" class="vi-c-idx">${idx + 1}</td>
             <td style="padding:6px 8px;" class="vi-c-sym">${s.symbol}${subSymHtml}</td>
             <td style="padding:6px 8px;" class="vi-c-price">₹${s.close.toLocaleString('en-IN')}</td>
@@ -15493,7 +15533,7 @@
               </span>
             </td>
             <td style="padding:6px 8px;"><span class="vi-c-vwap">₹${s.vwap.toLocaleString('en-IN')}</span> <span style="font-size:10px;color:${vwapClr};font-weight:600;">${s.vwap_stance} (${vwapChgSign}${s.vwap_chg})</span></td>
-            <td style="padding:6px 8px;white-space:nowrap;font-size:10.5px;font-weight:700;color:${cTagClr};" class="vi-c-candlet">${s.candle_tag || '—'}</td>
+            <td style="padding:6px 8px;white-space:nowrap;font-size:10.5px;font-weight:700;color:${cTagClr};" class="vi-c-candlet">${cCellHtml}</td>
             <td style="padding:6px 8px;"><span style="color:${gapE9Clr};font-weight:700;">${s.gap_ema9_pct >= 0 ? '+' : ''}${s.gap_ema9_pct}%</span> <span class="vi-c-sub">(E9)</span> / <span style="color:${gapVwClr};font-weight:700;">${s.gap_vwap_pct >= 0 ? '+' : ''}${s.gap_vwap_pct}%</span> <span class="vi-c-sub">(VW)</span></td>
             <td style="padding:6px 8px;" class="vi-c-vol">${s.cum_vol_fmt || '—'}</td>
             <td style="padding:6px 8px;" class="vi-c-text">${s.vol_control || '—'}</td>
@@ -15505,9 +15545,50 @@
             </td>
           </tr>
         `;
+        if (_viExpandedSym === s.symbol) {
+          html += `
+            <tr class="vi-expanded-row">
+              <td colspan="13" style="padding:0;background:rgba(15,23,42,0.75);border-bottom:2px solid rgba(56,189,248,0.4);">
+                <div class="inline-chart-box" style="border:none;background:transparent;padding:8px 12px;">
+                  <div class="inline-chart-topbar" style="margin-bottom:6px;">
+                    <div class="ichart-info">
+                      <span style="font-size:13px;">📊</span>
+                      <b style="color:var(--acc);font-size:12px;">${s.symbol}</b>
+                      <span class="ichart-badge ${s.chg_pct >= 0 ? 'up' : 'dn'}">₹${s.close.toLocaleString('en-IN')} (${s.chg_pct >= 0 ? '+' : ''}${s.chg_pct}%)</span>
+                      <span style="font-size:10.5px;color:#94a3b8;">EMA9: ₹${(s.ema9 || 0).toLocaleString('en-IN')} · EMA21: ₹${(s.ema21 || 0).toLocaleString('en-IN')} · VWAP: ₹${(s.vwap || 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div class="ichart-actions">
+                      <div class="tf-btn-group">
+                        <button class="ichart-tf-btn ${_inlineChartTf === 'day' ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 'day')">1D</button>
+                        <button class="ichart-tf-btn ${_inlineChartTf === 15 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 15)">15m</button>
+                        <button class="ichart-tf-btn ${_inlineChartTf === 5 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 5)">5m</button>
+                      </div>
+                      <div class="tf-btn-group" style="display:inline-flex;align-items:center;">
+                        <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.symbol}', -1)" title="Zoom In">🔍+</button>
+                        <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.symbol}', 1)" title="Zoom Out">🔍−</button>
+                        <button class="ichart-tf-btn" onclick="event.stopPropagation();resetInlineChartZoom('${s.symbol}')" title="Reset Zoom">↺</button>
+                      </div>
+                      <button class="fbtn" style="padding:2px 8px;font-size:10px;" onclick="event.stopPropagation();openVolImbalanceDetail('${s.symbol}')">🔍 10-Day Detail</button>
+                      <button class="ibtn" style="font-size:12px;padding:2px 6px;" onclick="event.stopPropagation();toggleViInlineChart('${s.symbol}')">✕</button>
+                    </div>
+                  </div>
+                  <div class="ichart-canvas-container" id="ichart-container-${s.symbol}" style="min-height:340px;height:340px;">
+                    <div class="ichart-loading" id="ichart-loading-${s.symbol}">Loading ${s.symbol} chart data...</div>
+                    <canvas id="ichart-canvas-${s.symbol}" class="ichart-canvas"></canvas>
+                    <div class="ichart-crosshair-hud" id="ichart-hud-${s.symbol}"></div>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          `;
+        }
       });
       tbody.innerHTML = html;
       viInitSorting();
+      if (_viExpandedSym && filtered.some(x => x.symbol === _viExpandedSym) && typeof initInlineChart === 'function') {
+        const symToDraw = _viExpandedSym;
+        requestAnimationFrame(() => initInlineChart(symToDraw, {}));
+      }
     }
 
     // Modal Controller
@@ -15567,7 +15648,10 @@
       if (content) content.style.display = 'none';
       if (symEl) symEl.textContent = sym;
 
-      fetch(`/api/volume-imbalance/detail?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(iv)}&rows=${rows}`)
+      const viDetailDate = (typeof _lastEodDate !== 'undefined' && _lastEodDate && _lastEodDate !== 'LIVE')
+        ? `&date=${encodeURIComponent(_lastEodDate)}`
+        : '';
+      fetch(`/api/volume-imbalance/detail?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(iv)}&rows=${rows}${viDetailDate}`)
         .then(r => r.text())
         .then(t => JSON.parse(t.replace(/:\s*NaN\b/g, ': null').replace(/:\s*Infinity\b/g, ': null').replace(/:\s*-Infinity\b/g, ': null')))
         .then(data => {
@@ -15693,7 +15777,8 @@
           let ctClr = '#94a3b8';
           if (c.candle_tag && c.candle_tag.includes('🟢')) ctClr = '#10b981';
           else if (c.candle_tag && c.candle_tag.includes('🔻')) ctClr = '#f43f5e';
-          emaOrCandleTd = `<td style="color:${ctClr};font-weight:700;font-size:10px;padding:5px 6px;white-space:nowrap;">${c.candle_tag || '—'}</td>`;
+          const cLbl = c.candle_pattern || c.candle_tag || '—';
+          emaOrCandleTd = `<td style="color:${ctClr};font-weight:700;font-size:10px;padding:5px 6px;white-space:nowrap;">${renderMiniCandleCell(c.open, c.high, c.low, c.close, cLbl, c.candle_tag || cLbl, ctClr)}</td>`;
         }
 
         html += `
