@@ -5979,28 +5979,38 @@
         box-sizing: border-box !important;
       }
 
-      /* PremGain Expanded Split on Mobile (Stack vertically) */
+      /* PremGain Expanded Split on Mobile (Stack vertically, clamp inner divs to viewport) */
       .premgain-expanded-wrap {
         flex-direction: column !important;
         min-height: auto !important;
+        width: calc(100vw - 16px) !important;
+        max-width: calc(100vw - 16px) !important;
+        overflow-x: hidden !important;
+        box-sizing: border-box !important;
       }
       .premgain-contracts-pane {
-        width: 100% !important;
-        max-width: 100% !important;
+        width: calc(100vw - 16px) !important;
+        max-width: calc(100vw - 16px) !important;
         flex: 1 0 auto !important;
         border-right: none !important;
-        border-top: 1px solid var(--b) !important;
-        max-height: 260px !important;
+        border-top: none !important;
+        border-bottom: 1px solid var(--b) !important;
+        max-height: 220px !important;
+        box-sizing: border-box !important;
       }
       .premgain-chart-pane {
-        width: 100% !important;
+        width: calc(100vw - 16px) !important;
+        max-width: calc(100vw - 16px) !important;
+        min-width: 0 !important;
         min-height: 320px !important;
+        box-sizing: border-box !important;
       }
 
       /* Inline Chart on Mobile */
       .inline-chart-box {
         padding: 4px 2px 8px !important;
-        width: 100% !important;
+        width: calc(100vw - 16px) !important;
+        max-width: calc(100vw - 16px) !important;
         box-sizing: border-box !important;
       }
 
@@ -6013,14 +6023,17 @@
 
       .ichart-info {
         display: flex !important;
+        flex-wrap: wrap !important;
         align-items: center !important;
-        justify-content: space-between !important;
+        justify-content: flex-start !important;
         gap: 4px !important;
+        width: 100% !important;
       }
 
       .ichart-levels {
         display: flex !important;
         gap: 3px !important;
+        width: 100% !important;
         overflow-x: auto !important;
         white-space: nowrap !important;
         padding-bottom: 2px !important;
@@ -6032,18 +6045,21 @@
         align-items: center !important;
         justify-content: space-between !important;
         gap: 4px !important;
-        flex-wrap: nowrap !important;
+        flex-wrap: wrap !important;
       }
 
       .ichart-canvas-container {
+        min-height: 320px !important;
         height: 320px !important;
         width: 100% !important;
         box-sizing: border-box !important;
+        touch-action: none !important;
       }
 
       .ichart-canvas {
         width: 100% !important;
         height: 100% !important;
+        touch-action: none !important;
       }
 
       .fb {
@@ -7595,6 +7611,7 @@
                       </div>
                       <div class="ichart-actions">
                         <div class="tf-btn-group">
+                          <button class="ichart-tf-btn ${_inlineChartTf === 'day' ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 'day')">1D</button>
                           <button class="ichart-tf-btn ${_inlineChartTf === 5 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 5)">5m</button>
                           <button class="ichart-tf-btn ${_inlineChartTf === 15 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 15)">15m</button>
                         </div>
@@ -8590,6 +8607,7 @@
                 </div>
                 <div class="ichart-actions">
                   <div class="tf-btn-group">
+                    <button class="ichart-tf-btn ${_inlineChartTf === 'day' ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 'day')">1D</button>
                     <button class="ichart-tf-btn ${_inlineChartTf === 5 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 5)">5m</button>
                     <button class="ichart-tf-btn ${_inlineChartTf === 15 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 15)">15m</button>
                   </div>
@@ -8730,6 +8748,7 @@
                         </div>
                         <div class="ichart-actions">
                           <div class="tf-btn-group">
+                            <button class="ichart-tf-btn ${_inlineChartTf === 'day' ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 'day')">1D</button>
                             <button class="ichart-tf-btn ${_inlineChartTf === 5 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 5)">5m</button>
                             <button class="ichart-tf-btn ${_inlineChartTf === 15 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.sym}', 15)">15m</button>
                           </div>
@@ -8742,7 +8761,7 @@
                           <button class="ibtn" style="font-size:12px;padding:2px 6px;" onclick="event.stopPropagation();toggleStockContracts('${s.sym}')">✕</button>
                         </div>
                       </div>
-                      <div class="ichart-canvas-container" id="ichart-container-${s.sym}" style="min-height:380px;height:380px;">
+                      <div class="ichart-canvas-container" id="ichart-container-${s.sym}">
                         <div class="ichart-loading" id="ichart-loading-${s.sym}">Loading ${s.sym} intraday chart data...</div>
                         <canvas id="ichart-canvas-${s.sym}" class="ichart-canvas"></canvas>
                         <div class="ichart-crosshair-hud" id="ichart-hud-${s.sym}"></div>
@@ -9401,7 +9420,8 @@
       ctx.fillRect(0, 0, width, height);
 
       // Layout — pt=42 reserves top space for 2-line OHLCV info bar
-      const pl = 14, pr = 78, pt = 42, pb = 26;
+      const isNarrow = width < 600;
+      const pl = isNarrow ? 6 : 14, pr = isNarrow ? 62 : 78, pt = 42, pb = 26;
       const cw = width - pl - pr;
       const ch = height - pt - pb;
 
@@ -10110,6 +10130,7 @@
                     </div>
                     <div class="ichart-actions">
                       <div class="tf-btn-group">
+                        <button class="ichart-tf-btn ${_inlineChartTf === 'day' ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 'day')">1D</button>
                         <button class="ichart-tf-btn ${_inlineChartTf === 5 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 5)">5m</button>
                         <button class="ichart-tf-btn ${_inlineChartTf === 15 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 15)">15m</button>
                       </div>
