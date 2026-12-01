@@ -158,9 +158,10 @@ def _save_alerts_to_db(alerts):
 
 def _preload_today_alerts_from_db():
     """Restores today's session alerts from SQLite into in-memory _alerts on startup."""
-    global _seq, _alerts_preloaded_date
+    global _seq, _alerts_preloaded_date, _last_reset_date
     today_str = now_ist().strftime("%Y-%m-%d")
     with _lock:
+        _last_reset_date = today_str
         if _alerts_preloaded_date == today_str and len(_alerts) > 0:
             return
         _alerts_preloaded_date = today_str
@@ -270,6 +271,24 @@ def get_alerts_from_db_by_date(date_str):
         return []
 
 
+def has_eod_snapshot_in_db(date_str):
+    """Return True if a full EOD snapshot has already been saved in SQLite for date_str."""
+    try:
+        _init_alerts_db()
+        conn = _get_db_conn()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT 1 FROM premium_spike_alerts WHERE alert_date = ? AND is_eod_snapshot = 1 LIMIT 1",
+            (date_str,),
+        )
+        row = cursor.fetchone()
+        conn.close()
+        return row is not None
+    except Exception as e:
+        logger.warning(f"[Premium Alerts DB] EOD check failed: {e}")
+        return False
+
+
 def _get_kite():
     from server import get_kite
     return get_kite()
@@ -341,11 +360,13 @@ def _scanner_loop():
                 time.sleep(30)
                 continue
 
-            # ── Day-start flush: clear in-memory state when a new trading date begins ──
+            # ── Day-start flush: clear in-memory state only on an actual date rollover ──
             # Prevents prior-day deque entries / cooldowns / history from leaking into
-            # the new session's live feed. Does NOT touch the DB (DB is date-keyed).
+            # the new session's live feed without wiping preloaded alerts on mid-day boot.
             today_str = now_ist().strftime("%Y-%m-%d")
-            if _last_reset_date != today_str:
+            if _last_reset_date is None:
+                _last_reset_date = today_str
+            elif _last_reset_date != today_str:
                 with _lock:
                     _alerts.clear()
                     _cooldowns.clear()
