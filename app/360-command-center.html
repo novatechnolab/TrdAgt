@@ -5979,6 +5979,23 @@
         box-sizing: border-box !important;
       }
 
+      /* Unified Master Board Header: wrap TOP 5 strip onto full-width row 2 on mobile */
+      #col-board > .ch {
+        flex-wrap: wrap !important;
+        height: auto !important;
+        gap: 4px !important;
+        justify-content: space-between !important;
+      }
+      #col-board > .ch > div:first-child {
+        display: contents !important;
+      }
+      #top-gainers-strip {
+        order: 3 !important;
+        flex: 0 0 100% !important;
+        width: 100% !important;
+        padding: 2px 0 !important;
+      }
+
       /* PremGain Expanded Split on Mobile (Stack vertically, clamp inner divs to viewport) */
       .premgain-expanded-wrap {
         flex-direction: column !important;
