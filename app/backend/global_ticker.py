@@ -1,4 +1,5 @@
 import os
+import atexit
 import logging
 import threading
 import time
@@ -34,6 +35,19 @@ class GlobalTickerManager:
         self.api_key = None
         self.access_token = None
         self.executor = ThreadPoolExecutor(max_workers=4)  # Asynchronous thread pool
+        atexit.register(self.stop)
+
+    def stop(self):
+        self.is_running = False
+        try:
+            if self.kws:
+                self.kws.close()
+        except Exception:
+            pass
+        try:
+            self.executor.shutdown(wait=False, cancel_futures=True)
+        except Exception:
+            pass
 
     def initialize(self, api_key, access_token):
         self.api_key = api_key
@@ -137,7 +151,8 @@ class GlobalTickerManager:
                 kws = KiteTicker(self.api_key, self.access_token)
 
                 def on_ticks(ws, ticks):
-                    # print(f"[GlobalTicker] Received {len(ticks)} ticks.")
+                    if not self.is_running:
+                        return
                     with self.lock:
                         callbacks = list(self.callbacks.values())
                     for cb in callbacks:
@@ -152,7 +167,10 @@ class GlobalTickerManager:
                             except Exception as e:
                                 print(f"[GlobalTicker] Callback invocation failed: {e}")
                                 log.error(f"[GlobalTicker] Callback invocation failed: {e}")
-                        self.executor.submit(run_cb)
+                        try:
+                            self.executor.submit(run_cb)
+                        except RuntimeError:
+                            return
 
                 def on_connect(ws, response):
                     print("[GlobalTicker] Connected successfully to WebSocket.")

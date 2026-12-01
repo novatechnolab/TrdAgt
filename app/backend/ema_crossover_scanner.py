@@ -624,27 +624,48 @@ def calculate_squeeze_metrics(candles):
     return in_squeeze, curr_bb_width, lowest_bb_20, ema_gap, consolidation_high, consolidation_low
 
 def _get_token_map():
-    """Returns a dict mapping symbol (e.g. 'BIOCON') -> instrument_token (int)"""
+    """Returns a dict mapping F&O options underlying symbol (e.g. 'BIOCON', 'NIFTY') -> instrument_token (int)."""
     import server
+    from db_instruments import get_cached_instruments
+
+    nfo_cache = get_cached_instruments("NFO")
+    if not nfo_cache:
+        return {}
+
+    underlying_names = {
+        i["name"].upper() for i in nfo_cache
+        if i.get("instrument_type") in ("CE", "PE") and i.get("name")
+    }
+    if not underlying_names:
+        return {}
+
+    INDEX_MAP = {
+        'NIFTY':      'NIFTY 50',
+        'BANKNIFTY':  'NIFTY BANK',
+        'FINNIFTY':   'NIFTY FIN SERVICE',
+        'MIDCPNIFTY': 'NIFTY MID SELECT',
+        'NIFTYNXT50': 'NIFTY NEXT 50',
+    }
+    allowed_syms = set(underlying_names)
+    for short_name, long_name in INDEX_MAP.items():
+        if short_name in underlying_names:
+            allowed_syms.add(long_name.upper())
+
+    source_instruments = server._instruments_cache or get_cached_instruments("NSE")
+    if not source_instruments:
+        return {}
+
     token_map = {}
-    if server._instruments_cache:
-        INDEX_MAP = {
-            'NIFTY':      'NIFTY 50',
-            'BANKNIFTY':  'NIFTY BANK',
-            'FINNIFTY':   'NIFTY FIN SERVICE',
-            'MIDCPNIFTY': 'NIFTY MID SELECT',
-            'NIFTYNXT50': 'NIFTY NEXT 50',
-        }
-        for inst in server._instruments_cache:
-            sym = inst.get('tradingsymbol', '').upper()
-            tok = inst.get('instrument_token')
-            if tok:
-                token_map[sym] = int(tok)
-        
-        # Add reverse lookup index mappings if present
-        for short_name, long_name in INDEX_MAP.items():
-            if long_name.upper() in token_map:
-                token_map[short_name] = token_map[long_name.upper()]
+    for inst in source_instruments:
+        sym = inst.get('tradingsymbol', '').upper()
+        tok = inst.get('instrument_token')
+        if tok and sym in allowed_syms:
+            token_map[sym] = int(tok)
+
+    # Add short-name index mappings (e.g. 'NIFTY' -> token of 'NIFTY 50')
+    for short_name, long_name in INDEX_MAP.items():
+        if long_name.upper() in token_map:
+            token_map[short_name] = token_map[long_name.upper()]
     return token_map
 
 def update_squeeze_ticker_subscriptions(squeeze_watchlist_data):
