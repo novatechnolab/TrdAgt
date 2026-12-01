@@ -6674,12 +6674,30 @@
               <button class="fbtn" id="vi-filter-spike" onclick="viSetFilter('spike',this)">💥 Big Money
                 (RVOL≥1.5x)</button>
               <button class="fbtn" id="vi-filter-reversal" onclick="viSetFilter('reversal',this)">🔄 Reversals</button>
+              <button class="fbtn" id="vi-sector-toggle" onclick="viToggleSectorPanel(this)">🏭 Sectors</button>
+              <select id="vi-sector-select" onchange="viSelectSector(this.value)"
+                style="background:rgba(15,23,42,0.9);border:1px solid var(--b);border-radius:4px;padding:3px 6px;font-size:11px;color:#e2e8f0;outline:none;max-width:155px;min-height:28px;">
+                <option value="">All Sectors</option>
+              </select>
               <input type="text" id="vi-search" placeholder="🔍 Search stock..." oninput="viApplySearch(this.value)"
                 style="background:rgba(255,255,255,0.06);border:1px solid var(--b);border-radius:4px;padding:3px 8px;font-size:11px;color:#fff;outline:none;width:120px;margin-left:4px;">
               <span id="vi-updated" style="margin-left:auto;font-size:10px;color:#94a3b8;align-self:center;">--</span>
               <button class="fbtn" onclick="loadVolImbalanceScan(true)" style="padding:2px 8px;font-size:10px;"
                 title="Refresh Volume Imbalance Scan">⟳ Refresh</button>
               <span id="vi-spinner" style="display:none;font-size:11px;color:#f59e0b;">⟳ Scanning...</span>
+            </div>
+            <!-- Collapsible Sectoral View & 10-Day Rotation Matrix -->
+            <div id="vi-sector-panel" style="display:none;background:rgba(15,23,42,0.88);border-bottom:1px solid var(--b);padding:10px 12px;flex:1;min-height:0;overflow-y:auto;">
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                <span style="font-size:12px;font-weight:800;color:#38bdf8;">🏭 Sectoral Analysis &amp; 10-Day Rotation</span>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <span id="vi-sector-active-badge" style="font-size:10.5px;color:#94a3b8;">Click any sector row to view stocks, 1D charts &amp; 10D trend</span>
+                  <button class="fbtn" onclick="viSelectSector('')" style="padding:2px 8px;font-size:10px;">Clear Sector</button>
+                </div>
+              </div>
+              <div id="vi-sector-matrix-wrap" style="overflow-x:auto;border:1px solid rgba(255,255,255,0.08);border-radius:6px;">
+                <div style="padding:10px;font-size:11px;color:#94a3b8;">Loading 10-day sector rotation...</div>
+              </div>
             </div>
             <!-- Results table -->
             <div id="vi-table-wrap" style="overflow-y:auto;flex:1;min-height:0;">
@@ -15309,6 +15327,355 @@
     let _viLastFetch = 0;
     let _viRefreshTimer = null;
     const VI_TTL_MS = 180000;
+    let _viSelectedSector = '';
+    let _viSectorPanelOpen = false;
+    let _viSectorHistory = null;
+    let _viExpandedSectorChart = null;
+    let _viSectorExpandedSym = null;
+
+    function viToggleSectorStockChart(sym) {
+      if (_viSectorExpandedSym === sym) {
+        _viSectorExpandedSym = null;
+        if (typeof stopInlineChartTickFeed === 'function') stopInlineChartTickFeed();
+        _renderViSectorPanel();
+        return;
+      }
+      _viSectorExpandedSym = sym;
+      _viExpandedSym = null;
+      _inlineChartTf = 'day';
+      const st = Array.isArray(_viData) ? _viData.find(x => x.symbol === sym) : null;
+      if (st && st.token && typeof _tokenCache === 'object') {
+        _tokenCache[sym] = st.token;
+      }
+      _renderViSectorPanel();
+    }
+
+    function _viInlineChartDrawerHtml(s, closeFnCall, colspan) {
+      return `
+        <tr class="vi-expanded-row">
+          <td colspan="${colspan}" style="padding:0;background:rgba(15,23,42,0.75);border-bottom:2px solid rgba(56,189,248,0.4);">
+            <div class="inline-chart-box" style="border:none;background:transparent;padding:8px 12px;">
+              <div class="inline-chart-topbar" style="margin-bottom:6px;">
+                <div class="ichart-info">
+                  <span style="font-size:13px;">📊</span>
+                  <b style="color:var(--acc);font-size:12px;">${s.symbol}</b>
+                  <span class="ichart-badge ${s.chg_pct >= 0 ? 'up' : 'dn'}">₹${(s.close || 0).toLocaleString('en-IN')} (${s.chg_pct >= 0 ? '+' : ''}${s.chg_pct || 0}%)</span>
+                  <span style="font-size:10.5px;color:#94a3b8;">EMA9: ₹${(s.ema9 || 0).toLocaleString('en-IN')} · EMA21: ₹${(s.ema21 || 0).toLocaleString('en-IN')} · VWAP: ₹${(s.vwap || 0).toLocaleString('en-IN')}</span>
+                </div>
+                <div class="ichart-actions">
+                  <div class="tf-btn-group">
+                    <button class="ichart-tf-btn ${_inlineChartTf === 'day' ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 'day')">1D</button>
+                    <button class="ichart-tf-btn ${_inlineChartTf === 15 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 15)">15m</button>
+                    <button class="ichart-tf-btn ${_inlineChartTf === 5 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 5)">5m</button>
+                  </div>
+                  <div class="tf-btn-group" style="display:inline-flex;align-items:center;">
+                    <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.symbol}', -1)" title="Zoom In">🔍+</button>
+                    <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.symbol}', 1)" title="Zoom Out">🔍−</button>
+                    <button class="ichart-tf-btn" onclick="event.stopPropagation();resetInlineChartZoom('${s.symbol}')" title="Reset Zoom">↺</button>
+                  </div>
+                  <button class="fbtn" style="padding:2px 8px;font-size:10px;" onclick="event.stopPropagation();openVolImbalanceDetail('${s.symbol}')">🔍 10-Day Detail</button>
+                  <button class="ibtn" style="font-size:12px;padding:2px 6px;" onclick="event.stopPropagation();${closeFnCall}">✕</button>
+                </div>
+              </div>
+              <div class="ichart-canvas-container" id="ichart-container-${s.symbol}" style="min-height:340px;height:340px;">
+                <div class="ichart-loading" id="ichart-loading-${s.symbol}">Loading ${s.symbol} chart data...</div>
+                <canvas id="ichart-canvas-${s.symbol}" class="ichart-canvas"></canvas>
+                <div class="ichart-crosshair-hud" id="ichart-hud-${s.symbol}"></div>
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+    }
+
+    function _viGetSector(sym) {
+      return (typeof NSE_STOCK_SECTOR_MAP === 'object' && NSE_STOCK_SECTOR_MAP[sym]) ? NSE_STOCK_SECTOR_MAP[sym] : 'OTHER';
+    }
+
+    function _viPopulateSectorDropdown() {
+      const sel = document.getElementById('vi-sector-select');
+      if (!sel || sel.options.length > 1) return;
+      const secs = (typeof NSE_SECTOR_LIST === 'object') ? NSE_SECTOR_LIST.map(s => s.name) : [];
+      secs.forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name.replace(/^NIFTY\s+/, '');
+        sel.appendChild(opt);
+      });
+    }
+
+    function viSelectSector(sec) {
+      _viSelectedSector = (_viSelectedSector === sec) ? '' : (sec || '');
+      const sel = document.getElementById('vi-sector-select');
+      if (sel) sel.value = _viSelectedSector;
+      const badge = document.getElementById('vi-sector-active-badge');
+      if (badge) badge.textContent = _viSelectedSector ? `Filtered: ${_viSelectedSector}` : 'Click any sector card/row to filter table or expand 10D chart';
+      if (_viSectorPanelOpen) _renderViSectorPanel();
+      _renderViTable(_viData);
+    }
+
+    function viToggleSectorPanel(btn) {
+      _viSectorPanelOpen = !_viSectorPanelOpen;
+      if (btn) btn.classList.toggle('on', _viSectorPanelOpen);
+      const panel = document.getElementById('vi-sector-panel');
+      const tableWrap = document.getElementById('vi-table-wrap');
+      if (!panel) return;
+      panel.style.display = _viSectorPanelOpen ? 'block' : 'none';
+      if (tableWrap) tableWrap.style.display = _viSectorPanelOpen ? 'none' : 'block';
+      if (!_viSectorPanelOpen) {
+        _viSectorExpandedSym = null;
+        if (typeof stopInlineChartTickFeed === 'function') stopInlineChartTickFeed();
+        return;
+      }
+      if (_viSectorPanelOpen) {
+        _viPopulateSectorDropdown();
+        _renderViSectorPanel();
+        if (!_viSectorHistory) {
+          fetch('/api/volume-imbalance/sectors?days=10')
+            .then(r => r.json())
+            .then(d => { _viSectorHistory = d; _renderViSectorPanel(); })
+            .catch(() => {});
+        }
+      }
+    }
+
+    function viToggleSectorChart(secName) {
+      _viExpandedSectorChart = (_viExpandedSectorChart === secName) ? null : secName;
+      _renderViSectorPanel();
+    }
+
+    function _drawViSectorChart(secName, series, hoverPos) {
+      const safeId = secName.replace(/[^A-Za-z0-9]/g, '_');
+      const canvas = document.getElementById('vi-sec-cv-' + safeId);
+      const metaEl = document.getElementById('vi-sec-meta-' + safeId);
+      if (!canvas || !series || !series.length) return;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      const W = rect.width, H = rect.height;
+      ctx.fillStyle = '#0b1220';
+      ctx.fillRect(0, 0, W, H);
+
+      const pl = 44, pr = 46, pt = 14, pb = 24;
+      const cw = W - pl - pr, ch = H - pt - pb;
+      const vals = series.flatMap(p => [p.avgChg, p.cumChg]);
+      let minV = Math.min(0, ...vals), maxV = Math.max(0, ...vals);
+      const pad = Math.max(0.5, (maxV - minV) * 0.15);
+      minV -= pad; maxV += pad;
+      const yOf = v => pt + ch * (1 - (v - minV) / Math.max(0.01, maxV - minV));
+      const yBull = b => pt + ch * (1 - b / 100);
+      const xOf = i => pl + (i + 0.5) * (cw / series.length);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath(); ctx.moveTo(pl, yOf(0)); ctx.lineTo(W - pr, yOf(0)); ctx.stroke();
+
+      ctx.font = '10px Inter,system-ui,sans-serif';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(maxV.toFixed(1) + '%', 4, pt + 8);
+      ctx.fillText(minV.toFixed(1) + '%', 4, pt + ch);
+      ctx.fillStyle = '#10b981';
+      ctx.fillText('100%', W - pr + 4, pt + 8);
+      ctx.fillText('0%', W - pr + 4, pt + ch);
+
+      const bw = Math.max(8, Math.min(28, (cw / series.length) * 0.45));
+      const y0 = yOf(0);
+      series.forEach((p, i) => {
+        const x = xOf(i), y = yOf(p.avgChg);
+        ctx.fillStyle = p.avgChg >= 0 ? 'rgba(16,185,129,0.55)' : 'rgba(244,63,94,0.55)';
+        ctx.fillRect(x - bw / 2, Math.min(y, y0), bw, Math.max(2, Math.abs(y - y0)));
+      });
+
+      // Cumulative % line
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      series.forEach((p, i) => { if (i === 0) ctx.moveTo(xOf(i), yOf(p.cumChg)); else ctx.lineTo(xOf(i), yOf(p.cumChg)); });
+      ctx.stroke();
+
+      // Bullish % dashed line
+      ctx.save(); ctx.strokeStyle = '#10b981'; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      series.forEach((p, i) => { if (i === 0) ctx.moveTo(xOf(i), yBull(p.bullPct)); else ctx.lineTo(xOf(i), yBull(p.bullPct)); });
+      ctx.stroke(); ctx.restore();
+
+      ctx.fillStyle = '#94a3b8';
+      series.forEach((p, i) => {
+        if (series.length <= 10 || i % 2 === 0) ctx.fillText(p.date.slice(5), xOf(i) - 14, H - 7);
+      });
+
+      let hi = series.length - 1;
+      if (hoverPos && hoverPos.x >= pl && hoverPos.x <= W - pr) {
+        hi = Math.max(0, Math.min(series.length - 1, Math.floor(((hoverPos.x - pl) / cw) * series.length)));
+        ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(xOf(hi), pt); ctx.lineTo(xOf(hi), pt + ch); ctx.stroke(); ctx.restore();
+      }
+      const ptInfo = series[hi];
+      if (metaEl && ptInfo) {
+        metaEl.innerHTML = `<b>${ptInfo.date}</b> · Daily Avg: <span style="color:${ptInfo.avgChg>=0?'#10b981':'#f43f5e'}">${ptInfo.avgChg>=0?'+':''}${ptInfo.avgChg.toFixed(2)}%</span> · <span style="color:#38bdf8">10D Cum: ${ptInfo.cumChg>=0?'+':''}${ptInfo.cumChg.toFixed(2)}%</span> · <span style="color:#10b981">Bullish: ${ptInfo.bullPct.toFixed(0)}%</span> · 💥 BigMoney: ${ptInfo.bigMoney}`;
+      }
+    }
+
+    function _renderViSectorPanel() {
+      _viPopulateSectorDropdown();
+      const matEl = document.getElementById('vi-sector-matrix-wrap');
+      if (!matEl) return;
+      if (!_viSectorHistory || !_viSectorHistory.dates || !_viSectorHistory.dates.length) {
+        matEl.innerHTML = '<div style="padding:10px;font-size:11px;color:#94a3b8;">No 10-day historical sector data in DB yet.</div>';
+        return;
+      }
+
+      const dates = _viSectorHistory.dates;
+      const grid = {};
+      (_viSectorHistory.rows || []).forEach(r => {
+        const sec = _viGetSector(r.symbol);
+        if (!grid[sec]) grid[sec] = {};
+        if (!grid[sec][r.date]) grid[sec][r.date] = { n: 0, chgSum: 0, bull: 0, spike: 0 };
+        const cell = grid[sec][r.date];
+        cell.n++;
+        cell.chgSum += Number(r.chg_pct || 0);
+        const v = String(r.verdict || '');
+        if (v.includes('BULL') || v.includes('BUY')) cell.bull++;
+        if (Number(r.rvol || 0) >= 1.5) cell.spike++;
+      });
+
+      const secSeriesMap = {};
+      const matrixRows = Object.keys(grid).map(sec => {
+        let cum = 0;
+        const series = dates.map(d => {
+          const c = grid[sec][d];
+          const avgChg = c && c.n ? (c.chgSum / c.n) : 0;
+          cum += avgChg;
+          const bullPct = c && c.n ? (c.bull / c.n) * 100 : 0;
+          return { date: d, avgChg, cumChg: cum, bullPct, n: c ? c.n : 0, bigMoney: c ? c.spike : 0 };
+        });
+        secSeriesMap[sec] = series;
+        const latest = series[series.length - 1] || { bullPct: 0, n: 0 };
+        return { sec, series, cum, latestBull: latest.bullPct, n: latest.n };
+      }).sort((a, b) => b.cum - a.cum);
+
+      let mHtml = `<table style="width:100%;border-collapse:collapse;font-size:10.5px;"><thead><tr style="background:#0f172a;color:#94a3b8;text-align:left;">
+        <th style="padding:6px 8px;">Sector (Click for 10D Chart)</th>
+        ${dates.map(d => `<th style="padding:6px 5px;text-align:center;">${d.slice(5)}</th>`).join('')}
+        <th style="padding:6px 8px;text-align:right;">10D Cum%</th>
+        <th style="padding:6px 8px;text-align:right;">Bull%</th>
+        <th style="padding:6px 6px;text-align:center;">Filter</th>
+      </tr></thead><tbody>`;
+
+      matrixRows.forEach(mr => {
+        const isOpen = _viExpandedSectorChart === mr.sec;
+        const shortName = mr.sec.replace(/^NIFTY\s+/, '');
+        mHtml += `<tr onclick="viToggleSectorChart('${mr.sec}')" style="cursor:pointer;border-top:1px solid rgba(255,255,255,0.06);background:${isOpen ? 'rgba(56,189,248,0.12)' : 'transparent'};">
+          <td style="padding:5px 8px;font-weight:700;color:#38bdf8;white-space:nowrap;">${isOpen ? '▼' : '▶'} ${shortName} (${mr.n})</td>
+          ${mr.series.map(p => {
+            const bg = p.avgChg > 0 ? `rgba(16,185,129,${Math.min(0.45, 0.08 + Math.abs(p.avgChg) * 0.12)})` : (p.avgChg < 0 ? `rgba(244,63,94,${Math.min(0.45, 0.08 + Math.abs(p.avgChg) * 0.12)})` : 'transparent');
+            const clr = p.avgChg >= 0 ? '#34d399' : '#fb7185';
+            return `<td style="padding:5px 4px;text-align:center;background:${bg};color:${clr};font-weight:700;" title="${p.date} · Avg:${p.avgChg.toFixed(2)}% · Bull:${p.bullPct.toFixed(0)}%">${p.n ? (p.avgChg>=0?'+':'')+p.avgChg.toFixed(1)+'%' : '—'}</td>`;
+          }).join('')}
+          <td style="padding:5px 8px;text-align:right;font-weight:800;color:${mr.cum>=0?'#10b981':'#f43f5e'};">${mr.cum>=0?'+':''}${mr.cum.toFixed(1)}%</td>
+          <td style="padding:5px 8px;text-align:right;color:#e2e8f0;">${mr.latestBull.toFixed(0)}%</td>
+          <td style="padding:5px 6px;text-align:center;"><button class="fbtn" style="padding:2px 7px;font-size:10px;" onclick="event.stopPropagation();viSelectSector('${mr.sec}')">Filter</button></td>
+        </tr>`;
+        if (isOpen) {
+          const safeId = mr.sec.replace(/[^A-Za-z0-9]/g, '_');
+          const secStocks = (Array.isArray(_viData) ? _viData : [])
+            .filter(s => _viGetSector(s.symbol) === mr.sec)
+            .sort((a, b) => Number(b.chg_pct || 0) - Number(a.chg_pct || 0));
+
+          let secStocksHtml = '';
+          if (secStocks.length) {
+            secStocksHtml = `
+              <div style="overflow-x:auto;margin-bottom:10px;border:1px solid rgba(56,189,248,0.22);border-radius:6px;background:rgba(15,23,42,0.65);">
+                <table style="width:100%;border-collapse:collapse;font-size:10.5px;">
+                  <thead>
+                    <tr style="background:rgba(15,23,42,0.95);color:#94a3b8;text-align:left;border-bottom:1px solid rgba(255,255,255,0.08);">
+                      <th style="padding:5px 8px;">Stock (${secStocks.length}) — Click row for 1D Chart</th>
+                      <th style="padding:5px 8px;">Price</th>
+                      <th style="padding:5px 8px;text-align:center;">Chg%</th>
+                      <th style="padding:5px 8px;">candleT</th>
+                      <th style="padding:5px 8px;">Gap (E9 / VW)</th>
+                      <th style="padding:5px 8px;text-align:right;">RVOL</th>
+                      <th style="padding:5px 8px;">Verdict</th>
+                      <th style="padding:5px 8px;text-align:center;">Chart</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+            `;
+            secStocks.forEach(s => {
+              const chg = Number(s.chg_pct || 0);
+              const chgClr = chg >= 0 ? '#10b981' : '#f43f5e';
+              const gE9 = Number(s.gap_ema9_pct || 0);
+              const gVw = Number(s.gap_vwap_pct || 0);
+              const vStr = String(s.actionable_verdict || '—');
+              const vClr = vStr.includes('BULL') ? '#10b981' : (vStr.includes('BEAR') ? '#f43f5e' : '#94a3b8');
+              const isStockOpen = _viSectorExpandedSym === s.symbol;
+              const cTag = s.candle_tag || '—';
+              const cSvg = (typeof _viMiniCandleSvg === 'function') ? _viMiniCandleSvg(s) : '';
+              secStocksHtml += `
+                <tr onclick="event.stopPropagation();viToggleSectorStockChart('${s.symbol}')" style="cursor:pointer;border-top:1px solid rgba(255,255,255,0.05);background:${isStockOpen ? 'rgba(56,189,248,0.14)' : 'transparent'};">
+                  <td style="padding:5px 8px;font-weight:700;color:#e2e8f0;white-space:nowrap;">${isStockOpen ? '▼' : '▶'} ${s.symbol}</td>
+                  <td style="padding:5px 8px;color:#cbd5e1;">₹${Number(s.close || 0).toLocaleString('en-IN')}</td>
+                  <td style="padding:5px 8px;text-align:center;font-weight:800;color:${chgClr};">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</td>
+                  <td style="padding:5px 8px;white-space:nowrap;color:#cbd5e1;">${cSvg} ${cTag}</td>
+                  <td style="padding:5px 8px;white-space:nowrap;"><span style="color:${gE9 >= 0 ? '#10b981' : '#f43f5e'};font-weight:700;">${gE9 >= 0 ? '+' : ''}${gE9}%</span> / <span style="color:${gVw >= 0 ? '#10b981' : '#f43f5e'};font-weight:700;">${gVw >= 0 ? '+' : ''}${gVw}%</span></td>
+                  <td style="padding:5px 8px;text-align:right;color:${Number(s.rvol || 0) >= 1.5 ? '#f59e0b' : '#94a3b8'};font-weight:700;">${Number(s.rvol || 0).toFixed(1)}x</td>
+                  <td style="padding:5px 8px;font-weight:700;color:${vClr};">${vStr}</td>
+                  <td style="padding:5px 8px;text-align:center;">
+                    <button class="fbtn" style="padding:2px 7px;font-size:10px;min-height:26px;" onclick="event.stopPropagation();viToggleSectorStockChart('${s.symbol}')">${isStockOpen ? 'Hide' : '📈 1D'}</button>
+                  </td>
+                </tr>
+              `;
+              if (isStockOpen) {
+                secStocksHtml += _viInlineChartDrawerHtml(s, `viToggleSectorStockChart('${s.symbol}')`, 8);
+              }
+            });
+            secStocksHtml += '</tbody></table></div>';
+          } else {
+            secStocksHtml = `<div style="font-size:11px;color:#94a3b8;padding:6px 0 8px;">No stocks loaded yet for ${shortName} on current board.</div>`;
+          }
+
+          mHtml += `<tr><td colspan="${dates.length + 4}" style="padding:8px 10px;background:#0b1220;border-bottom:2px solid #38bdf8;">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <div style="font-size:11px;color:#e2e8f0;"><b style="color:#38bdf8;">${mr.sec} · Constituent Stocks (${secStocks.length}) &amp; 10-Day Trend</b> <span id="vi-sec-meta-${safeId}"></span></div>
+              <div style="display:flex;gap:6px;">
+                <button class="fbtn" style="padding:2px 8px;font-size:10px;" onclick="event.stopPropagation();viSelectSector('${mr.sec}')">Filter Main Table</button>
+                <button class="ibtn" style="padding:2px 6px;font-size:11px;" onclick="event.stopPropagation();viToggleSectorChart('${mr.sec}')">✕</button>
+              </div>
+            </div>
+            ${secStocksHtml}
+            <div style="font-size:10.5px;color:#94a3b8;margin-bottom:4px;font-weight:700;">📊 ${mr.sec} · 10-Day Sector Trend (Followed by Sector Chart)</div>
+            <div style="height:190px;width:100%;"><canvas id="vi-sec-cv-${safeId}" style="width:100%;height:100%;display:block;cursor:crosshair;"></canvas></div>
+          </td></tr>`;
+        }
+      });
+      mHtml += '</tbody></table>';
+      matEl.innerHTML = mHtml;
+
+      if (_viSectorExpandedSym && typeof initInlineChart === 'function') {
+        const secSym = _viSectorExpandedSym;
+        requestAnimationFrame(() => initInlineChart(secSym, {}));
+      }
+
+      if (_viExpandedSectorChart && secSeriesMap[_viExpandedSectorChart]) {
+        const secKey = _viExpandedSectorChart;
+        const ser = secSeriesMap[secKey];
+        requestAnimationFrame(() => {
+          _drawViSectorChart(secKey, ser, null);
+          const safeId = secKey.replace(/[^A-Za-z0-9]/g, '_');
+          const cv = document.getElementById('vi-sec-cv-' + safeId);
+          if (cv && !cv.dataset.bound) {
+            cv.dataset.bound = '1';
+            cv.addEventListener('mousemove', e => {
+              const r = cv.getBoundingClientRect();
+              _drawViSectorChart(secKey, ser, { x: e.clientX - r.left, y: e.clientY - r.top });
+            });
+            cv.addEventListener('mouseleave', () => _drawViSectorChart(secKey, ser, null));
+          }
+        });
+      }
+    }
 
     let _activeViSymbol = null;
     let _activeViInterval = 'day';
@@ -15406,6 +15773,7 @@
           _viData = data.stocks || [];
           _viLastFetch = Date.now();
           if (updEl) updEl.textContent = 'Updated: ' + (data.updated_at || '--');
+          if (_viSectorPanelOpen) _renderViSectorPanel();
           _renderViTable(_viData);
 
           if (_viRefreshTimer) clearTimeout(_viRefreshTimer);
@@ -15486,6 +15854,10 @@
 
       // Filter list
       let filtered = stocks.filter(s => {
+        if (_viSelectedSector) {
+          const secOf = (typeof NSE_STOCK_SECTOR_MAP === 'object' && NSE_STOCK_SECTOR_MAP[s.symbol]) ? NSE_STOCK_SECTOR_MAP[s.symbol] : 'OTHER';
+          if (secOf !== _viSelectedSector) return false;
+        }
         if (_viSearchQuery) {
           const symMatch = (s.symbol || '').toUpperCase().includes(_viSearchQuery);
           const tsymMatch = (s.tradingsymbol || '').toUpperCase().includes(_viSearchQuery);

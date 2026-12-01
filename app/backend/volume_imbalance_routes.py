@@ -29,6 +29,29 @@ import math
 import sqlite3
 import pandas as pd
 import candle_volume_imbalance as cvi
+from session_utils import NSE_HOLIDAYS
+
+
+def _is_nse_working_day(d) -> bool:
+    """Return True if d (date, datetime, or YYYY-MM-DD str) is a Mon-Fri non-holiday NSE trading day."""
+    if d is None:
+        return False
+    if isinstance(d, str):
+        try:
+            d = datetime.strptime(d[:10], "%Y-%m-%d").date()
+        except ValueError:
+            return False
+    elif isinstance(d, datetime):
+        d = d.date()
+    return d.weekday() < 5 and d not in NSE_HOLIDAYS
+
+
+def _last_nse_working_day(d=None) -> date:
+    """Roll back d (default today) to the most recent NSE working day."""
+    cur = d.date() if isinstance(d, datetime) else (d or date.today())
+    while not _is_nse_working_day(cur):
+        cur -= timedelta(days=1)
+    return cur
 
 
 def _get_vi_db_path():
@@ -171,7 +194,7 @@ def _load_fno_context_for_date(conn, session_date_str):
 
 
 def _save_board_to_db(results, session_date_str):
-    if not results:
+    if not results or not _is_nse_working_day(session_date_str):
         return
     try:
         results = _sanitize_json_obj(results)
@@ -306,6 +329,8 @@ def _save_detail_to_db(sym, tradingsymbol, iv, session_date_str, candles, summar
         rows = []
         for c in candles:
             bar_key = (c.get("time") or c["date_iso"][:10]) if iv == "day" else c["date_iso"]
+            if not _is_nse_working_day(bar_key[:10]):
+                continue
             rows.append((
                 sym, iv, bar_key, bar_key[:10], tradingsymbol, c["time"],
                 c.get("open", 0.0), c.get("high", 0.0), c.get("low", 0.0), c.get("close", 0.0), c.get("price", 0.0),
@@ -334,7 +359,7 @@ def _save_detail_to_db(sym, tradingsymbol, iv, session_date_str, candles, summar
                     token, exchange, is_commodity
                 ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, rows)
-        if summary:
+        if summary and _is_nse_working_day(session_date_str):
             conn.execute("""
                 INSERT OR REPLACE INTO vol_imbalance_summary (symbol, interval, session_date, tradingsymbol, summary_json)
                 VALUES (?, ?, ?, ?, ?)
@@ -743,8 +768,8 @@ _DEFAULT_VI_CFG = {
 
 
 def should_trigger_vi_eod_scan(now_ist, last_run_date: str) -> bool:
-    """Return True if weekday 15:11..15:29 IST and not yet scanned today."""
-    if now_ist.weekday() >= 5:
+    """Return True if NSE working day 15:11..15:29 IST and not yet scanned today."""
+    if not _is_nse_working_day(now_ist):
         return False
     today_str = now_ist.strftime("%Y-%m-%d")
     if last_run_date == today_str:
@@ -799,12 +824,17 @@ def get_vol_imbalance_board():
     """
     req_date = request.args.get("date", "").strip()
     if req_date:
+        if not _is_nse_working_day(req_date):
+            try:
+                req_date = _last_nse_working_day(datetime.strptime(req_date[:10], "%Y-%m-%d").date()).isoformat()
+            except ValueError:
+                req_date = _last_nse_working_day(date.today()).isoformat()
         db_data = _load_board_from_db(req_date)
         if db_data:
             return jsonify({**db_data, "from_cache": True, "is_scanning": False})
 
     kite = _get_kite()
-    target_date = date.today()
+    target_date = _last_nse_working_day(date.today())
     cfg = {"rvol_high": 1.5, "rvol_climax": 2.0, "delta_ratio": 0.40, "clv_trigger": 0.60,
            "cross_min_sep": 0.10, "overext_bull": 3.5, "overext_bear": -3.5}
 
@@ -1042,12 +1072,14 @@ def get_vol_imbalance_detail():
     num_rows = int(request.args.get("rows", 10))
 
     target_date_str = request.args.get("date")
-    target_date = datetime.strptime(target_date_str, "%Y-%m-%d").date() if target_date_str else date.today()
+    raw_target = datetime.strptime(target_date_str, "%Y-%m-%d").date() if target_date_str else date.today()
+    target_date = _last_nse_working_day(raw_target)
+    effective_date_str = target_date.isoformat()
 
     if iv == "day":
         is_market_closed_now = not cvi.is_market_open(False, target_date) and not cvi.is_daily_live_window()
         if (target_date_str and target_date < date.today()) or is_market_closed_now:
-            db_res = _load_detail_from_db(sym, iv, num_rows, target_date_str)
+            db_res = _load_detail_from_db(sym, iv, num_rows, effective_date_str)
             if db_res:
                 return jsonify(db_res)
 
@@ -1103,4 +1135,62 @@ def get_vol_imbalance_detail():
         db_res = _load_detail_from_db(sym, iv, num_rows, target_date_str)
         if db_res:
             return jsonify(db_res)
+        return jsonify({"error": str(e)}), 500
+
+
+@vol_imbalance_bp.route("/sectors", methods=["GET"])
+def get_vol_imbalance_sectors():
+    """
+    Returns compact 10-day daily metrics across all F&O stocks from vol_imbalance_history
+    for frontend Sectoral Summary, 10-Day Rotation Matrix, and Inline Sector Charting.
+    """
+    days = min(max(int(request.args.get("days", 10) or 10), 1), 30)
+    try:
+        conn = sqlite3.connect(_get_vi_db_path(), timeout=10.0)
+        conn.row_factory = sqlite3.Row
+        _ensure_vi_tables(conn)
+        date_rows = conn.execute(
+            """
+            SELECT session_date
+            FROM vol_imbalance_history
+            WHERE interval = 'day'
+            GROUP BY session_date
+            HAVING COUNT(DISTINCT symbol) >= 20
+            ORDER BY session_date DESC
+            """
+        ).fetchall()
+        dates = sorted([
+            r["session_date"]
+            for r in date_rows
+            if r["session_date"] and _is_nse_working_day(r["session_date"])
+        ][:days])
+        if not dates:
+            conn.close()
+            return jsonify({"dates": [], "rows": []})
+
+        placeholders = ",".join("?" for _ in dates)
+        db_rows = conn.execute(
+            f"""
+            SELECT symbol, session_date, chg_pct, gap_ema9_pct, rvol, actionable_verdict
+            FROM vol_imbalance_history
+            WHERE interval = 'day' AND session_date IN ({placeholders})
+            """,
+            dates,
+        ).fetchall()
+        conn.close()
+
+        rows = _sanitize_json_obj([
+            {
+                "symbol": r["symbol"],
+                "date": r["session_date"],
+                "chg_pct": float(r["chg_pct"] or 0.0),
+                "gap_ema9_pct": float(r["gap_ema9_pct"] or 0.0),
+                "rvol": float(r["rvol"] or 0.0),
+                "verdict": r["actionable_verdict"] or "—",
+            }
+            for r in db_rows
+        ])
+        return jsonify({"dates": dates, "rows": rows})
+    except Exception as e:
+        return jsonify({"dates": [], "rows": [], "error": str(e)}), 500
         return jsonify({"error": f"Failed to compute volume imbalance for {sym}: {e}"}), 500
