@@ -243,11 +243,30 @@ def _seed_and_subscribe_worker(kite, symbols: list[str], spot_prices: dict[str, 
         log.warning(f"[WSRetA] Worker init failed: {exc}")
 
 
+def _reset_if_new_day(today_str: str) -> None:
+    """Clear prior-day in-memory state on date rollover so stale EOD data never leaks into live."""
+    global _started, _eod_started, _seed_date
+    with _lock:
+        if _seed_date and _seed_date != today_str:
+            _started = False
+            _eod_started = False
+            _seed_date = None
+            _ticks.clear()
+            _baselines.clear()
+            _symbol_chains.clear()
+            _last_results.clear()
+
+
 def ensure_ws_reta_started(kite, symbols: list[str], spot_prices: dict[str, float]) -> None:
     """Start the background WebSocket RetA/H-Action tracker once per trading day."""
     global _started
     if not symbols or not spot_prices or not kite:
         return
+    try:
+        from session_utils import now_ist
+        _reset_if_new_day(now_ist().strftime("%Y-%m-%d"))
+    except Exception:
+        pass
     with _lock:
         if _started:
             return
@@ -416,6 +435,8 @@ def get_reta_map(
     """Compute {symbol: {'ret_action': str, 'h_action': str}} in-memory from live WS ticks."""
     try:
         from oi_spurt_routes import INDEX_SYMBOLS, RISK_FREE_RATE, implied_vol, trading_time_to_expiry
+        from session_utils import now_ist
+        _reset_if_new_day(now_ist().strftime("%Y-%m-%d"))
     except Exception:
         return dict(_last_results)
 

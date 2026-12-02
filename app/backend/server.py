@@ -5265,10 +5265,12 @@ def option_gainers_board():
                         eod_reta_map = get_reta_map(eod_spots)
                     except Exception as _re:
                         logging.warning(f"[EOD RetA] {_re}")
+                    updated_reta = False
                     for s in snapshot.get("stocks", []):
                         if not s.get("ret_action") and s["symbol"] in eod_reta_map:
                             s["ret_action"] = eod_reta_map[s["symbol"]].get("ret_action", "")
                             s["h_action"] = eod_reta_map[s["symbol"]].get("h_action", "")
+                            updated_reta = True
                         s["inst_holding"] = inst_holding_map.get(s["symbol"], 0.0)
                         s["dxcnt"] = s.get("dxcnt") if s.get("dxcnt") is not None else dxcnt_map_eod.get(s["symbol"], 0)
                         s["ema9_hold"] = s.get("ema9_hold") if s.get("ema9_hold") is not None else ema_state_eod.get(s["symbol"], {}).get("ema9_hold")
@@ -5278,6 +5280,12 @@ def option_gainers_board():
                         s["fh_spurt_tag"] = s.get("fh_spurt_tag") if s.get("fh_spurt_tag") is not None else ema_state_eod.get(s["symbol"], {}).get("fh_spurt_tag")
                         s["linearity_score"] = s.get("linearity_score", 0.0) or ema_state_eod.get(s["symbol"], {}).get("linearity_score", 0.0)
                         s["net_movement"] = s.get("net_movement", 0.0) or ema_state_eod.get(s["symbol"], {}).get("net_movement", 0.0)
+                    if updated_reta:
+                        try:
+                            from option_gainers_scanner import _save_snapshot_to_db
+                            _save_snapshot_to_db(snapshot)
+                        except Exception:
+                            pass
                     return jsonify(snapshot)
                 else:
                     return jsonify({

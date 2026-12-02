@@ -602,6 +602,18 @@ def _run_eod_snapshot_bg():
                 "contracts":           sorted(contracts, key=lambda x: x["gain_pct"]),
             })
 
+        try:
+            from ws_reta_tracker import ensure_eod_reta_populated, get_reta_map
+            eod_syms = [s["symbol"] for s in stocks_list]
+            ensure_eod_reta_populated(kite, eod_syms, current_spot)
+            eod_reta_map = get_reta_map(current_spot)
+            for s in stocks_list:
+                if s["symbol"] in eod_reta_map:
+                    s["ret_action"] = eod_reta_map[s["symbol"]].get("ret_action", "")
+                    s["h_action"] = eod_reta_map[s["symbol"]].get("h_action", "")
+        except Exception as _re:
+            logging.warning(f"[Gainers EOD] RetA populate failed: {_re}")
+
         _eod_snapshot_cache["result"] = {
             "stocks":          stocks_list,
             "total_tracked":   len(open_premiums),
