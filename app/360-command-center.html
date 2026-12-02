@@ -8493,6 +8493,8 @@
           thead.innerHTML = `<tr>
         <th>#</th><th>SYMBOL</th>
         <th class="${_sc('spot')}" onclick="sortBoard('spot')">SPOT%</th>
+        <th class="${_sc('retAction')}" onclick="sortBoard('retAction')">RetA</th>
+        <th class="${_sc('hAction')}" onclick="sortBoard('hAction')">H-Act</th>
         <th class="${_sc('fut')}" onclick="sortBoard('fut')">FUT B/U</th>
         <th class="${_sc('futChg')}" onclick="sortBoard('futChg')">FUT%</th>
         <th class="${_sc('oiChg')}" onclick="sortBoard('oiChg')">OI%</th>
@@ -8748,7 +8750,7 @@
 
           subrowHtml = `
             <tr class="contracts-subrow">
-              <td colspan="16" style="padding:0;">
+              <td colspan="18" style="padding:0;">
                 <div class="premgain-expanded-wrap">
                   <!-- LEFT: Option Contracts (Prem & % Increment) -->
                   <div class="premgain-contracts-pane">
@@ -8808,9 +8810,43 @@
             </tr>`;
         }
 
+        const retAct = s.retAction || '';
+        const retBadgeHtml = (() => {
+          if (!retAct) return '<span class="mono" style="color:var(--t3);font-size:9px;">—</span>';
+          const up = retAct.toUpperCase();
+          const isCE = up.includes('CE BUY') || /\bCE\b/.test(up);
+          const isPE = up.includes('PE BUY') || /\bPE\b/.test(up);
+          const isWait = up.includes('WAIT');
+          const clr = isCE ? '#22c55e' : (isPE ? '#ef4444' : (isWait ? '#f59e0b' : '#94a3b8'));
+          const bg = isCE ? 'rgba(34,197,94,0.12)' : (isPE ? 'rgba(239,68,68,0.12)' : (isWait ? 'rgba(245,158,11,0.12)' : 'rgba(148,163,184,0.1)'));
+          const shortLbl = up.startsWith('WAIT (') ? 'WAIT' : retAct;
+          return `<span class="spot-badge" title="${retAct}" style="color:${clr};background:${bg};border:1px solid ${clr}44;font-size:9px;padding:1px 5px;white-space:nowrap;">${shortLbl}</span>`;
+        })();
+
+        const hAct = s.hAction || '';
+        const hBadgeHtml = (() => {
+          if (!hAct) return '<span class="mono" style="color:var(--t3);font-size:9px;">—</span>';
+          const up = hAct.toUpperCase();
+          const isCE = /\bCE\b/.test(up);
+          const isPE = /\bPE\b/.test(up);
+          const isNoEntry = up.includes('NO ENTRY');
+          const isWait = up.includes('WAIT');
+          const clr = isCE ? '#22c55e' : (isPE ? '#ef4444' : (isWait ? '#f59e0b' : '#94a3b8'));
+          const bg = isCE ? 'rgba(34,197,94,0.12)' : (isPE ? 'rgba(239,68,68,0.12)' : (isWait ? 'rgba(245,158,11,0.12)' : 'rgba(148,163,184,0.1)'));
+          const shortH = up.includes('STRONG CE') ? '★★★★★ CE'
+            : up.includes('STRONG PE') ? '★★★★★ PE'
+            : up.includes('SHORT COVERING CE') ? '★★★★ SC CE'
+            : up.includes('SHORT COVERING PE') ? '★★★★ SC PE'
+            : isNoEntry ? 'NO ENTRY'
+            : up.startsWith('WAIT') ? 'WAIT' : hAct;
+          return `<span class="spot-badge" title="${hAct}" style="color:${clr};background:${bg};border:1px solid ${clr}44;font-size:9px;padding:1px 5px;white-space:nowrap;">${shortH}</span>`;
+        })();
+
         return `<tr class="${dir} ${glow} ${isExp ? 'selected' : ''}" id="row-${s.sym}" data-sym="${s.sym}">
       <td class="rank">${s.rank}</td><td class="sym" onclick="event.stopPropagation();toggleStockContracts('${s.sym}')" title="Click to view ${s.sym} inline chart & option contracts">${expIcon}${s.sym}</td>
       <td class="mono"><div class="gain-cell"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span></div></td>
+      <td class="mono">${retBadgeHtml}</td>
+      <td class="mono">${hBadgeHtml}</td>
       <td>${futBadge(s.fut)}</td>
       <td class="mono"><span class="spot-badge ${fCls}">${futChgStr}</span></td>
       <td class="mono ${oiCls} oi-tl-cell" onclick="event.stopPropagation(); openOIMilestones('${s.sym}', ${s.oiChg}, 'nse')" title="Click to view OI% milestone timeline for ${s.sym}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
@@ -13517,6 +13553,8 @@
           contracts,
           hasOptionGain: true,
           spot: +spotVal.toFixed(2),
+          retAction: s.ret_action || '',
+          hAction: s.h_action || '',
           cap,
           rvol: +(s.rvol_ratio || fb.rvol || 1).toFixed(1),
           lin: Math.round(s.linearity_score || fb.linearity || 0),
@@ -13596,6 +13634,8 @@
           contracts: [],
           hasOptionGain: false,
           spot: +spotVal.toFixed(2),
+          retAction: '',
+          hAction: '',
           cap,
           rvol: +(fb.rvol || 1).toFixed(1),
           lin: Math.round(fb.linearity || 0),

@@ -586,6 +586,8 @@ def _run_eod_snapshot_bg():
             stocks_list.append({
                 "symbol":              sym,
                 "best_gain":           round(max(r["gain_pct"] for r in contracts), 2),
+                "ret_action":          "",
+                "h_action":            "",
                 "spot_change_pct":     spot_change_map.get(sym),
                 "gap_pct":             gap_map_eod.get(sym, 0.0),
                 "rvol_ratio":          rvol_eod_map.get(sym),   # EOD: full_day_vol / 20D avg

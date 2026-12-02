@@ -5248,7 +5248,27 @@ def option_gainers_board():
                     from ema_crossover_scanner import get_ema_crossover_state, get_daily_dxcnt_map
                     ema_state_eod = get_ema_crossover_state().get("crossovers", {})
                     dxcnt_map_eod = get_daily_dxcnt_map()
+                    eod_reta_map = {}
+                    try:
+                        from ws_reta_tracker import ensure_eod_reta_populated, get_reta_map
+                        kite_eod = get_kite()
+                        eod_syms = [s["symbol"] for s in snapshot.get("stocks", []) if s.get("symbol")]
+                        eod_spots = {
+                            s["symbol"]: float(s.get("spot_ltp") or (s.get("contracts") or [{}])[0].get("spot") or 0.0)
+                            for s in snapshot.get("stocks", []) if s.get("symbol")
+                        }
+                        if not any(eod_spots.values()) and kite_eod:
+                            sq_eod = kite_eod.quote([f"NSE:{sym}" for sym in eod_syms])
+                            for ex_s, qd in sq_eod.items():
+                                eod_spots[ex_s.split(":")[-1]] = float(qd.get("last_price") or 0.0)
+                        ensure_eod_reta_populated(kite_eod, eod_syms, eod_spots)
+                        eod_reta_map = get_reta_map(eod_spots)
+                    except Exception as _re:
+                        logging.warning(f"[EOD RetA] {_re}")
                     for s in snapshot.get("stocks", []):
+                        if not s.get("ret_action") and s["symbol"] in eod_reta_map:
+                            s["ret_action"] = eod_reta_map[s["symbol"]].get("ret_action", "")
+                            s["h_action"] = eod_reta_map[s["symbol"]].get("h_action", "")
                         s["inst_holding"] = inst_holding_map.get(s["symbol"], 0.0)
                         s["dxcnt"] = s.get("dxcnt") if s.get("dxcnt") is not None else dxcnt_map_eod.get(s["symbol"], 0)
                         s["ema9_hold"] = s.get("ema9_hold") if s.get("ema9_hold") is not None else ema_state_eod.get(s["symbol"], {}).get("ema9_hold")
@@ -5349,6 +5369,7 @@ def option_gainers_board():
         from oi_spurt_routes import EXCHANGE_MAP
         unique_symbols = list({sym for sym, _ in ranked_stocks})
         spot_change_map = {}
+        spot_ltp_map    = {}
         gap_map         = {}
         volume_map      = {}   # {symbol: current_intraday_volume}
         token_map       = {}   # {symbol: instrument_token} — for RVOL warm (no extra call)
@@ -5381,6 +5402,8 @@ def option_gainers_board():
                     volume_map[sym] = vol
                 if token:
                     token_map[sym] = token
+                if ltp > 0:
+                    spot_ltp_map[sym] = ltp
         except Exception as e:
             logging.warning(f"[Gainers API] Spot change fetch failed: {e}")
 
@@ -5405,11 +5428,21 @@ def option_gainers_board():
         ema_state = get_ema_crossover_state().get("crossovers", {})
         dxcnt_map = get_daily_dxcnt_map()
 
+        reta_map = {}
+        try:
+            from ws_reta_tracker import ensure_ws_reta_started, get_reta_map
+            ensure_ws_reta_started(kite, unique_symbols, spot_ltp_map)
+            reta_map = get_reta_map(spot_ltp_map, _prev_close_cache, gap_map)
+        except Exception:
+            pass
+
         stocks_out = [
             {
                 "symbol":          sym,
                 "best_gain":       round(max(r["gain_pct"] for r in contracts), 2),
                 "spot_change_pct": spot_change_map.get(sym),
+                "ret_action":      reta_map.get(sym, {}).get("ret_action", ""),
+                "h_action":        reta_map.get(sym, {}).get("h_action", ""),
                 "gap_pct":         gap_map.get(sym, 0.0),
                 "rvol_ratio":      rvol_map.get(sym),
                 "linearity_score": ema_state.get(sym, {}).get("linearity_score", 0.0),
