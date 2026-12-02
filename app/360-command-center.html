@@ -17247,8 +17247,8 @@
       if (_noiSymListLoaded) return;
       try {
         const [eq, cmd] = await Promise.all([
-          fetch('/api/equity-list', {credentials:'include'}).then(r=>r.json()).catch(()=>({stocks:[]})),
-          fetch('/api/oi/commodity-list').then(r=>r.json()).catch(()=>({commodities:[]}))
+          fetch('/api/equity-list', {credentials:'include'}).then(r=>r.ok?r.json():{stocks:[]}).catch(()=>({stocks:[]})),
+          fetch('/api/oi/commodity-list').then(r=>r.ok?r.json():{commodities:[]}).catch(()=>({commodities:[]}))
         ]);
         const idx = [
           {sym:'NIFTY',name:'Nifty 50 Index',tag:'INDEX'},
@@ -17257,12 +17257,24 @@
           {sym:'MIDCPNIFTY',name:'Midcap Nifty',tag:'INDEX'},
           {sym:'SENSEX',name:'BSE Sensex',tag:'INDEX'},
         ];
-        const cmdList = (cmd.commodities||[]).map(c=>({sym:c.tradingsymbol,name:`${c.name} · Exp ${c.expiry}`,tag:'MCX'}));
-        // G4 FIX: pre-uppercase name once at load — no per-keystroke toUpperCase()
-        _noiSymbolList = [...idx,...(eq.stocks||[]).map(s=>({sym:s.tradingsymbol,name:s.name,tag:'F&O'})),...cmdList]
-          .map(s => ({ ...s, _nameUpper: s.name.toUpperCase() }));
-        _noiSymListLoaded = true;
-      } catch(e) { _noiSymbolList = [{sym:'NIFTY',name:'Nifty 50 Index',tag:'INDEX'},{sym:'BANKNIFTY',name:'Bank Nifty',tag:'INDEX'}]; }
+        const rawEq = (eq && Array.isArray(eq.stocks) && eq.stocks.length)
+          ? eq.stocks.map(s=>({sym:String(s.tradingsymbol||s.sym||'').toUpperCase(),name:String(s.name||s.tradingsymbol||''),tag:'F&O'}))
+          : (typeof STOCKS !== 'undefined' && Array.isArray(STOCKS) ? STOCKS.map(s=>({sym:String(s.sym||'').toUpperCase(),name:String(s.sym||''),tag:'F&O'})) : []);
+        const cmdList = (cmd && Array.isArray(cmd.commodities) ? cmd.commodities : [])
+          .map(c=>({sym:String(c.tradingsymbol||'').toUpperCase(),name:`${c.name||c.tradingsymbol||''}${c.expiry?' · Exp '+c.expiry:''}`,tag:'MCX'}));
+        // G4 FIX: pre-uppercase name once at load — null-safe so missing names never wipe F&O/MCX list
+        _noiSymbolList = [...idx, ...rawEq, ...cmdList]
+          .filter(s => s.sym)
+          .map(s => ({ ...s, _nameUpper: String(s.name || s.sym || '').toUpperCase() }));
+        if (eq && Array.isArray(eq.stocks) && eq.stocks.length > 0) {
+          _noiSymListLoaded = true;
+        }
+      } catch(e) {
+        const fallbackEq = (typeof STOCKS !== 'undefined' && Array.isArray(STOCKS))
+          ? STOCKS.map(s=>({sym:String(s.sym||'').toUpperCase(),name:String(s.sym||''),tag:'F&O',_nameUpper:String(s.sym||'').toUpperCase()})).filter(s=>s.sym)
+          : [];
+        _noiSymbolList = [{sym:'NIFTY',name:'Nifty 50 Index',tag:'INDEX',_nameUpper:'NIFTY 50 INDEX'},{sym:'BANKNIFTY',name:'Bank Nifty',tag:'INDEX',_nameUpper:'BANK NIFTY'},...fallbackEq];
+      }
     }
 
     /* Autocomplete */
@@ -17273,7 +17285,10 @@
       if (!q) { box.classList.remove('open'); return; }
       // G4 FIX: 150ms debounce — prevents filter running on every rapid keypress
       clearTimeout(_noiSuggTimer);
-      _noiSuggTimer = setTimeout(() => {
+      _noiSuggTimer = setTimeout(async () => {
+        if (!_noiSymListLoaded || _noiSymbolList.length <= 5) {
+          await noiLoadSymbolList();
+        }
         const uq = q.toUpperCase();
         // G4 FIX: use pre-computed _nameUpper — no per-symbol toUpperCase() call
         const m = _noiSymbolList.filter(s => s.sym.startsWith(uq) || s._nameUpper.includes(uq)).slice(0, 12);
