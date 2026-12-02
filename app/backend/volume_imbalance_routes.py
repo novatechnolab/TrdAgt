@@ -754,6 +754,11 @@ def _background_board_scan(kite, symbols, target_date, cfg):
         except Exception:
             pass
         _save_board_to_db(results, target_date.isoformat())
+        try:
+            from vi_ml_engine import run_ml_pipeline
+            run_ml_pipeline(target_date.isoformat())
+        except Exception:
+            pass
     else:
         with _board_lock:
             _board_cache["is_scanning"] = False

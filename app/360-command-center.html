@@ -6607,6 +6607,7 @@
             <button class="fbtn" onclick="fil('watchlist',this)">📋 Watch List</button>
             <button class="fbtn" onclick="fil('confluence',this)">🔬 OI Scanner</button>
             <button class="fbtn" id="fbtn-volimbalance" onclick="fil('volimbalance',this)">⚖️ Vol Imbalance</button>
+            <button class="fbtn" id="fbtn-viml" onclick="fil('viml',this)">🧠 ML Verdict</button>
             <button class="fbtn" id="fbtn-niftyoi" onclick="fil('niftyoi',this)">🔬 NiftyOI</button>
           </div>
           <div id="futbld-stats-container" style="display:none;"></div>
@@ -6759,6 +6760,71 @@
                 Volume Imbalance scan running in background... data will populate shortly.</div>
               <div id="vi-error-msg" style="display:none;padding:16px;text-align:center;color:#f87171;font-size:11px;">
               </div>
+            </div>
+          </div>
+          <!-- ══ 2.54 ML VERDICT BOOSTER PANEL (SQLITE SELF-LEARNING) ══ -->
+          <div id="viml-panel" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 10px;border-bottom:1px solid var(--b);background:rgba(15,23,42,0.75);flex-shrink:0;">
+              <button class="fbtn on" id="viml-f-all" onclick="vimlSetFilter('all',this)">All Picks</button>
+              <button class="fbtn" id="viml-f-bull" onclick="vimlSetFilter('bull',this)">🟢 High-Conv Bull</button>
+              <button class="fbtn" id="viml-f-bear" onclick="vimlSetFilter('bear',this)">🔴 High-Conv Bear</button>
+              <button class="fbtn" id="viml-f-scorecard" onclick="vimlSetFilter('scorecard',this)">📊 Graded Scorecard</button>
+              <input type="text" id="viml-search" placeholder="🔍 Search stock..." oninput="vimlApplySearch(this.value)"
+                style="background:rgba(255,255,255,0.06);border:1px solid var(--b);border-radius:4px;padding:3px 8px;font-size:11px;color:#fff;outline:none;width:125px;margin-left:4px;">
+              <span id="viml-status-meta" style="margin-left:auto;font-size:10px;color:#94a3b8;">SQLite Offline ML · Ready for 3:15 PM</span>
+              <button class="fbtn" id="viml-run-btn" onclick="runViMlScan()" style="padding:3px 10px;font-size:10.5px;background:rgba(56,189,248,0.16);border-color:rgba(56,189,248,0.45);color:#38bdf8;font-weight:700;"
+                title="Train LightGBM on SQLite history & score next-day picks (No Kite needed)">⟳ Run 3:15 ML Scan</button>
+              <span id="viml-spinner" style="display:none;font-size:11px;color:#f59e0b;">⟳ Training & Scoring…</span>
+            </div>
+            <!-- Summary KPI strip -->
+            <div id="viml-metrics-bar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:6px 12px;border-bottom:1px solid rgba(255,255,255,0.07);background:rgba(2,6,23,0.55);font-size:11px;color:#cbd5e1;flex-shrink:0;">
+              <span>Loading ML metrics…</span>
+            </div>
+            <!-- Main Picks Table -->
+            <div id="viml-picks-wrap" style="overflow-y:auto;flex:1;min-height:0;">
+              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                <thead style="position:sticky;top:0;background:#0f172a;z-index:2;">
+                  <tr id="viml-picks-thead" style="color:#cbd5e1;text-align:left;border-bottom:1px solid var(--b);font-size:11px;">
+                    <th onclick="vimlSortBy('_idx')" data-sort-key="_idx" style="padding:6px 8px;cursor:pointer;user-select:none;" title="Sort by Default Order"># ↕</th>
+                    <th onclick="vimlSortBy('symbol')" data-sort-key="symbol" style="padding:6px 8px;cursor:pointer;user-select:none;" title="Sort by Symbol">Symbol ↕</th>
+                    <th onclick="vimlSortBy('close_price')" data-sort-key="close_price" style="padding:6px 8px;cursor:pointer;user-select:none;" title="Sort by Close Price">Close ↕</th>
+                    <th onclick="vimlSortBy('chg_pct')" data-sort-key="chg_pct" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;" title="Sort by Today %">Today % ↕</th>
+                    <th onclick="vimlSortBy('rule_verdict')" data-sort-key="rule_verdict" style="padding:6px 8px;cursor:pointer;user-select:none;" title="Sort by Rule Verdict">Rule Verdict ↕</th>
+                    <th onclick="vimlSortBy('ml_signal')" data-sort-key="ml_signal" style="padding:6px 8px;cursor:pointer;user-select:none;" title="Sort by ML Signal">ML Signal ↕</th>
+                    <th style="padding:6px 8px;white-space:nowrap;user-select:none;">
+                      <span onclick="vimlSortBy('bull_prob')" data-sort-key="bull_prob" style="cursor:pointer;" title="Sort by Bull %">Bull ↕</span> /
+                      <span onclick="vimlSortBy('bear_prob')" data-sort-key="bear_prob" style="cursor:pointer;" title="Sort by Bear %">Bear % ↕</span>
+                    </th>
+                    <th onclick="vimlSortBy('win_prob')" data-sort-key="win_prob" style="padding:6px 8px;cursor:pointer;user-select:none;" title="Sort by Win Prob">Win Prob ↕</th>
+                    <th style="padding:6px 8px;white-space:nowrap;user-select:none;">
+                      <span onclick="vimlSortBy('rvol')" data-sort-key="rvol" style="cursor:pointer;" title="Sort by RVOL">RVOL ↕</span> ·
+                      <span onclick="vimlSortBy('delta_ratio')" data-sort-key="delta_ratio" style="cursor:pointer;" title="Sort by Delta">Delta ↕</span>
+                    </th>
+                    <th onclick="vimlSortBy('drivers')" data-sort-key="drivers" style="padding:6px 8px;cursor:pointer;user-select:none;" title="Sort by Top ML Drivers">Top ML Drivers ↕</th>
+                  </tr>
+                </thead>
+                <tbody id="viml-tbody"></tbody>
+              </table>
+              <div id="viml-empty" style="display:none;padding:24px;text-align:center;color:#64748b;font-size:12px;">No ML predictions found. Click "Run 3:15 ML Scan" to train & score.</div>
+            </div>
+            <!-- Yesterday's Graded Scorecard -->
+            <div id="viml-scorecard-wrap" style="display:none;overflow-y:auto;flex:1;min-height:0;">
+              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                <thead style="position:sticky;top:0;background:#0f172a;z-index:2;">
+                  <tr id="viml-sc-thead" style="color:#cbd5e1;text-align:left;border-bottom:1px solid var(--b);font-size:11px;">
+                    <th onclick="vimlSortScBy('_idx')" data-sc-sort="_idx" style="padding:6px 8px;cursor:pointer;user-select:none;"># ↕</th>
+                    <th onclick="vimlSortScBy('symbol')" data-sc-sort="symbol" style="padding:6px 8px;cursor:pointer;user-select:none;">Symbol ↕</th>
+                    <th onclick="vimlSortScBy('ml_signal')" data-sc-sort="ml_signal" style="padding:6px 8px;cursor:pointer;user-select:none;">ML Signal ↕</th>
+                    <th onclick="vimlSortScBy('win_prob')" data-sc-sort="win_prob" style="padding:6px 8px;cursor:pointer;user-select:none;">Win Prob ↕</th>
+                    <th onclick="vimlSortScBy('close_price')" data-sc-sort="close_price" style="padding:6px 8px;cursor:pointer;user-select:none;">Entry Close ↕</th>
+                    <th onclick="vimlSortScBy('actual_next_date')" data-sc-sort="actual_next_date" style="padding:6px 8px;cursor:pointer;user-select:none;">Next-Day Date ↕</th>
+                    <th onclick="vimlSortScBy('actual_next_chg_pct')" data-sc-sort="actual_next_chg_pct" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;">Actual Next % ↕</th>
+                    <th onclick="vimlSortScBy('is_win')" data-sc-sort="is_win" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;">Result ↕</th>
+                  </tr>
+                </thead>
+                <tbody id="viml-scorecard-tbody"></tbody>
+              </table>
+              <div id="viml-scorecard-empty" style="display:none;padding:24px;text-align:center;color:#64748b;font-size:12px;">No graded predictions yet (needs next trading day close in SQLite).</div>
             </div>
           </div>
           <!-- ══ 2.55 NIFTY OI TAB PANEL (UNIFIED MASTER BOARD) ══ -->
@@ -8199,6 +8265,7 @@
       renderTopGainers();
       const _cfPanel = document.getElementById('oi-confluence-panel');
       const _viPanel = document.getElementById('volimbalance-panel');
+      const _vimlPanel = document.getElementById('viml-panel');
       const _noiPanel = document.getElementById('noi-wrap');
       const _pgHotPanel = document.getElementById('premgain-hot-panel');
       const _boardBodyEl = document.getElementById('board-body');
@@ -8220,7 +8287,7 @@
 
       if (activeFilter === 'niftyoi') {
         ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
-          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel'].forEach(id => {
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel', 'viml-panel'].forEach(id => {
             const el = document.getElementById(id); if (el) el.style.display = 'none';
           });
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
@@ -8230,10 +8297,24 @@
         return;
       }
 
+      if (activeFilter === 'viml') {
+        ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel', 'noi-wrap'].forEach(id => {
+            const el = document.getElementById(id); if (el) el.style.display = 'none';
+          });
+        const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
+        const _tbl = document.getElementById('board-tbl'); if (_tbl) _tbl.style.display = 'none';
+        if (_vimlPanel) _vimlPanel.style.display = 'flex';
+        if (typeof loadViMlDashboard === 'function') loadViMlDashboard();
+        return;
+      }
+
+      if (_vimlPanel) _vimlPanel.style.display = 'none';
+
       if (activeFilter === 'volimbalance') {
         // Hide all other panels/elements
         ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
-          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'noi-wrap'].forEach(id => {
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'viml-panel', 'noi-wrap'].forEach(id => {
             const el = document.getElementById(id); if (el) el.style.display = 'none';
           });
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
@@ -16319,6 +16400,279 @@
           <span style="font-size:13px;font-weight:700;color:${s.actionable_verdict.includes('BULL') ? '#10b981' : (s.actionable_verdict.includes('BEAR') ? '#f43f5e' : '#f59e0b')};">Actionable Verdict: ${s.actionable_verdict}</span>
         </div>
       `;
+    }
+
+    // ═══ ML VERDICT BOOSTER (SQLITE SELF-LEARNING) ═══
+    let vimlData = null;
+    let vimlFilter = 'all';
+    let vimlSearchQuery = '';
+    let vimlLoading = false;
+    let vimlSortKey = '_idx';
+    let vimlSortDir = 'asc';
+    let vimlScSortKey = '_idx';
+    let vimlScSortDir = 'asc';
+
+    function vimlSortBy(key) {
+      if (vimlSortKey === key) {
+        vimlSortDir = vimlSortDir === 'desc' ? 'asc' : 'desc';
+      } else {
+        vimlSortKey = key;
+        vimlSortDir = (key === 'symbol' || key === 'rule_verdict' || key === 'ml_signal' || key === '_idx' || key === 'drivers') ? 'asc' : 'desc';
+      }
+      renderViMlPanel();
+    }
+
+    function vimlSortScBy(key) {
+      if (vimlScSortKey === key) {
+        vimlScSortDir = vimlScSortDir === 'desc' ? 'asc' : 'desc';
+      } else {
+        vimlScSortKey = key;
+        vimlScSortDir = (key === 'symbol' || key === 'ml_signal' || key === '_idx' || key === 'actual_next_date') ? 'asc' : 'desc';
+      }
+      renderViMlPanel();
+    }
+
+    function _vimlSortRows(rows, key, dir) {
+      if (key === '_idx') {
+        return dir === 'desc' ? [...rows].reverse() : [...rows];
+      }
+      const mult = dir === 'asc' ? 1 : -1;
+      const sigRank = { 'HIGH-CONV BULL': 5, 'BULL LEAN': 4, 'SKIP / CHOP': 3, 'BEAR LEAN': 2, 'HIGH-CONV BEAR': 1 };
+      return [...rows].sort((a, b) => {
+        let va = a[key], vb = b[key];
+        if (key === 'ml_signal') {
+          va = sigRank[va] || 0;
+          vb = sigRank[vb] || 0;
+          return (va - vb) * mult;
+        }
+        if (key === 'drivers') {
+          va = Array.isArray(va) ? va.join(' ') : '';
+          vb = Array.isArray(vb) ? vb.join(' ') : '';
+          return va.localeCompare(vb) * mult;
+        }
+        if (typeof va === 'number' || typeof vb === 'number') {
+          return (Number(va || 0) - Number(vb || 0)) * mult;
+        }
+        const na = parseFloat(va), nb = parseFloat(vb);
+        if (!isNaN(na) && !isNaN(nb) && String(va).trim() !== '' && String(vb).trim() !== '') {
+          return (na - nb) * mult;
+        }
+        return String(va || '').localeCompare(String(vb || '')) * mult;
+      });
+    }
+
+    function _vimlUpdateSortHeaders(selector, attr, activeKey, activeDir) {
+      document.querySelectorAll(selector).forEach(el => {
+        const k = el.getAttribute(attr);
+        const base = el.textContent.replace(/\s*[▲▼↕]$/, '');
+        if (k === activeKey) {
+          el.textContent = base + (activeDir === 'asc' ? ' ▲' : ' ▼');
+          el.style.color = '#38bdf8';
+        } else {
+          el.textContent = base + ' ↕';
+          el.style.color = '';
+        }
+      });
+    }
+
+    function vimlSetFilter(mode, btn) {
+      vimlFilter = mode;
+      document.querySelectorAll('#viml-panel .fbtn').forEach(b => {
+        if (b.id && b.id.startsWith('viml-f-')) b.classList.remove('on');
+      });
+      if (btn) btn.classList.add('on');
+      renderViMlPanel();
+    }
+
+    function vimlApplySearch(val) {
+      vimlSearchQuery = (val || '').trim().toUpperCase();
+      renderViMlPanel();
+    }
+
+    async function loadViMlDashboard(forceRefresh) {
+      if (vimlLoading) return;
+      if (vimlData && !forceRefresh) {
+        renderViMlPanel();
+        return;
+      }
+      vimlLoading = true;
+      const sp = document.getElementById('viml-spinner');
+      if (sp) sp.style.display = 'inline';
+      try {
+        const res = await fetch('/api/vi-ml/predictions');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        vimlData = data;
+        renderViMlPanel();
+      } catch (err) {
+        const bar = document.getElementById('viml-metrics-bar');
+        if (bar) bar.innerHTML = `<span style="color:#f87171;">❌ Error loading ML predictions: ${err.message}</span>`;
+      } finally {
+        vimlLoading = false;
+        if (sp) sp.style.display = 'none';
+      }
+    }
+
+    async function runViMlScan() {
+      if (vimlLoading) return;
+      vimlLoading = true;
+      const sp = document.getElementById('viml-spinner');
+      const btn = document.getElementById('viml-run-btn');
+      if (sp) sp.style.display = 'inline';
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/vi-ml/run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        vimlData = data;
+        renderViMlPanel();
+      } catch (err) {
+        const bar = document.getElementById('viml-metrics-bar');
+        if (bar) bar.innerHTML = `<span style="color:#f87171;">❌ ML Scan failed: ${err.message}</span>`;
+      } finally {
+        vimlLoading = false;
+        if (sp) sp.style.display = 'none';
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function renderViMlPanel() {
+      if (!vimlData) return;
+      const m = vimlData.metrics || {};
+      const preds = Array.isArray(vimlData.predictions) ? vimlData.predictions : [];
+      const scorecard = Array.isArray(vimlData.scorecard) ? vimlData.scorecard : [];
+
+      const metaEl = document.getElementById('viml-status-meta');
+      if (metaEl) {
+        metaEl.textContent = `Session: ${vimlData.session_date || '--'} · SQLite Offline ML · Updated: ${vimlData.updated_at ? vimlData.updated_at.slice(11, 19) : '--'}`;
+      }
+
+      const bar = document.getElementById('viml-metrics-bar');
+      if (bar) {
+        const wfAcc = m.wf_accuracy != null ? `${m.wf_accuracy}%` : '--';
+        const bullP = m.wf_bull_precision != null ? `${m.wf_bull_precision}%` : '--';
+        const bearP = m.wf_bear_precision != null ? `${m.wf_bear_precision}%` : '--';
+        const liveRate = (m.graded_total || 0) > 0 && m.graded_win_rate != null ? `${m.graded_win_rate}% (${m.graded_wins || 0}/${m.graded_total})` : 'Pending 1st EOD';
+        const topFeats = Array.isArray(m.top_features)
+          ? m.top_features.slice(0, 4).map(f => `<span style="background:rgba(56,189,248,0.12);color:#7dd3fc;padding:1px 6px;border-radius:4px;font-size:10px;">${typeof f === 'string' ? f : (f.feature || '')}</span>`).join(' ')
+          : '';
+        bar.innerHTML = `
+          <span>📅 <strong>Train:</strong> ${m.train_rows || 0} rows (${m.train_days || 0} days)</span>
+          <span>🎯 <strong>Walk-Forward Acc:</strong> <span style="color:#38bdf8;font-weight:700;">${wfAcc}</span></span>
+          <span>🟢 <strong>Bull Prec:</strong> <span style="color:#10b981;font-weight:700;">${bullP}</span></span>
+          <span>🔴 <strong>Bear Prec:</strong> <span style="color:#f43f5e;font-weight:700;">${bearP}</span></span>
+          <span>🏆 <strong>Live Graded Win Rate:</strong> <span style="color:#fbbf24;font-weight:700;">${liveRate}</span></span>
+          ${topFeats ? `<span style="margin-left:auto;display:flex;gap:4px;align-items:center;"><strong style="color:#94a3b8;">Top Drivers:</strong> ${topFeats}</span>` : ''}
+        `;
+      }
+
+      const picksWrap = document.getElementById('viml-picks-wrap');
+      const scWrap = document.getElementById('viml-scorecard-wrap');
+      if (vimlFilter === 'scorecard') {
+        if (picksWrap) picksWrap.style.display = 'none';
+        if (scWrap) scWrap.style.display = 'block';
+        const scBody = document.getElementById('viml-scorecard-tbody');
+        const scEmpty = document.getElementById('viml-scorecard-empty');
+        let filteredSc = scorecard.filter(r => !vimlSearchQuery || (r.symbol || '').toUpperCase().includes(vimlSearchQuery));
+        filteredSc = _vimlSortRows(filteredSc, vimlScSortKey, vimlScSortDir);
+        _vimlUpdateSortHeaders('#viml-sc-thead [data-sc-sort]', 'data-sc-sort', vimlScSortKey, vimlScSortDir);
+        if (scBody) {
+          if (filteredSc.length === 0) {
+            scBody.innerHTML = '';
+            if (scEmpty) scEmpty.style.display = 'block';
+          } else {
+            if (scEmpty) scEmpty.style.display = 'none';
+            scBody.innerHTML = filteredSc.map((r, i) => {
+              const isBull = (r.ml_signal || '').includes('BULL');
+              const sigColor = isBull ? '#10b981' : '#f43f5e';
+              const act = Number(r.actual_next_chg_pct || 0);
+              const actColor = act >= 0 ? '#10b981' : '#f43f5e';
+              const winBadge = r.is_win
+                ? '<span style="background:rgba(16,185,129,0.18);color:#34d399;padding:2px 8px;border-radius:4px;font-weight:700;">✅ WIN</span>'
+                : '<span style="background:rgba(244,63,94,0.18);color:#fb7185;padding:2px 8px;border-radius:4px;font-weight:700;">❌ LOSS</span>';
+              return `
+                <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+                  <td style="padding:6px 8px;color:#64748b;">${i + 1}</td>
+                  <td style="padding:6px 8px;font-weight:700;color:#f8fafc;">${r.symbol}</td>
+                  <td style="padding:6px 8px;font-weight:700;color:${sigColor};">${r.ml_signal}</td>
+                  <td style="padding:6px 8px;font-weight:700;color:#fbbf24;">${Number(r.win_prob || 0).toFixed(1)}%</td>
+                  <td style="padding:6px 8px;color:#cbd5e1;">₹${Number(r.close_price || 0).toFixed(2)}</td>
+                  <td style="padding:6px 8px;color:#94a3b8;">${r.actual_next_date || '--'}</td>
+                  <td style="padding:6px 8px;text-align:center;font-weight:700;color:${actColor};">${act >= 0 ? '+' : ''}${act.toFixed(2)}%</td>
+                  <td style="padding:6px 8px;text-align:center;">${winBadge}</td>
+                </tr>
+              `;
+            }).join('');
+          }
+        }
+        return;
+      }
+
+      if (picksWrap) picksWrap.style.display = 'block';
+      if (scWrap) scWrap.style.display = 'none';
+
+      let rows = preds;
+      if (vimlFilter === 'bull') {
+        rows = rows.filter(r => (r.ml_signal || '').includes('BULL'));
+      } else if (vimlFilter === 'bear') {
+        rows = rows.filter(r => (r.ml_signal || '').includes('BEAR'));
+      }
+      if (vimlSearchQuery) {
+        rows = rows.filter(r => (r.symbol || '').toUpperCase().includes(vimlSearchQuery));
+      }
+      rows = _vimlSortRows(rows, vimlSortKey, vimlSortDir);
+      _vimlUpdateSortHeaders('#viml-picks-thead [data-sort-key]', 'data-sort-key', vimlSortKey, vimlSortDir);
+
+      const tbody = document.getElementById('viml-tbody');
+      const emptyEl = document.getElementById('viml-empty');
+      if (!tbody) return;
+      if (rows.length === 0) {
+        tbody.innerHTML = '';
+        if (emptyEl) emptyEl.style.display = 'block';
+        return;
+      }
+      if (emptyEl) emptyEl.style.display = 'none';
+
+      tbody.innerHTML = rows.map((r, idx) => {
+        const chg = Number(r.chg_pct || 0);
+        const chgColor = chg >= 0 ? '#10b981' : '#f43f5e';
+        const sig = r.ml_signal || 'NEUTRAL';
+        let sigBg = 'rgba(148,163,184,0.15)';
+        let sigCol = '#94a3b8';
+        if (sig === 'HIGH-CONV BULL') { sigBg = 'rgba(16,185,129,0.24)'; sigCol = '#34d399'; }
+        else if (sig === 'BULL LEAN' || sig === 'LEAN BULL') { sigBg = 'rgba(16,185,129,0.14)'; sigCol = '#4ade80'; }
+        else if (sig === 'HIGH-CONV BEAR') { sigBg = 'rgba(244,63,94,0.24)'; sigCol = '#fb7185'; }
+        else if (sig === 'BEAR LEAN' || sig === 'LEAN BEAR') { sigBg = 'rgba(244,63,94,0.14)'; sigCol = '#f87171'; }
+
+        const wp = Number(r.win_prob || 50);
+        const wpCol = wp >= 62 ? '#34d399' : (wp >= 55 ? '#fbbf24' : '#94a3b8');
+        const driversHtml = Array.isArray(r.drivers)
+          ? r.drivers.slice(0, 3).map(d => `<span style="background:rgba(255,255,255,0.06);padding:1px 5px;border-radius:3px;font-size:10px;color:#cbd5e1;margin-right:3px;">${d}</span>`).join('')
+          : '';
+
+        return `
+          <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+            <td style="padding:6px 8px;color:#64748b;">${idx + 1}</td>
+            <td style="padding:6px 8px;font-weight:700;color:#f8fafc;">${r.symbol}</td>
+            <td style="padding:6px 8px;color:#cbd5e1;">₹${Number(r.close_price || 0).toFixed(2)}</td>
+            <td style="padding:6px 8px;text-align:center;font-weight:700;color:${chgColor};">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</td>
+            <td style="padding:6px 8px;color:#94a3b8;font-size:10.5px;">${r.rule_verdict || '--'}</td>
+            <td style="padding:6px 8px;"><span style="background:${sigBg};color:${sigCol};padding:2px 7px;border-radius:4px;font-weight:700;font-size:10.5px;">${sig}</span></td>
+            <td style="padding:6px 8px;font-size:10.5px;">
+              <span style="color:#34d399;">${Number(r.bull_prob || 0).toFixed(1)}%</span>
+              <span style="color:#475569;"> / </span>
+              <span style="color:#fb7185;">${Number(r.bear_prob || 0).toFixed(1)}%</span>
+            </td>
+            <td style="padding:6px 8px;font-weight:800;color:${wpCol};">${wp.toFixed(1)}%</td>
+            <td style="padding:6px 8px;color:#cbd5e1;font-size:10.5px;">${Number(r.rvol || 0).toFixed(2)}x · ${Number(r.delta_ratio || 0).toFixed(2)}x</td>
+            <td style="padding:6px 8px;">${driversHtml}</td>
+          </tr>
+        `;
+      }).join('');
     }
   </script>
 
