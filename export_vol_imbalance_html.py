@@ -55,8 +55,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .sym { font-weight: 700; color: #0284c7; }
   .pos { color: #15803d; font-weight: 700; }
   .neg { color: #b91c1c; font-weight: 700; }
-  .pred-input { width: 100%; min-width: 140px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 12px; color: #0f172a; background: #ffffff; }
-  .pred-input:focus { outline: none; border-color: #0284c7; box-shadow: 0 0 0 2px rgba(2,132,199,0.15); }
+  .pred-select { width: 100%; min-width: 125px; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 12px; font-weight: 600; color: #0f172a; background: #ffffff; cursor: pointer; }
+  .pred-select:focus { outline: none; border-color: #0284c7; box-shadow: 0 0 0 2px rgba(2,132,199,0.15); }
+  .pred-select.pred-bull { background: #dcfce7; border-color: #16a34a; color: #166534; }
+  .pred-select.pred-pullback { background: #fef3c7; border-color: #d97706; color: #92400e; }
+  .pred-select.pred-bear { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
   .saved-pill { font-size: 11px; color: #15803d; font-weight: 600; opacity: 0; transition: opacity 0.2s; }
   .saved-pill.show { opacity: 1; }
   .chart-cell { padding: 10px 12px; background: #ffffff; border-bottom: 2px solid #38bdf8; }
@@ -72,10 +75,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="title">📊 Vol Imbalance — __DATE__ (<span id="cnt">0</span> stocks)</div>
   <div class="controls">
     <span class="saved-pill" id="savedPill">✓ Saved</span>
-    <button class="btn active" onclick="setFilter('all', this)">All</button>
-    <button class="btn" onclick="setFilter('bull', this)">Bullish</button>
-    <button class="btn" onclick="setFilter('bear', this)">Bearish</button>
+    <button class="btn filter-btn active" onclick="setFilter('all', this)">All</button>
+    <button class="btn filter-btn" onclick="setFilter('bull', this)">Bullish</button>
+    <button class="btn filter-btn" onclick="setFilter('bear', this)">Bearish</button>
     <input class="search" id="searchBox" type="text" placeholder="Search symbol..." oninput="render()">
+    <button class="btn" id="expandAllBtn" onclick="toggleExpandAll()">📈 Expand All Charts</button>
     <button class="btn" onclick="exportCsv()">📥 Export CSV</button>
   </div>
 </div>
@@ -106,12 +110,26 @@ try { humanPreds = JSON.parse(localStorage.getItem(PRED_KEY) || '{}') || {}; } c
 let filterMode = 'all';
 let sortKey = 'gap_e9';
 let sortAsc = false;
-let openSym = null;
+let openSyms = new Set();
 const viewState = {};
 let saveTimer = null;
+let chartObserver = null;
+let bgRenderTimer = null;
+const PRED_OPTIONS = ['Bull', 'Bear', 'Pullback'];
 
-function saveHumanPred(sym, val) {
-  humanPreds[sym] = val;
+function predClass(val) {
+  if (val === 'Bull') return 'pred-bull';
+  if (val === 'Pullback') return 'pred-pullback';
+  if (val === 'Bear') return 'pred-bear';
+  return '';
+}
+
+function saveHumanPred(sym, val, selEl) {
+  if (val) humanPreds[sym] = val;
+  else delete humanPreds[sym];
+  if (selEl) {
+    selEl.className = 'pred-select ' + predClass(val);
+  }
   try { localStorage.setItem(PRED_KEY, JSON.stringify(humanPreds)); } catch (e) {}
   const pill = document.getElementById('savedPill');
   if (pill) {
@@ -134,9 +152,25 @@ function exportCsv() {
   a.click();
 }
 
+function getFilteredRows() {
+  const q = (document.getElementById('searchBox').value || '').trim().toUpperCase();
+  const rows = STOCKS.filter(s => {
+    if (q && !s.symbol.includes(q)) return false;
+    if (filterMode === 'bull') return s.verdict.includes('BULL') || s.verdict.includes('BUY');
+    if (filterMode === 'bear') return s.verdict.includes('BEAR') || s.verdict.includes('SELL');
+    return true;
+  });
+  rows.sort((a, b) => {
+    const va = a[sortKey], vb = b[sortKey];
+    if (typeof va === 'number') return sortAsc ? va - vb : vb - va;
+    return sortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+  });
+  return rows;
+}
+
 function setFilter(m, btn) {
   filterMode = m;
-  document.querySelectorAll('.controls .btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.controls .filter-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   render();
 }
@@ -148,7 +182,19 @@ function sortBy(k) {
 }
 
 function toggleSym(sym) {
-  openSym = (openSym === sym) ? null : sym;
+  if (openSyms.has(sym)) openSyms.delete(sym);
+  else openSyms.add(sym);
+  render();
+}
+
+function toggleExpandAll() {
+  const rows = getFilteredRows();
+  const allOpen = rows.length > 0 && rows.every(r => openSyms.has(r.symbol));
+  if (allOpen) {
+    rows.forEach(r => openSyms.delete(r.symbol));
+  } else {
+    rows.forEach(r => openSyms.add(r.symbol));
+  }
   render();
 }
 
@@ -326,24 +372,33 @@ function renderMiniCandleSvg(s) {
 }
 
 function render() {
-  const q = (document.getElementById('searchBox').value || '').trim().toUpperCase();
-  let rows = STOCKS.filter(s => {
-    if (q && !s.symbol.includes(q)) return false;
-    if (filterMode === 'bull') return s.verdict.includes('BULL') || s.verdict.includes('BUY');
-    if (filterMode === 'bear') return s.verdict.includes('BEAR') || s.verdict.includes('SELL');
-    return true;
-  });
-  rows.sort((a, b) => {
-    const va = a[sortKey], vb = b[sortKey];
-    if (typeof va === 'number') return sortAsc ? va - vb : vb - va;
-    return sortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
-  });
+  if (chartObserver) { chartObserver.disconnect(); chartObserver = null; }
+  if (bgRenderTimer) { cancelAnimationFrame(bgRenderTimer); bgRenderTimer = null; }
+
+  const rows = getFilteredRows();
   document.getElementById('cnt').textContent = rows.length;
+
+  const expBtn = document.getElementById('expandAllBtn');
+  if (expBtn) {
+    const allOpen = rows.length > 0 && rows.every(r => openSyms.has(r.symbol));
+    expBtn.textContent = allOpen ? '✕ Collapse All Charts' : '📈 Expand All Charts';
+    expBtn.classList.toggle('active', allOpen);
+  }
+
   const tbody = document.getElementById('tbody');
   let html = '';
+  const visibleOpenSyms = [];
   rows.forEach((s, idx) => {
-    const isOpen = openSym === s.symbol;
-    const predVal = (humanPreds[s.symbol] || '').replace(/"/g, '&quot;');
+    const isOpen = openSyms.has(s.symbol);
+    if (isOpen) visibleOpenSyms.push(s.symbol);
+    const curPred = humanPreds[s.symbol] || '';
+    const extraOpt = (curPred && !PRED_OPTIONS.includes(curPred))
+      ? `<option value="${curPred.replace(/"/g, '&quot;')}" selected>${curPred.replace(/</g, '&lt;')}</option>`
+      : '';
+    const optsHtml = `<option value="">-- Select --</option>` +
+      PRED_OPTIONS.map(o => `<option value="${o}" ${curPred === o ? 'selected' : ''}>${o}</option>`).join('') +
+      extraOpt;
+
     html += `<tr class="stock-row ${isOpen ? 'open' : ''}" onclick="toggleSym('${s.symbol}')">
       <td>${idx + 1}</td>
       <td class="sym">${s.symbol}</td>
@@ -353,10 +408,10 @@ function render() {
       <td class="${s.gap_e9 >= 0 ? 'pos' : 'neg'}">${s.gap_e9 >= 0 ? '+' : ''}${s.gap_e9}%</td>
       <td class="${s.gap_vw >= 0 ? 'pos' : 'neg'}">${s.gap_vw >= 0 ? '+' : ''}${s.gap_vw}%</td>
       <td>${s.verdict}</td>
-      <td onclick="event.stopPropagation()"><input class="pred-input" type="text" value="${predVal}" placeholder="Add prediction..." oninput="saveHumanPred('${s.symbol}', this.value)"></td>
+      <td onclick="event.stopPropagation()"><select class="pred-select ${predClass(curPred)}" onchange="saveHumanPred('${s.symbol}', this.value, this)">${optsHtml}</select></td>
     </tr>`;
     if (isOpen) {
-      html += `<tr><td colspan="9" class="chart-cell">
+      html += `<tr class="chart-row" data-sym="${s.symbol}"><td colspan="9" class="chart-cell">
         <div class="chart-hdr">
           <div class="chart-meta"><b>${s.symbol} · 1D</b> <span id="meta-${s.symbol}"></span></div>
           <div class="chart-tools">
@@ -371,8 +426,42 @@ function render() {
     }
   });
   tbody.innerHTML = html;
-  if (openSym && rows.some(r => r.symbol === openSym)) {
-    requestAnimationFrame(() => { drawChart(openSym, null); bindCanvasEvents(openSym); });
+
+  if (visibleOpenSyms.length) {
+    const rendered = new Set();
+    const paintSym = (sym) => {
+      if (rendered.has(sym)) return;
+      rendered.add(sym);
+      drawChart(sym, null);
+      bindCanvasEvents(sym);
+    };
+
+    if ('IntersectionObserver' in window) {
+      const wrapEl = document.querySelector('.wrap');
+      chartObserver = new IntersectionObserver((entries) => {
+        entries.forEach(en => {
+          if (en.isIntersecting) {
+            const sym = en.target.dataset.sym;
+            if (sym) paintSym(sym);
+            chartObserver.unobserve(en.target);
+          }
+        });
+      }, { root: wrapEl, rootMargin: '600px 0px' });
+      document.querySelectorAll('tr.chart-row').forEach(tr => chartObserver.observe(tr));
+    }
+
+    // Also progressively fill remaining offscreen charts in small batches so scrolling is seamless
+    let cursor = 0;
+    const stepBatch = () => {
+      const limit = Math.min(visibleOpenSyms.length, cursor + 8);
+      for (; cursor < limit; cursor++) {
+        paintSym(visibleOpenSyms[cursor]);
+      }
+      if (cursor < visibleOpenSyms.length) {
+        bgRenderTimer = requestAnimationFrame(stepBatch);
+      }
+    };
+    bgRenderTimer = requestAnimationFrame(stepBatch);
   }
 }
 render();

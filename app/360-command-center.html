@@ -14072,6 +14072,8 @@
         socket.on('premgain_tick', (board) => {
           try {
             if (!board || !Array.isArray(board.stocks) || board.stocks.length === 0) return;
+            if (typeof _coldRetryTimer !== 'undefined' && _coldRetryTimer) { clearTimeout(_coldRetryTimer); _coldRetryTimer = null; }
+            _lastBoardData = board;
             // Wait for initial fetchBoard() to populate futMap/confMap/oiMap on cold page load
             if (STOCKS.length === 0 && Object.keys(_lastFutMap).length === 0) return;
             _lastPremGainWsTs = Date.now();
@@ -14126,46 +14128,92 @@
 
     let _fetchingBoard = false;
     let _lastPremGainWsTs = 0;
+    let _lastBoardData = null;
+    let _coldRetryTimer = null;
     let _lastFutMap = {};
     let _lastConfMap = {};
     let _lastOiMap = {};
+
+    function _applyBoardRender(board) {
+      if (!board) return;
+      _lastBoardData = board;
+      STOCKS = mapBoardToStocks(board, _lastConfMap, _lastFutMap, _lastOiMap);
+      if (window.innerWidth <= 767 && typeof _activeMobileColIdx !== 'undefined' && _activeMobileColIdx !== 0) {
+        _pendingBoardRender = true;
+        const _boardNavBtn = document.getElementById('mcn-0');
+        if (_boardNavBtn) _boardNavBtn.innerHTML = '📊 Board <span style="background:#ef4444;color:#fff;border-radius:8px;padding:0 4px;font-size:8px;margin-left:2px;vertical-align:middle;">NEW</span>';
+      } else {
+        _pendingBoardRender = false;
+        if (_expandedStocks.size === 0 && !['heatmap', 'confluence', 'volimbalance', 'viml', 'niftyoi'].includes(activeFilter)) {
+          requestAnimationFrame(() => { renderBoard(); });
+        } else {
+          renderTopGainers();
+        }
+      }
+      updateCountsPill(board);
+      updateSessionStats(board, _lastFutMap);
+    }
+
+    function _scheduleColdRetry() {
+      if (_coldRetryTimer) return;
+      _coldRetryTimer = setTimeout(() => {
+        _coldRetryTimer = null;
+        if (_boardLoading && !_pageHidden) fetchBoard();
+      }, 4000);
+    }
+
     async function fetchBoard() {
       if (_fetchingBoard) return;
       if (_pageHidden) return; // Fix #4/#8/#16: skip REST poll while page hidden
       _fetchingBoard = true;
       try {
         const _wsStreamHealthy = (Date.now() - _lastPremGainWsTs) < 5000 && STOCKS.length > 0 && isMarketOpen();
-        const [boardRaw, futRes, crossRes, spurtRes] = await Promise.all([
-          _wsStreamHealthy ? Promise.resolve(null) : fetch('/api/option-gainers-board').then(r => r.json()).catch(() => ({ stocks: [], n_stocks: 0 })),
-          fetch('/api/futures-buildup').then(r => r.json()).catch(() => ({ stocks: [] })),
-          fetch('/api/ema-crossovers').then(r => r.json()).catch(() => ({ crossovers: {} })),
-          fetch('/api/oi/spurt?min_pct=0').then(r => r.json()).catch(() => ({ data: [] })),
-        ]);
 
-        const futMap = {};
-        (futRes.stocks || []).forEach(f => { futMap[f.symbol] = f; });
-        const confMap = crossRes.crossovers || {};
-        _lastFutMap = futMap;
-        _lastConfMap = confMap;
+        // Fire all 4 independently so slow sidecars never block PremGain initial paint
+        const pBoard = _wsStreamHealthy
+          ? Promise.resolve(null)
+          : fetch('/api/option-gainers-board').then(r => r.json()).catch(() => ({ stocks: [], n_stocks: 0 }));
 
-        // Apply crossover data directly to Breakouts panel from shared fetch
-        applyCrossoverData(crossRes);
+        const pFut = fetch('/api/futures-buildup').then(r => r.json()).then(futRes => {
+          const futMap = {};
+          (futRes.stocks || []).forEach(f => { futMap[f.symbol] = f; });
+          _lastFutMap = futMap;
+          if (_lastBoardData && !_boardLoading && _lastBoardData.stocks && _lastBoardData.stocks.length > 0 && !futRes.is_premarket) {
+            _applyBoardRender(_lastBoardData);
+          }
+          return futRes;
+        }).catch(() => ({ stocks: [] }));
 
-        // Match exact oi-spurt-scanner.html sorting & data
-        const spurtList = (spurtRes.data || []).sort((a, b) => b.oi_change_pct - a.oi_change_pct);
-        const oiMap = {};
-        spurtList.forEach(d => { oiMap[d.symbol] = d.oi_change_pct; });
-        _lastOiMap = oiMap;
+        const pCross = fetch('/api/ema-crossovers').then(r => r.json()).then(crossRes => {
+          _lastConfMap = crossRes.crossovers || {};
+          applyCrossoverData(crossRes);
+          if (_lastBoardData && !_boardLoading && _lastBoardData.stocks && _lastBoardData.stocks.length > 0) {
+            _applyBoardRender(_lastBoardData);
+          }
+          return crossRes;
+        }).catch(() => ({ crossovers: {} }));
 
-        if (!boardRaw) {
+        const pSpurt = fetch('/api/oi/spurt?min_pct=0').then(r => r.json()).then(spurtRes => {
+          const spurtList = (spurtRes.data || []).sort((a, b) => b.oi_change_pct - a.oi_change_pct);
+          const oiMap = {};
+          spurtList.forEach(d => { oiMap[d.symbol] = d.oi_change_pct; });
+          _lastOiMap = oiMap;
           OI_SPURTS = buildOISpurts(spurtList);
           renderOIBoard();
           renderDockedOISpurt();
+          if (_lastBoardData && !_boardLoading && _lastBoardData.stocks && _lastBoardData.stocks.length > 0) {
+            _applyBoardRender(_lastBoardData);
+          }
+          return spurtRes;
+        }).catch(() => ({ data: [] }));
+
+        const boardRaw = await pBoard;
+        if (!boardRaw) {
           return;
         }
         const board = boardRaw;
 
-        const inPremarket = !!board.is_premarket || !!futRes.is_premarket || isPremarket();
+        const inPremarket = !!board.is_premarket || isPremarket();
         const isEod = !inPremarket && !isMarketOpen() && (!!board.is_eod_snapshot || (board.stocks && board.stocks.length > 0 && !board.status));
         _isEodMode = isEod;
         const noBoardStocks = !board.stocks || board.stocks.length === 0;
@@ -14174,6 +14222,7 @@
         if (isLoadingState && (inPremarket || board.status === 'loading' || STOCKS.length === 0)) {
           if (inPremarket || board.status === 'loading') {
             STOCKS = [];
+            _lastBoardData = null;
           }
           _boardLoading = true;
           _boardLoadingIsEod = isEod && !inPremarket;
@@ -14181,31 +14230,15 @@
           setStatusMode('loading', inPremarket ? '⏳ PRE-MARKET' : (isEod ? '📸 LOADING EOD…' : 'LOADING…'));
           updateCountsPill(board);
           renderBoard();
+          if (!inPremarket || isMarketOpen()) _scheduleColdRetry();
           return;
         }
 
+        if (_coldRetryTimer) { clearTimeout(_coldRetryTimer); _coldRetryTimer = null; }
         _boardLoading = false;
         _boardLoadingMsg = '';
         _boardLoadingIsEod = false;
-        STOCKS = mapBoardToStocks(board, confMap, futMap, oiMap);
-        OI_SPURTS = buildOISpurts(spurtList);
-
-        if (window.innerWidth <= 767 && typeof _activeMobileColIdx !== 'undefined' && _activeMobileColIdx !== 0) {
-          _pendingBoardRender = true;
-          // Fix #12: show badge on Board nav button when new data arrives
-          const _boardNavBtn = document.getElementById('mcn-0');
-          if (_boardNavBtn) _boardNavBtn.innerHTML = '📊 Board <span style="background:#ef4444;color:#fff;border-radius:8px;padding:0 4px;font-size:8px;margin-left:2px;vertical-align:middle;">NEW</span>';
-        } else {
-          _pendingBoardRender = false;
-          // Fix #3: schedule DOM write at next animation frame to avoid blocking touch events
-          requestAnimationFrame(() => { renderBoard(); });
-        }
-        /* renderHotZone removed */
-        renderOIBoard();
-        renderDockedOISpurt();
-        /* renderTicker removed */
-        updateCountsPill(board);
-        updateSessionStats(board, futMap);
+        _applyBoardRender(board);
 
         if (isEod) {
           setStatusMode('eod', `EOD SNAPSHOT · ${board.date || 'CLOSED'}`);

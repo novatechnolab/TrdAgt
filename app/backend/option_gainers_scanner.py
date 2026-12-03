@@ -330,7 +330,8 @@ def _fetch_open_premiums(kite, tokens):
                     open_premiums[t] = open_prem
         except Exception as e:
             logging.warning(f"[Gainers Scanner] Open premium fetch failed: {e}")
-        time.sleep(0.2)
+        if b + 500 < len(tokens):
+            time.sleep(1.0)
     return open_premiums
 
 
@@ -764,6 +765,7 @@ def _option_gainers_loop():
     opening_locked  = False     # True once opening layer is locked for the day
     last_reset_date = None
     last_poll_time  = 0
+    followup_pending = False
     eod_sent        = False
 
     while True:
@@ -779,11 +781,27 @@ def _option_gainers_loop():
                 open_premiums.clear()
                 opening_locked = False
                 last_poll_time = 0
+                followup_pending = False
                 eod_sent       = False
                 last_reset_date = today_date
                 logging.info(f"[Gainers Scanner] Daily board reset for {today_date}.")
 
             in_window = _is_active_window(now)
+
+            # ── Pre-Market SQLite NFO Warm (09:00–09:14, 0 Kite API calls) ───
+            if not in_window and nfo_cache is None:
+                from session_utils import is_premarket
+                if is_premarket():
+                    indices = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"}
+                    from db_instruments import get_cached_instruments
+                    nfo_cache = get_cached_instruments("NFO")
+                    if nfo_cache:
+                        underlying_names = {
+                            i["name"].upper() for i in nfo_cache
+                            if i.get("instrument_type") in ["CE", "PE"]
+                            and i.get("name") and i["name"].upper() not in indices
+                        }
+                        logging.info(f"[Gainers Scanner] Pre-market SQLite warm: {len(underlying_names)} F&O underlyings ready.")
 
             # ── One-Time NFO Cache + Opening Layer Lock (09:15 AM) ───────────
             if in_window and not opening_locked:
@@ -792,24 +810,25 @@ def _option_gainers_loop():
                     time.sleep(15)
                     continue
 
-                logging.info("[Gainers Scanner] Fetching NFO instrument cache and locking Opening layer...")
-                indices = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"}
-                from db_instruments import get_cached_instruments
-                nfo_cache = get_cached_instruments("NFO")
-                underlying_names = {
-                    i["name"].upper() for i in nfo_cache
-                    if i.get("instrument_type") in ["CE", "PE"]
-                    and i.get("name") and i["name"].upper() not in indices
-                }
+                if nfo_cache is None:
+                    logging.info("[Gainers Scanner] Fetching NFO instrument cache and locking Opening layer...")
+                    indices = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX"}
+                    from db_instruments import get_cached_instruments
+                    nfo_cache = get_cached_instruments("NFO")
+                    underlying_names = {
+                        i["name"].upper() for i in nfo_cache
+                        if i.get("instrument_type") in ["CE", "PE"]
+                        and i.get("name") and i["name"].upper() not in indices
+                    }
 
                 # Fetch opening spot prices
                 spot_prices = _fetch_spot_prices(kite, underlying_names)
 
-                # Build opening layer (ATM ± 2 OTM at 09:15 AM spot prices)
+                # Build opening layer (ATM ± 10 OTM at spot prices)
                 opening_contracts = _build_atm_otm2_contracts(nfo_cache, spot_prices, mode="opening")
                 if not opening_contracts:
-                    logging.warning("[Gainers Scanner] Opening layer discovery failed. Retrying in 30s.")
-                    time.sleep(30)
+                    logging.warning("[Gainers Scanner] Opening layer discovery failed. Retrying in 10s.")
+                    time.sleep(10)
                     continue
 
                 prev_close_spot = {sym: val for sym, val in _prev_close_cache.items() if val > 0}
@@ -825,12 +844,19 @@ def _option_gainers_loop():
                 open_premiums.update(prems)
 
                 opening_locked = True
-                # Sync raw board state — API will fetch live LTPs on each request
+                last_poll_time = time.time()   # avoid immediate duplicate _fetch_spot_prices pass
+                followup_pending = True        # catch contracts that had open=0 in first seconds
+                # Sync raw board state — API & WS emitter will use this immediately
                 _board_state["date"]            = today_date.strftime("%Y-%m-%d")
                 _board_state["last_discovery"]  = now.strftime("%Y-%m-%dT%H:%M:%S")
                 _board_state["total_tracked"]   = len(open_premiums)
                 _board_state["open_premiums"]   = dict(open_premiums)
                 _board_state["board_contracts"] = dict(board_contracts)
+                try:
+                    from ws_reta_tracker import ensure_ws_reta_started
+                    ensure_ws_reta_started(kite, sorted(underlying_names), spot_prices)
+                except Exception:
+                    pass
                 logging.info(
                     f"[Gainers Scanner] Opening layer locked: "
                     f"{len(opening_contracts)} contracts, "
@@ -846,9 +872,11 @@ def _option_gainers_loop():
                 eod_sent = True
                 logging.info("[Gainers Scanner] Session closed. EOD snapshot rebuild triggered.")
 
-            # ── 5-Minute Poll: Accumulate Running Layer ──────────────────────
+            # ── 5-Minute Poll (with 1 quick +60s catch-up pass after open lock) ──
             current_time = time.time()
-            if in_window and opening_locked and (current_time - last_poll_time >= POLL_INTERVAL):
+            poll_gap = 60 if followup_pending else POLL_INTERVAL
+            if in_window and opening_locked and (current_time - last_poll_time >= poll_gap):
+                followup_pending = False
                 kite = _get_kite()
                 if not kite:
                     logging.warning("[Gainers Scanner] Kite unavailable. Skipping poll.")
@@ -881,7 +909,10 @@ def _option_gainers_loop():
 
                     last_poll_time = current_time
 
-            time.sleep(30)
+            if now.hour == 9 and now.minute == 14 and now.second >= 45:
+                time.sleep(2)
+            else:
+                time.sleep(30)
 
         except Exception as e:
             logging.error(f"[Gainers Scanner] Exception in loop: {e}")

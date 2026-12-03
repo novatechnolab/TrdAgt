@@ -1380,6 +1380,26 @@ def start_kite_dependent_services(kite):
     # fires at boot when Kite connects, not just when the orchestrator route is hit)
     lazy_start_futures_spike_scanner()
 
+    # 7c. Auto-start PremGain, Premium Alerts & EMA Crossover scanners immediately at boot
+    # (saves the browser cold-start wait when starting before 09:15 or restarting mid-day)
+    try:
+        lazy_start_option_scanners()
+        lazy_start_option_gainers_alerts()
+        lazy_start_ema_crossover_scanner()
+    except Exception as _sc_err:
+        logging.warning(f"[STARTUP] Scanner auto-start skipped: {_sc_err}")
+
+    def _boot_live_prewarm():
+        try:
+            if is_market_hours():
+                with app.test_request_context('/api/futures-buildup'):
+                    futures_buildup_board()
+                _ensure_premgain_ws_emitter()
+        except Exception as _bw_err:
+            logging.debug(f"[STARTUP] Live pre-warm note: {_bw_err}")
+
+    threading.Thread(target=_boot_live_prewarm, daemon=True, name="BootLivePrewarm").start()
+
     # 8. Automated F&O Scanner
     try:
         logging.info("[STARTUP] Spawning F&O Breakout Scanner background loop (disabled)...")
@@ -12831,9 +12851,11 @@ def futures_buildup_board():
             buildup = _classify_fut_buildup(oi_chg_pct, fut_price_chg, symbol=symbol)
             cap     = _CAP_CATEGORY.get(symbol.upper(), "Small Cap")
 
-            # CE SC above ATM — only computed for SC/LB rows (others skipped for performance)
+            # CE SC above ATM — only computed for SC/LB rows; deferred on cold cache build for fast PremGain load
             ce_sc_above_atm = None
-            if buildup in ("Short Covering", "Long Buildup"):
+            with _fut_buildup_lock:
+                _fut_warm = _fut_buildup_cache.get("data") is not None
+            if _fut_warm and buildup in ("Short Covering", "Long Buildup"):
                 ce_sc_above_atm = _get_ce_sc_above_atm(symbol, spot_ltp, kite)
 
             # ── Market Profiler Bias & Book Depth (Exact SymbolProfiler Parity) ──
