@@ -187,58 +187,54 @@ def _seed_and_subscribe_worker(kite, symbols: list[str], spot_prices: dict[str, 
         cached = _load_baselines_from_db(today_str)
         missing = [t for t in all_tokens if t not in cached]
 
-        if missing and kite:
-            # One-time daily seed of prev_oi & prev_close via batched historical_data / quote
-            from_dt = datetime.datetime.now() - datetime.timedelta(days=5)
-            to_dt = datetime.datetime.now() - datetime.timedelta(days=1)
-            new_baselines: dict[int, dict] = {}
-            for idx, tok in enumerate(missing):
-                try:
-                    hist = kite.historical_data(tok, from_dt, to_dt, "day", oi=True)
-                    if hist:
-                        last_bar = hist[-1]
-                        new_baselines[tok] = {
-                            "prev_oi": int(last_bar.get("oi") or 0),
-                            "prev_close": float(last_bar.get("close") or 0.0),
-                        }
-                except Exception:
-                    pass
-                if idx % 2 == 1:
-                    time.sleep(0.35)
-            if new_baselines:
-                cached.update(new_baselines)
-                _save_baselines_to_db(today_str, new_baselines)
-
         with _lock:
             _baselines.update(cached)
             _seed_date = today_str
 
-        # Open up to 2 dedicated MODE_FULL WebSocket connections (within Kite's 3-conn limit)
-        from global_ticker import create_dedicated_ticker
+        # Seed missing prev_oi baselines progressively in background (chunks of 50)
+        if missing and kite:
+            threading.Thread(
+                target=_eod_baseline_bg_worker,
+                args=(kite, all_tokens, dict(spot_prices), today_str, cached),
+                daemon=True,
+                name="WSRetABaselineSeed",
+            ).start()
+
+        # Open up to 2 dedicated MODE_FULL WebSocket connections immediately (within Kite's 3-conn limit)
+        # so live RetA / H-Action ticks start populating without waiting 15+ mins for baseline seeding.
+        from kiteconnect import KiteTicker
         api_key = getattr(kite, "api_key", None)
         access_token = getattr(kite, "access_token", None)
-        if not api_key or not access_token:
-            return
+        if api_key and access_token:
+            chunks = [
+                all_tokens[i : i + _MAX_TOKENS_PER_WS]
+                for i in range(0, min(len(all_tokens), _MAX_TOKENS_PER_WS * 2), _MAX_TOKENS_PER_WS)
+            ]
+            new_tickers = []
+            for idx, chunk in enumerate(chunks):
+                try:
+                    kws = KiteTicker(api_key, access_token)
+                    kws.on_ticks = _on_ws_ticks
 
-        chunks = [
-            all_tokens[i : i + _MAX_TOKENS_PER_WS]
-            for i in range(0, min(len(all_tokens), _MAX_TOKENS_PER_WS * 2), _MAX_TOKENS_PER_WS)
-        ]
-        new_tickers = []
-        for idx, chunk in enumerate(chunks):
-            t_inst = create_dedicated_ticker(
-                name=f"WSRetA_{idx + 1}",
-                api_key=api_key,
-                access_token=access_token,
-                initial_tokens=chunk,
-                on_ticks_cb=_on_ws_ticks,
-                mode="FULL",
-            )
-            if t_inst:
-                new_tickers.append(t_inst)
-        with _lock:
-            _tickers = new_tickers
-        log.info(f"[WSRetA] Subscribed {sum(len(c) for c in chunks)} option tokens across {len(new_tickers)} WebSocket(s).")
+                    def _make_on_connect(toks, name):
+                        def _on_connect(ws, response):
+                            try:
+                                ws.subscribe(toks)
+                                ws.set_mode(ws.MODE_FULL, toks)
+                                log.info(f"[WSRetA] {name} subscribed {len(toks)} tokens in MODE_FULL.")
+                            except Exception as sub_exc:
+                                log.warning(f"[WSRetA] {name} subscribe failed: {sub_exc}")
+                        return _on_connect
+
+                    kws.on_connect = _make_on_connect(chunk, f"WSRetA_{idx + 1}")
+                    kws.on_error = lambda ws, code, reason, n=f"WSRetA_{idx + 1}": log.warning(f"[WSRetA] {n} error {code}: {reason}")
+                    kws.connect(threaded=True)
+                    new_tickers.append(kws)
+                except Exception as ws_exc:
+                    log.warning(f"[WSRetA] WSRetA_{idx + 1} start failed: {ws_exc}")
+            with _lock:
+                _tickers = new_tickers
+            log.info(f"[WSRetA] Started {len(new_tickers)} WebSocket(s) for {sum(len(c) for c in chunks)} option tokens.")
     except Exception as exc:
         log.warning(f"[WSRetA] Worker init failed: {exc}")
 
