@@ -710,19 +710,29 @@ def get_eod_snapshot():
             _eod_snapshot_cache["result"] = None
             _eod_snapshot_cache["ts"]     = 0.0
 
-    # Try loading from the expected file if it exists
-    if not _eod_snapshot_cache["result"] and os.path.exists(snapshot_path):
+    # Try loading from SQLite (authoritative) or JSON disk file if available
+    saved = None
+    if not _eod_snapshot_cache["result"]:
         try:
-            with open(snapshot_path, 'r') as f:
-                saved = json.load(f)
-            _eod_snapshot_cache["result"] = saved
-            _eod_snapshot_cache["ts"]     = now_ts
-            logging.info(f"[Gainers EOD] Loaded snapshot from disk ({snapshot_filename}).")
+            saved = get_gainers_snapshot_from_db(expected_date_str)
+            if saved:
+                logging.info(f"[Gainers EOD] Loaded snapshot from SQLite ({expected_date_str}).")
+        except Exception as ex:
+            logging.warning(f"[Gainers EOD] SQLite load failed: {ex}")
+        if not saved and os.path.exists(snapshot_path):
+            try:
+                with open(snapshot_path, 'r') as f:
+                    saved = json.load(f)
+                logging.info(f"[Gainers EOD] Loaded snapshot from disk ({snapshot_filename}).")
+            except Exception as ex:
+                logging.warning(f"[Gainers EOD] Disk load failed: {ex}")
 
-            # If the market for the expected date has closed, but the snapshot on disk
-            # was generated before market close (e.g. premarket or midday) or is empty,
-            # trigger a background rebuild so the user gets actual post-market data.
-            snap_time = _dt2.strptime(saved.get('last_updated', ''), '%Y-%m-%dT%H:%M:%S')
+    if saved:
+        _eod_snapshot_cache["result"] = saved
+        _eod_snapshot_cache["ts"]     = now_ts
+        try:
+            lu_str = str(saved.get('last_updated') or '')[:19]
+            snap_time = _dt2.strptime(lu_str, '%Y-%m-%dT%H:%M:%S') if lu_str else _now
             is_past_close = (_now.hour > 15 or (_now.hour == 15 and _now.minute >= 40))
             market_is_closed = (expected_date < _now.date()) or (expected_date == _now.date() and is_past_close)
             snap_is_pre_close = (snap_time.hour < 15 or (snap_time.hour == 15 and snap_time.minute < 40))
@@ -730,10 +740,9 @@ def get_eod_snapshot():
             if market_is_closed and (snap_is_pre_close or is_incomplete) and not _eod_snapshot_cache["running"]:
                 logging.info("[Gainers EOD] Saved snapshot is pre-close or empty for a closed market. Triggering background rebuild...")
                 threading.Thread(target=_run_eod_snapshot_bg, daemon=True).start()
-
-            return saved
         except Exception as ex:
-            logging.warning(f"[Gainers EOD] Disk load failed: {ex}")
+            logging.warning(f"[Gainers EOD] Snapshot freshness check failed: {ex}")
+        return saved
 
     is_past_close = (_now.hour > 15 or (_now.hour == 15 and _now.minute >= 40))
     market_is_closed = (expected_date < _now.date()) or (expected_date == _now.date() and is_past_close)

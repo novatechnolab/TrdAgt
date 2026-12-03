@@ -133,8 +133,8 @@ class AlertDispatchAgent(BaseAgent):
         last_time = self.symbol_last_alert.get(cooldown_key, 0.0)
         elapsed = now - last_time
 
-        # Cooldown duration: 120s (2m) per symbol for PremGain moves, default for predictions
-        cooldown_dur = 120.0 if is_premgain else self.cooldown_seconds
+        # Cooldown duration: 300s (5m) per symbol for PremGain Hot Panel moves, default for predictions
+        cooldown_dur = 300.0 if is_premgain else self.cooldown_seconds
 
         # Priority Escalation: High conviction prediction (>= 85%) bypasses cooldown
         bypass_cooldown = is_prediction and conviction >= 85
@@ -143,18 +143,6 @@ class AlertDispatchAgent(BaseAgent):
             self.alerts_suppressed_count += 1
             logger.debug(f"[{self.name}] Suppressed duplicate alert for {cooldown_key} (Cooldown active: {int(elapsed)}s < {int(cooldown_dur)}s)")
             return
-
-        # OI% Guard (PremGain → Telegram & Discord): suppress if abs(Stock OI% change) <= 5%.
-        # If oi_chg_pct is None (cache cold / data unavailable), alert is PASSED THROUGH — do not block.
-        if is_premgain:
-            oi_chg_pct = payload.get("oi_chg_pct")
-            if oi_chg_pct is not None and abs(float(oi_chg_pct)) <= 5.0:
-                self.alerts_suppressed_count += 1
-                logger.info(
-                    f"[{self.name}] ⏸️ OI% Guard suppressed {symbol} "
-                    f"(oi_chg_pct={oi_chg_pct:.1f}%, threshold=±5%)"
-                )
-                return
 
         # Record alert dispatch
         self.symbol_last_alert[cooldown_key] = now
@@ -264,10 +252,14 @@ class AlertDispatchAgent(BaseAgent):
         oi_chg = payload.get("oi_chg_pct")
         oi_str = f"{'+' if oi_chg > 0 else ''}{oi_chg:.1f}%" if oi_chg is not None else "—"
 
+        cpr_aligned = bool(payload.get("cpr_aligned"))
         if is_ce:
-            cpr_desc = f"Spot ₹{spot_ltp:.1f} ≥ Pivot ₹{piv:.1f}" if piv else "Spot ≥ Pivot"
-            if tc and spot_ltp >= tc:
-                cpr_desc += f" (Above TC ₹{tc:.1f})"
+            if cpr_aligned and tc:
+                cpr_desc = f"✅ Spot ₹{spot_ltp:.1f} ≥ TC ₹{float(tc):.1f}"
+            elif tc or piv:
+                cpr_desc = f"⚠️ Spot ₹{spot_ltp:.1f} (TC ₹{float(tc or 0):.1f} / PIV ₹{float(piv or 0):.1f})"
+            else:
+                cpr_desc = "— CPR Pending"
             if pdh and spot_ltp >= float(pdh):
                 day_lvl_desc = f"Spot ₹{spot_ltp:.1f} ≥ PDH ₹{float(pdh):.1f} (PDH: Y)"
             elif pdh:
@@ -275,7 +267,12 @@ class AlertDispatchAgent(BaseAgent):
             else:
                 day_lvl_desc = "PDH: —"
         else:
-            cpr_desc = f"Spot ₹{spot_ltp:.1f} < BC ₹{bc:.1f}" if bc else "Spot < BC"
+            if cpr_aligned and bc:
+                cpr_desc = f"✅ Spot ₹{spot_ltp:.1f} < BC ₹{float(bc):.1f}"
+            elif bc or piv:
+                cpr_desc = f"⚠️ Spot ₹{spot_ltp:.1f} (BC ₹{float(bc or 0):.1f} / PIV ₹{float(piv or 0):.1f})"
+            else:
+                cpr_desc = "— CPR Pending"
             if pdl and spot_ltp <= float(pdl):
                 day_lvl_desc = f"Spot ₹{spot_ltp:.1f} ≤ PDL ₹{float(pdl):.1f} (PDL: Y)"
             elif pdl:
@@ -292,7 +289,7 @@ class AlertDispatchAgent(BaseAgent):
             f"*Spot Price:* `₹{spot_ltp:.2f}` ({'+' if spot_spike >= 0 else ''}{spot_spike:.2f}% in 3m)",
             f"*Future Buildup:* `{fut_buildup}` | *Stock OI:* `{oi_str}`",
             f"*Day Level:* `{day_lvl_desc}`",
-            f"*CPR Confluence:* ✅ `{cpr_desc}`",
+            f"*CPR Confluence:* `{cpr_desc}`",
             f"━━━━━━━━━━━━━━━━━━━━",
             f"*Time:* `{payload.get('time', time.strftime('%H:%M:%S'))} IST`",
         ]

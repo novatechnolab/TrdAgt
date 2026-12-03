@@ -760,6 +760,10 @@ def _check_cpr_confluence(alert):
     return is_aligned, cpr
 
 
+_OUTWARD_COOLDOWN_SEC = 300.0
+_outward_last_sent = {}  # symbol -> timestamp for fallback 5m per-symbol cooldown
+
+
 def _push_alert(alert):
     global _seq
     with _lock:
@@ -778,59 +782,63 @@ def _push_alert(alert):
         alert["spot_spike_pct"],
     )
 
-    # ── CPR Confluence Filter for Outward Dispatch (Telegram & Discord) ────────
+    # ── Enrich & Outward Dispatch (Telegram & Discord, 5m per-symbol cooldown) ──
     try:
         is_aligned, cpr = _check_cpr_confluence(alert)
-        if is_aligned:
+        if cpr:
             alert["cpr_pivot"] = cpr.get("pivot")
             alert["cpr_bc"] = cpr.get("bc")
             alert["cpr_tc"] = cpr.get("tc")
             alert["pdh"] = cpr.get("pdh")
             alert["pdl"] = cpr.get("pdl")
-            alert["cpr_aligned"] = True
+        alert["cpr_aligned"] = bool(is_aligned)
 
-            # Enrich with near-month futures buildup and stock OI% change
-            buildup_label, oi_chg = _get_stock_buildup_and_oi(alert.get("symbol"))
-            alert["futures_buildup"] = buildup_label
-            alert["oi_chg_pct"] = oi_chg
+        # Enrich with near-month futures buildup and stock OI% change
+        buildup_label, oi_chg = _get_stock_buildup_and_oi(alert.get("symbol"))
+        alert["futures_buildup"] = buildup_label
+        alert["oi_chg_pct"] = oi_chg
 
-            # Publish to agentic orchestrator message bus for AlertDispatchAgent
-            dispatched = False
+        # Publish to agentic orchestrator message bus for AlertDispatchAgent (handles 5m cooldown)
+        dispatched = False
+        try:
+            from server import get_agentic_orchestrator
+            orch = get_agentic_orchestrator()
+            if orch and getattr(orch, "bus", None):
+                orch.bus.publish(
+                    topic=f"alerts/premgain/{alert['symbol']}",
+                    payload=alert,
+                    sender="option_gainers_alerts",
+                )
+                dispatched = True
+                logger.info("[Premium Alerts] 🚀 Dispatched Hot Panel alert to bus: %s %s %s (CPR=%s, Spot=%.2f)",
+                            alert["symbol"], alert["strike"], alert["opt_type"], alert["cpr_aligned"], alert.get("spot", 0.0))
+        except Exception as orch_err:
+            logger.debug("[Premium Alerts] Orchestrator bus publish skipped: %s", orch_err)
+
+        # Fallback if orchestrator bus was not active (respects market hours & 5m per-symbol cooldown)
+        if not dispatched and is_market_hours():
+            sym_key = (alert.get("symbol") or "").upper()
+            now_ts = time.time()
+            with _lock:
+                last_ts = _outward_last_sent.get(sym_key, 0.0)
+                if now_ts - last_ts < _OUTWARD_COOLDOWN_SEC:
+                    return
+                _outward_last_sent[sym_key] = now_ts
             try:
-                from server import get_agentic_orchestrator
-                orch = get_agentic_orchestrator()
-                if orch and getattr(orch, "bus", None):
-                    orch.bus.publish(
-                        topic=f"alerts/premgain/{alert['symbol']}",
-                        payload=alert,
-                        sender="option_gainers_alerts",
-                    )
-                    dispatched = True
-                    logger.info("[Premium Alerts] 🚀 Dispatched CPR-aligned alert to bus: %s %s %s (Spot: %.2f)",
-                                alert["symbol"], alert["strike"], alert["opt_type"], alert.get("spot", 0.0))
-            except Exception as orch_err:
-                logger.debug("[Premium Alerts] Orchestrator bus publish skipped: %s", orch_err)
-
-            # Fallback if orchestrator bus was not active
-            if not dispatched:
-                try:
-                    from server import _send_telegram_message, _telegram_configured
-                    if _telegram_configured():
-                        try:
-                            from agents.alert_dispatch_agent import AlertDispatchAgent
-                        except ImportError:
-                            from app.backend.agents.alert_dispatch_agent import AlertDispatchAgent
-                        msg_text = AlertDispatchAgent._format_premgain_message_static(alert)
-                        _send_telegram_message(msg_text)
-                        logger.info("[Premium Alerts] 🚀 Dispatched CPR-aligned alert via direct server utility: %s %s %s",
-                                    alert["symbol"], alert["strike"], alert["opt_type"])
-                except Exception as fallback_err:
-                    logger.warning("[Premium Alerts] Fallback dispatch failed: %s", fallback_err)
-        else:
-            logger.debug("[Premium Alerts] Suppressed non-CPR-aligned alert from Telegram/Discord: %s %s %s (Spot: %.2f)",
-                         alert.get("symbol"), alert.get("strike"), alert.get("opt_type"), alert.get("spot", 0.0))
+                from server import _send_telegram_message, _telegram_configured
+                if _telegram_configured():
+                    try:
+                        from agents.alert_dispatch_agent import AlertDispatchAgent
+                    except ImportError:
+                        from app.backend.agents.alert_dispatch_agent import AlertDispatchAgent
+                    msg_text = AlertDispatchAgent._format_premgain_message_static(alert)
+                    threading.Thread(target=_send_telegram_message, args=(msg_text,), daemon=True).start()
+                    logger.info("[Premium Alerts] 🚀 Dispatched Hot Panel alert via direct utility (Telegram+Discord): %s %s %s",
+                                alert["symbol"], alert["strike"], alert["opt_type"])
+            except Exception as fallback_err:
+                logger.warning("[Premium Alerts] Fallback dispatch failed: %s", fallback_err)
     except Exception as exc:
-        logger.warning("[Premium Alerts] Error in CPR confluence dispatch: %s", exc)
+        logger.warning("[Premium Alerts] Error in Hot Panel dispatch: %s", exc)
 
 
 def _set_error(message):

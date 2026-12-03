@@ -5251,25 +5251,52 @@ def option_gainers_board():
                     ema_state_eod = get_ema_crossover_state().get("crossovers", {})
                     dxcnt_map_eod = get_daily_dxcnt_map()
                     eod_reta_map = {}
-                    try:
-                        from ws_reta_tracker import ensure_eod_reta_populated, get_reta_map
-                        kite_eod = get_kite()
-                        eod_syms = [s["symbol"] for s in snapshot.get("stocks", []) if s.get("symbol")]
-                        eod_spots = {
-                            s["symbol"]: float(s.get("spot_ltp") or (s.get("contracts") or [{}])[0].get("spot") or 0.0)
-                            for s in snapshot.get("stocks", []) if s.get("symbol")
-                        }
-                        if not any(eod_spots.values()) and kite_eod:
-                            sq_eod = kite_eod.quote([f"NSE:{sym}" for sym in eod_syms])
-                            for ex_s, qd in sq_eod.items():
-                                eod_spots[ex_s.split(":")[-1]] = float(qd.get("last_price") or 0.0)
-                        ensure_eod_reta_populated(kite_eod, eod_syms, eod_spots)
-                        eod_reta_map = get_reta_map(eod_spots)
-                    except Exception as _re:
-                        logging.warning(f"[EOD RetA] {_re}")
+                    _needs_eod_reta = any(
+                        (not s.get("ret_action"))
+                        or (not s.get("h_action"))
+                        or ("STRONG " in str(s.get("h_action") or ""))
+                        or ("SHORT COVERING" in str(s.get("h_action") or ""))
+                        or (str(s.get("h_action") or "") in ("NO ENTRY", "WAIT — Consolidation", "IGNORE"))
+                        for s in snapshot.get("stocks", [])
+                    )
+                    if _needs_eod_reta:
+                        try:
+                            from ws_reta_tracker import ensure_eod_reta_populated, get_reta_map
+                            kite_eod = get_kite()
+                            eod_syms = [s["symbol"] for s in snapshot.get("stocks", []) if s.get("symbol")]
+                            eod_spots = {
+                                s["symbol"]: float(s.get("spot_ltp") or (s.get("contracts") or [{}])[0].get("spot") or 0.0)
+                                for s in snapshot.get("stocks", []) if s.get("symbol")
+                            }
+                            if not any(eod_spots.values()) and kite_eod:
+                                sq_eod = kite_eod.quote([f"NSE:{sym}" for sym in eod_syms])
+                                for ex_s, qd in sq_eod.items():
+                                    eod_spots[ex_s.split(":")[-1]] = float(qd.get("last_price") or 0.0)
+                            ensure_eod_reta_populated(kite_eod, eod_syms, eod_spots)
+                            eod_gaps = {s["symbol"]: float(s.get("gap_pct") or 0.0) for s in snapshot.get("stocks", []) if s.get("symbol")}
+                            eod_prev = {}
+                            for s in snapshot.get("stocks", []):
+                                sym_k = s.get("symbol")
+                                sp = float(eod_spots.get(sym_k) or 0.0)
+                                chg = s.get("spot_change_pct")
+                                if sym_k and sp > 0 and chg is not None and (100.0 + float(chg)) != 0:
+                                    eod_prev[sym_k] = sp / (1.0 + float(chg) / 100.0)
+                            eod_fut_map = {}
+                            try:
+                                fut_snap = _get_fut_buildup_db_snapshot() or {}
+                                for fs in fut_snap.get("stocks", []):
+                                    if fs.get("symbol"):
+                                        eod_fut_map[fs["symbol"]] = fs
+                            except Exception:
+                                pass
+                            eod_reta_map = get_reta_map(eod_spots, eod_prev, eod_gaps, eod_fut_map)
+                        except Exception as _re:
+                            logging.warning(f"[EOD RetA] {_re}")
                     updated_reta = False
                     for s in snapshot.get("stocks", []):
-                        if not s.get("ret_action") and s["symbol"] in eod_reta_map:
+                        cur_h = str(s.get("h_action") or "")
+                        stale_fmt = ("STRONG " in cur_h) or ("SHORT COVERING" in cur_h) or (cur_h in ("NO ENTRY", "WAIT — Consolidation", "IGNORE"))
+                        if s["symbol"] in eod_reta_map and (not s.get("ret_action") or not cur_h or stale_fmt):
                             s["ret_action"] = eod_reta_map[s["symbol"]].get("ret_action", "")
                             s["h_action"] = eod_reta_map[s["symbol"]].get("h_action", "")
                             updated_reta = True
@@ -5302,6 +5329,8 @@ def option_gainers_board():
                     "stocks": [], "total_tracked": 0, "total_positive": 0,
                     "n_stocks": 0, "last_updated": None, "date": state.get("date"),
                     "status": "loading",
+                    "is_premarket": True,
+                    "is_eod_snapshot": False,
                     "message": "Pre-market: board initializing for today's session"
                 })
 
@@ -5309,46 +5338,103 @@ def option_gainers_board():
         if not kite:
             return jsonify({"error": "Kite session unavailable", "stocks": []}), 503
 
-        # ── Fetch LIVE LTPs for all board tokens ──────────────────────────────
-        tokens = list(open_premiums.keys())
-        ltps = {}
-        for b in range(0, len(tokens), 500):
-            batch = tokens[b:b+500]
+        _ensure_premgain_ws_emitter()
+        payload = _build_premgain_live_payload(kite=kite, allow_rest=True)
+        return jsonify(payload)
+
+    except Exception as e:
+        logging.error(f"[Gainers API] Exception: {e}")
+        return jsonify({"error": str(e), "stocks": [], "last_updated": None}), 500
+
+
+# ── PremGain WebSocket Spot Cache + Live Socket.IO Emitter ───────────────────
+_premgain_ws_lock = threading.Lock()
+_premgain_spot_ticks = {}       # token (int) -> {"ltp": float, "open": float, "ohlc_close": float, "vol": int}
+_premgain_sym_to_token = {}     # symbol (str) -> token (int)
+_premgain_registered_tokens = set()
+_premgain_spot_last_ts = 0.0
+_premgain_emitter_started = False
+
+
+def _on_premgain_spot_ticks(ws, ticks):
+    global _premgain_spot_last_ts
+    if not ticks:
+        return
+    with _premgain_ws_lock:
+        for t in ticks:
+            tok = t.get("instrument_token")
+            if tok is None:
+                continue
+            ohlc = t.get("ohlc") or {}
+            _premgain_spot_ticks[int(tok)] = {
+                "ltp": float(t.get("last_price") or 0.0),
+                "open": float(ohlc.get("open") or 0.0),
+                "ohlc_close": float(ohlc.get("close") or 0.0),
+                "vol": int(t.get("volume_traded") or t.get("volume") or 0),
+            }
+        _premgain_spot_last_ts = time.time()
+
+
+def _ensure_premgain_spot_ws(sym_token_map):
+    if not sym_token_map:
+        return
+    with _premgain_ws_lock:
+        _premgain_sym_to_token.update({str(k): int(v) for k, v in sym_token_map.items() if v})
+        all_spot_tokens = set(_premgain_sym_to_token.values())
+        if not all_spot_tokens or all_spot_tokens == _premgain_registered_tokens:
+            return
+        _premgain_registered_tokens.clear()
+        _premgain_registered_tokens.update(all_spot_tokens)
+    try:
+        from global_ticker import get_global_ticker_manager
+        gtm = get_global_ticker_manager()
+        gtm.register("premgain_spot", _on_premgain_spot_ticks, list(all_spot_tokens), mode="FULL")
+    except Exception as exc:
+        logging.warning(f"[PremGainWS] Spot GTM register failed: {exc}")
+
+
+def _build_premgain_live_payload(kite=None, allow_rest=True):
+    from option_gainers_scanner import get_board_state, _prev_close_cache, ensure_avg_volume_warm, get_avg_volume
+    from oi_spurt_routes import EXCHANGE_MAP
+    from ema_crossover_scanner import get_ema_crossover_state, get_daily_dxcnt_map
+    from session_utils import now_ist, is_market_hours
+
+    state = get_board_state()
+    open_premiums = state.get("open_premiums", {})
+    board_contracts = state.get("board_contracts", {})
+    inst_holding_map = get_inst_holding_map()
+    _in_market = is_market_hours()
+
+    tokens = list(open_premiums.keys())
+    ltps = {}
+    try:
+        from ws_reta_tracker import get_ws_ltp_map, subscribe_extra_tokens
+        subscribe_extra_tokens(tokens)
+        ltps = get_ws_ltp_map(tokens)
+    except Exception:
+        pass
+
+    missing_opt_tokens = [t for t in tokens if int(t) not in ltps]
+    if allow_rest and kite and missing_opt_tokens:
+        for b in range(0, len(missing_opt_tokens), 500):
+            batch = missing_opt_tokens[b:b+500]
             try:
                 quotes = kite.quote(batch)
                 for token_key, q in quotes.items():
                     t = int(token_key)
                     ltp = q.get("last_price", 0) or 0
-                    if ltp > 0:          # vol > 0 removed: volume is 0 at market open for all options
+                    if ltp > 0:
                         ltps[t] = ltp
             except Exception as e:
                 logging.warning(f"[Gainers API] LTP batch failed: {e}")
 
-        # ── Compute % gains, keep positives ───────────────────────────────────
-        results = []
-        for token, open_prem in open_premiums.items():
-            ltp = ltps.get(token)
-            info = board_contracts.get(token)
-            if not info:
-                continue
-            if not ltp:
-                # No live tick yet — include contract as stale at 0% gain so
-                # it remains visible in the premium expansion panel.
-                results.append({
-                    "token":     int(token),
-                    "symbol":    info["symbol"],
-                    "opt_type":  info["opt_type"],
-                    "strike":    info["strike"],
-                    "is_opening": info["is_opening"],
-                    "open_prem": round(open_prem, 2),
-                    "ltp":       round(open_prem, 2),  # use open as best guess
-                    "gain_pct":  0.0,
-                    "ltp_stale": True,
-                })
-                continue
-            gain_pct = ((ltp - open_prem) / open_prem) * 100
-            if gain_pct <= 0:
-                continue
+    results = []
+    for token, open_prem in open_premiums.items():
+        ltp = ltps.get(int(token))
+        info = board_contracts.get(token)
+        if not info:
+            continue
+        if not ltp:
             results.append({
                 "token":      int(token),
                 "symbol":     info["symbol"],
@@ -5356,52 +5442,88 @@ def option_gainers_board():
                 "strike":     info["strike"],
                 "is_opening": info["is_opening"],
                 "open_prem":  round(open_prem, 2),
-                "ltp":        round(ltp, 2),
-                "gain_pct":   round(gain_pct, 2),
-                "ltp_stale":  False,
+                "ltp":        round(open_prem, 2),
+                "gain_pct":   0.0,
+                "ltp_stale":  True,
             })
+            continue
+        gain_pct = ((ltp - open_prem) / open_prem) * 100
+        if gain_pct <= 0:
+            continue
+        results.append({
+            "token":      int(token),
+            "symbol":     info["symbol"],
+            "opt_type":   info["opt_type"],
+            "strike":     info["strike"],
+            "is_opening": info["is_opening"],
+            "open_prem":  round(open_prem, 2),
+            "ltp":        round(ltp, 2),
+            "gain_pct":   round(gain_pct, 2),
+            "ltp_stale":  False,
+        })
 
-        # ── Group by stock, rank by best gain ─────────────────────────────────
-        by_symbol = {}
-        for r in results:
-            by_symbol.setdefault(r["symbol"], []).append(r)
+    by_symbol = {}
+    for r in results:
+        by_symbol.setdefault(r["symbol"], []).append(r)
 
-        ranked_stocks = sorted(
-            by_symbol.items(),
-            key=lambda kv: max(r["gain_pct"] for r in kv[1]),
-            reverse=True
-        )
+    ranked_stocks = sorted(
+        by_symbol.items(),
+        key=lambda kv: max(r["gain_pct"] for r in kv[1]),
+        reverse=True,
+    )
 
-        from session_utils import now_ist
-        now_str = now_ist().strftime("%Y-%m-%dT%H:%M:%S")
+    now_str = now_ist().strftime("%Y-%m-%dT%H:%M:%S")
+    unique_symbols = list({sym for sym, _ in ranked_stocks})
+    spot_change_map = {}
+    spot_ltp_map = {}
+    gap_map = {}
+    volume_map = {}
+    token_map = {}
 
-        # ── Fetch spot % change + volume for RVOL (one batch call, already needed) ──
-        from oi_spurt_routes import EXCHANGE_MAP
-        unique_symbols = list({sym for sym, _ in ranked_stocks})
-        spot_change_map = {}
-        spot_ltp_map    = {}
-        gap_map         = {}
-        volume_map      = {}   # {symbol: current_intraday_volume}
-        token_map       = {}   # {symbol: instrument_token} — for RVOL warm (no extra call)
+    with _premgain_ws_lock:
+        sym_tok_snap = dict(_premgain_sym_to_token)
+        spot_ticks_snap = dict(_premgain_spot_ticks)
+
+    missing_spot_syms = []
+    for sym in unique_symbols:
+        tok = sym_tok_snap.get(sym)
+        st = spot_ticks_snap.get(tok) if tok else None
+        if st and st.get("ltp", 0) > 0:
+            ltp = st["ltp"]
+            open_px = st.get("open", 0) or 0
+            ohlc_close = st.get("ohlc_close", 0) or 0
+            vol = st.get("vol", 0) or 0
+            if _in_market and ohlc_close > 0:
+                _prev_close_cache[sym] = ohlc_close
+            prev = _prev_close_cache.get(sym) or ohlc_close or 0
+            if prev > 0:
+                spot_change_map[sym] = round(((ltp - prev) / prev) * 100, 2)
+                gap_map[sym] = round(((open_px - prev) / prev) * 100, 2)
+            else:
+                gap_map[sym] = 0.0
+            if vol > 0:
+                volume_map[sym] = vol
+            token_map[sym] = tok
+            spot_ltp_map[sym] = ltp
+        else:
+            missing_spot_syms.append(sym)
+
+    if allow_rest and kite and missing_spot_syms:
         try:
-            spot_queries = [EXCHANGE_MAP.get(s, f"NSE:{s}") for s in unique_symbols]
+            spot_queries = [EXCHANGE_MAP.get(s, f"NSE:{s}") for s in missing_spot_syms]
             sq = kite.quote(spot_queries)
-            from option_gainers_scanner import _prev_close_cache
+            discovered_tokens = {}
             for exch_sym, d in sq.items():
-                sym   = exch_sym.split(":")[-1]
-                ltp   = d.get("last_price", 0) or 0
-                ohlc  = d.get("ohlc") or {}
+                sym = exch_sym.split(":")[-1]
+                ltp = d.get("last_price", 0) or 0
+                ohlc = d.get("ohlc") or {}
                 open_px = ohlc.get("open") or 0
-                vol   = d.get("volume", 0) or 0
+                vol = d.get("volume", 0) or 0
                 token = d.get("instrument_token")
-
-                # During market hours, ohlc.close is yesterday's close —
-                # populate the cache so EOD snapshot and future calls use correct prev_close.
                 if _in_market:
                     ohlc_close = ohlc.get("close", 0) or 0
                     if ohlc_close > 0:
                         _prev_close_cache[sym] = ohlc_close
-
                 prev = _prev_close_cache.get(sym) or ohlc.get("close") or 0
                 if prev > 0 and ltp > 0:
                     spot_change_map[sym] = round(((ltp - prev) / prev) * 100, 2)
@@ -5412,76 +5534,108 @@ def option_gainers_board():
                     volume_map[sym] = vol
                 if token:
                     token_map[sym] = token
+                    discovered_tokens[sym] = int(token)
                 if ltp > 0:
                     spot_ltp_map[sym] = ltp
+            if discovered_tokens:
+                _ensure_premgain_spot_ws(discovered_tokens)
         except Exception as e:
             logging.warning(f"[Gainers API] Spot change fetch failed: {e}")
 
-        # ── RVOL — Relative Volume vs 20-day avg at same time of day ──────────
-        # Non-blocking warm (background thread, once per day, ~30s one-time cost)
-        from option_gainers_scanner import ensure_avg_volume_warm, get_avg_volume
+    if kite and token_map:
         ensure_avg_volume_warm(kite, token_map)
 
-        rvol_map = {}
-        _now_ist  = now_ist()
-        _elapsed  = (_now_ist.hour - 9) * 60 + _now_ist.minute - 15  # minutes since 09:15
-        if _elapsed > 0:
-            for sym, curr_vol in volume_map.items():
-                avg_vol = get_avg_volume(sym)
-                if avg_vol and avg_vol > 0:
-                    expected = avg_vol * (_elapsed / 375.0)
-                    if expected > 0:
-                        rvol_map[sym] = round(curr_vol / expected, 1)
+    rvol_map = {}
+    _now_ist = now_ist()
+    _elapsed = (_now_ist.hour - 9) * 60 + _now_ist.minute - 15
+    if _elapsed > 0:
+        for sym, curr_vol in volume_map.items():
+            avg_vol = get_avg_volume(sym)
+            if avg_vol and avg_vol > 0:
+                expected = avg_vol * (_elapsed / 375.0)
+                if expected > 0:
+                    rvol_map[sym] = round(curr_vol / expected, 1)
 
-        # Get the cached crossover state and daily DXCNT map for this symbol
-        from ema_crossover_scanner import get_ema_crossover_state, get_daily_dxcnt_map
-        ema_state = get_ema_crossover_state().get("crossovers", {})
-        dxcnt_map = get_daily_dxcnt_map()
+    ema_state = get_ema_crossover_state().get("crossovers", {})
+    dxcnt_map = get_daily_dxcnt_map()
 
-        reta_map = {}
-        try:
-            from ws_reta_tracker import ensure_ws_reta_started, get_reta_map
+    reta_map = {}
+    try:
+        from ws_reta_tracker import ensure_ws_reta_started, get_reta_map
+        if kite:
             ensure_ws_reta_started(kite, unique_symbols, spot_ltp_map)
-            reta_map = get_reta_map(spot_ltp_map, _prev_close_cache, gap_map)
-        except Exception:
-            pass
+        reta_map = get_reta_map(spot_ltp_map, _prev_close_cache, gap_map)
+    except Exception:
+        pass
 
-        stocks_out = [
-            {
-                "symbol":          sym,
-                "best_gain":       round(max(r["gain_pct"] for r in contracts), 2),
-                "spot_change_pct": spot_change_map.get(sym),
-                "ret_action":      reta_map.get(sym, {}).get("ret_action", ""),
-                "h_action":        reta_map.get(sym, {}).get("h_action", ""),
-                "gap_pct":         gap_map.get(sym, 0.0),
-                "rvol_ratio":      rvol_map.get(sym),
-                "linearity_score": ema_state.get(sym, {}).get("linearity_score", 0.0),
-                "net_movement":    ema_state.get(sym, {}).get("net_movement", 0.0),
-                "dxcnt":           dxcnt_map.get(sym, 0),
-                "inst_holding":    inst_holding_map.get(sym, 0.0),
-                "ema9_hold":       ema_state.get(sym, {}).get("ema9_hold"),
-                "ema9_hold_minutes": ema_state.get(sym, {}).get("ema9_hold_minutes", 0),
-                "fh_spurt_ratio":      ema_state.get(sym, {}).get("fh_spurt_ratio"),
-                "fh_cumulative_ratio": ema_state.get(sym, {}).get("fh_cumulative_ratio"),
-                "fh_spurt_tag":        ema_state.get(sym, {}).get("fh_spurt_tag"),
-                # ascending within stock (lowest → highest — crescendo)
-                "contracts":       sorted(contracts, key=lambda x: x["gain_pct"]),
-            }
-            for sym, contracts in ranked_stocks
-        ]
+    stocks_out = [
+        {
+            "symbol":              sym,
+            "best_gain":           round(max(r["gain_pct"] for r in contracts), 2),
+            "spot_change_pct":     spot_change_map.get(sym),
+            "spot_ltp":            spot_ltp_map.get(sym),
+            "ret_action":          reta_map.get(sym, {}).get("ret_action", ""),
+            "h_action":            reta_map.get(sym, {}).get("h_action", ""),
+            "gap_pct":             gap_map.get(sym, 0.0),
+            "rvol_ratio":          rvol_map.get(sym),
+            "linearity_score":     ema_state.get(sym, {}).get("linearity_score", 0.0),
+            "net_movement":        ema_state.get(sym, {}).get("net_movement", 0.0),
+            "dxcnt":               dxcnt_map.get(sym, 0),
+            "inst_holding":        inst_holding_map.get(sym, 0.0),
+            "ema9_hold":           ema_state.get(sym, {}).get("ema9_hold"),
+            "ema9_hold_minutes":   ema_state.get(sym, {}).get("ema9_hold_minutes", 0),
+            "fh_spurt_ratio":      ema_state.get(sym, {}).get("fh_spurt_ratio"),
+            "fh_cumulative_ratio": ema_state.get(sym, {}).get("fh_cumulative_ratio"),
+            "fh_spurt_tag":        ema_state.get(sym, {}).get("fh_spurt_tag"),
+            "contracts":           sorted(contracts, key=lambda x: x["gain_pct"]),
+        }
+        for sym, contracts in ranked_stocks
+    ]
 
-        return jsonify({
-            "stocks":         stocks_out,
-            "total_tracked":  len(open_premiums),
-            "total_positive": len(results),
-            "n_stocks":       len(ranked_stocks),
-            "last_updated":   now_str,
-            "date":           state.get("date"),
-        })
+    return {
+        "stocks":         stocks_out,
+        "total_tracked":  len(open_premiums),
+        "total_positive": len(results),
+        "n_stocks":       len(ranked_stocks),
+        "last_updated":   now_str,
+        "date":           state.get("date"),
+        "ws_live":        len(missing_opt_tokens) == 0 and len(missing_spot_syms) == 0 and len(stocks_out) > 0,
+    }
 
-    except Exception as e:
-        logging.error(f"[Gainers API] Exception: {e}")
-        return jsonify({"error": str(e), "stocks": [], "last_updated": None}), 500
+
+def _premgain_ws_emitter_loop():
+    last_emitted_ts = 0.0
+    while True:
+        time.sleep(1.2)
+        try:
+            from session_utils import is_market_hours
+            if not is_market_hours():
+                continue
+            from ws_reta_tracker import get_last_tick_ts
+            latest_ts = max(get_last_tick_ts(), _premgain_spot_last_ts)
+            if latest_ts <= last_emitted_ts:
+                continue
+            from option_gainers_scanner import get_board_state
+            st = get_board_state()
+            if not st.get("open_premiums"):
+                continue
+            kite = get_kite()
+            with app.app_context():
+                payload = _build_premgain_live_payload(kite=kite, allow_rest=False)
+            if payload.get("stocks"):
+                socketio.emit("premgain_tick", payload)
+                last_emitted_ts = latest_ts
+        except Exception as exc:
+            logging.debug(f"[PremGainWSEmitter] loop error: {exc}")
+
+
+def _ensure_premgain_ws_emitter():
+    global _premgain_emitter_started
+    with _premgain_ws_lock:
+        if _premgain_emitter_started:
+            return
+        _premgain_emitter_started = True
+    threading.Thread(target=_premgain_ws_emitter_loop, daemon=True, name="PremGainWSEmitter").start()
 
 
 @app.route('/api/option-gainers/timeline')
@@ -11694,8 +11848,6 @@ def _analyze_res_quarterly(symbol, data, est_pat_consensus=None, guidance=None, 
         reasons.append("[T1] Mgmt guidance cut \u2014 forward model downgrade risk")
     elif guidance == "UP":
         score += 2
-        reasons.append("[T1] Mgmt guidance raised \u2014 earnings upgrade cycle")
-
     # TIER 2A — Revenue YoY (preferred over QoQ — strips seasonality)
     if rev_yoy is not None:
         if rev_yoy >= 15:
@@ -12424,6 +12576,18 @@ def futures_buildup_board():
     Calculates Spot % Move, Future % Move, Future LTP, OI % Change, and Buildup classification.
     Zero Kite API calls: reuses in-memory KiteDataAgent cache and persists snapshots to SQLite.
     """
+    if is_premarket():
+        with _fut_buildup_lock:
+            _fut_buildup_cache["data"] = None
+            _fut_buildup_cache["ts"]   = 0.0
+        return jsonify({
+            "stocks": [],
+            "status": "premarket",
+            "is_premarket": True,
+            "is_eod_snapshot": False,
+            "message": "Pre-market: waiting for 09:15 IST live open",
+        })
+
     # Serve from cache if fresh (dynamically enrich any newly ready chain signals)
     with _fut_buildup_lock:
         cached = _fut_buildup_cache.get("data")

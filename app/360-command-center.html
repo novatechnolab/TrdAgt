@@ -8911,15 +8911,24 @@
           const isCE = /\bCE\b/.test(up);
           const isPE = /\bPE\b/.test(up);
           const isNoEntry = up.includes('NO ENTRY');
-          const isWait = up.includes('WAIT');
-          const clr = isCE ? '#22c55e' : (isPE ? '#ef4444' : (isWait ? '#f59e0b' : '#94a3b8'));
-          const bg = isCE ? 'rgba(34,197,94,0.12)' : (isPE ? 'rgba(239,68,68,0.12)' : (isWait ? 'rgba(245,158,11,0.12)' : 'rgba(148,163,184,0.1)'));
-          const shortH = up.includes('STRONG CE') ? '★★★★★ CE'
-            : up.includes('STRONG PE') ? '★★★★★ PE'
-            : up.includes('SHORT COVERING CE') ? '★★★★ SC CE'
-            : up.includes('SHORT COVERING PE') ? '★★★★ SC PE'
+          const isWait = up.includes('WAIT') || up.includes('CONSOLIDATION') || up.includes('PREPARE');
+          const isIgnore = up.includes('IGNORE');
+          const clr = isWait ? '#f59e0b' : (isNoEntry ? '#94a3b8' : (isCE ? '#22c55e' : (isPE ? '#ef4444' : '#94a3b8')));
+          const bg = isWait ? 'rgba(245,158,11,0.12)' : (isNoEntry || isIgnore ? 'rgba(148,163,184,0.1)' : (isCE ? 'rgba(34,197,94,0.12)' : (isPE ? 'rgba(239,68,68,0.12)' : 'rgba(148,163,184,0.1)')));
+          const shortH = up.includes('CE BUY PREEMPTIVE') ? '★★★★★ CE PRE'
+            : up.includes('PE BUY PREEMPTIVE') ? '★★★★★ PE PRE'
+            : (up.includes('★★★★★') && isCE) ? '★★★★★ CE'
+            : (up.includes('★★★★★') && isPE) ? '★★★★★ PE'
+            : (up.includes('★★★★') && isCE) ? '★★★★ CE'
+            : (up.includes('★★★★') && isPE) ? '★★★★ PE'
+            : up.includes('PREPARE FOR CE') ? '⭐⭐⭐ PREP CE'
+            : up.includes('PREPARE FOR PE') ? '⭐⭐⭐ PREP PE'
+            : up.includes('CONSOLIDATION') ? '⚠ CONSOL'
+            : up.includes('CALL WRITERS DOMINATING') ? '⚠ CE WRITERS'
+            : up.includes('PUT WRITERS DOMINATING') ? '⚠ PE WRITERS'
             : isNoEntry ? 'NO ENTRY'
-            : up.startsWith('WAIT') ? 'WAIT' : hAct;
+            : isIgnore ? 'IGNORE'
+            : up.includes('WAIT') ? 'WAIT' : hAct;
           return `<span class="spot-badge" title="${hAct}" style="color:${clr};background:${bg};border:1px solid ${clr}44;font-size:9px;padding:1px 5px;white-space:nowrap;">${shortH}</span>`;
         })();
 
@@ -9020,6 +9029,16 @@
       if (day === 0 || day === 6) return false;
       const mins = ist.getHours() * 60 + ist.getMinutes();
       return mins >= 9 * 60 + 15 && mins <= 15 * 60 + 30; // 09:15 to 15:30 IST
+    }
+
+    function isPremarket() {
+      const now = new Date();
+      const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
+      const ist = new Date(utcMs + (5.5 * 3600000)); // UTC+5:30
+      const day = ist.getDay(); // 0=Sun, 6=Sat
+      if (day === 0 || day === 6) return false;
+      const mins = ist.getHours() * 60 + ist.getMinutes();
+      return mins >= 9 * 60 && mins < 9 * 60 + 15; // 09:00 to 09:14:59 IST
     }
 
     function _getDefaultVisibleCandles(tf) {
@@ -13244,16 +13263,6 @@
                 <div style="font-size:8px;display:flex;justify-content:space-between;"><span style="color:var(--t3);">CE Wall (Res):</span> <span style="color:#f87171;font-weight:700;">${strikes.ce_wall ? '₹' + strikes.ce_wall : '–'}</span></div>
                 <div style="font-size:8px;display:flex;justify-content:space-between;"><span style="color:var(--t3);">PE Wall (Sup):</span> <span style="color:#4ade80;font-weight:700;">${strikes.pe_wall ? '₹' + strikes.pe_wall : '–'}</span></div>
                 <div style="font-size:8px;display:flex;justify-content:space-between;"><span style="color:var(--t3);">Max Pain:</span> <span style="color:#fbbf24;font-weight:700;">${maxPainStr}</span></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 4. Top CE & PE Writing Zones -->
-          <div class="oi-hm-card" style="padding:6px 8px;">
-            <div class="oi-hm-wzones-wrap">
-              <!-- CE Writing -->
-              <div>
-                <div style="font-size:8.5px;font-weight:800;color:#f87171;margin-bottom:3px;display:flex;align-items:center;gap:3px;">
                   <span>🔴 CE WRITING — RESISTANCE ZONES</span>
                 </div>
                 <table class="oi-hm-wzone-tbl">
@@ -14060,6 +14069,27 @@
           } catch (e) { console.warn('[360] Live breakout socket error', e); }
         });
         socket.on('board_update', () => { fetchBoard(); });
+        socket.on('premgain_tick', (board) => {
+          try {
+            if (!board || !Array.isArray(board.stocks) || board.stocks.length === 0) return;
+            // Wait for initial fetchBoard() to populate futMap/confMap/oiMap on cold page load
+            if (STOCKS.length === 0 && Object.keys(_lastFutMap).length === 0) return;
+            _lastPremGainWsTs = Date.now();
+            _isEodMode = false;
+            _boardLoading = false;
+            _boardLoadingMsg = '';
+            _boardLoadingIsEod = false;
+            STOCKS = mapBoardToStocks(board, _lastConfMap, _lastFutMap, _lastOiMap);
+            if (_expandedStocks.size === 0 && !['heatmap', 'confluence', 'volimbalance', 'viml', 'niftyoi'].includes(activeFilter) && !_pageHidden) {
+              requestAnimationFrame(() => { renderBoard(); });
+            } else {
+              renderTopGainers();
+            }
+            updateCountsPill(board);
+            updateSessionStats(board, _lastFutMap);
+            setStatusMode('live', `⚡ WS LIVE · ${new Date().toLocaleTimeString('en-IN', { hour12: false })}`);
+          } catch (e) { console.warn('[360] premgain_tick error', e); }
+        });
         socket.on('profiler_buildup_sync', (delta) => {
           try {
             if (!delta || typeof delta !== 'object') return;
@@ -14095,13 +14125,18 @@
     }
 
     let _fetchingBoard = false;
+    let _lastPremGainWsTs = 0;
+    let _lastFutMap = {};
+    let _lastConfMap = {};
+    let _lastOiMap = {};
     async function fetchBoard() {
       if (_fetchingBoard) return;
       if (_pageHidden) return; // Fix #4/#8/#16: skip REST poll while page hidden
       _fetchingBoard = true;
       try {
-        const [board, futRes, crossRes, spurtRes] = await Promise.all([
-          fetch('/api/option-gainers-board').then(r => r.json()).catch(() => ({ stocks: [], n_stocks: 0 })),
+        const _wsStreamHealthy = (Date.now() - _lastPremGainWsTs) < 5000 && STOCKS.length > 0 && isMarketOpen();
+        const [boardRaw, futRes, crossRes, spurtRes] = await Promise.all([
+          _wsStreamHealthy ? Promise.resolve(null) : fetch('/api/option-gainers-board').then(r => r.json()).catch(() => ({ stocks: [], n_stocks: 0 })),
           fetch('/api/futures-buildup').then(r => r.json()).catch(() => ({ stocks: [] })),
           fetch('/api/ema-crossovers').then(r => r.json()).catch(() => ({ crossovers: {} })),
           fetch('/api/oi/spurt?min_pct=0').then(r => r.json()).catch(() => ({ data: [] })),
@@ -14110,6 +14145,8 @@
         const futMap = {};
         (futRes.stocks || []).forEach(f => { futMap[f.symbol] = f; });
         const confMap = crossRes.crossovers || {};
+        _lastFutMap = futMap;
+        _lastConfMap = confMap;
 
         // Apply crossover data directly to Breakouts panel from shared fetch
         applyCrossoverData(crossRes);
@@ -14118,16 +14155,30 @@
         const spurtList = (spurtRes.data || []).sort((a, b) => b.oi_change_pct - a.oi_change_pct);
         const oiMap = {};
         spurtList.forEach(d => { oiMap[d.symbol] = d.oi_change_pct; });
+        _lastOiMap = oiMap;
 
-        const isEod = !!board.is_eod_snapshot || !isMarketOpen();
+        if (!boardRaw) {
+          OI_SPURTS = buildOISpurts(spurtList);
+          renderOIBoard();
+          renderDockedOISpurt();
+          return;
+        }
+        const board = boardRaw;
+
+        const inPremarket = !!board.is_premarket || !!futRes.is_premarket || isPremarket();
+        const isEod = !inPremarket && !isMarketOpen() && (!!board.is_eod_snapshot || (board.stocks && board.stocks.length > 0 && !board.status));
         _isEodMode = isEod;
-        const isEodLoading = board.status === 'loading' || (isEod && (!board.stocks || board.stocks.length === 0));
+        const noBoardStocks = !board.stocks || board.stocks.length === 0;
+        const isLoadingState = inPremarket || board.status === 'loading' || noBoardStocks;
 
-        if (isEodLoading && STOCKS.length === 0) {
+        if (isLoadingState && (inPremarket || board.status === 'loading' || STOCKS.length === 0)) {
+          if (inPremarket || board.status === 'loading') {
+            STOCKS = [];
+          }
           _boardLoading = true;
-          _boardLoadingIsEod = isEod;
-          _boardLoadingMsg = board.message || (isEod ? 'Loading EOD Snapshot…' : 'Initializing Live Board…');
-          setStatusMode('loading', isEod ? '📸 LOADING EOD…' : 'LOADING…');
+          _boardLoadingIsEod = isEod && !inPremarket;
+          _boardLoadingMsg = board.message || (inPremarket ? 'Pre-market: waiting for 09:15 IST live open…' : (isEod ? 'Loading EOD Snapshot…' : 'Initializing Live Board…'));
+          setStatusMode('loading', inPremarket ? '⏳ PRE-MARKET' : (isEod ? '📸 LOADING EOD…' : 'LOADING…'));
           updateCountsPill(board);
           renderBoard();
           return;

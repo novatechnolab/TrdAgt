@@ -28,7 +28,9 @@ _started = False
 _eod_started = False
 _seed_date = None
 _tickers = []
-_ticks = {}          # token (int) -> {"ltp": float, "oi": int, "ohlc_close": float}
+_subscribed_tokens: set[int] = set()
+_last_tick_ts = 0.0
+_ticks = {}          # token (int) -> {"ltp": float, "oi": int, "ohlc_close": float, "vol": int}
 _baselines = {}      # token (int) -> {"prev_oi": int, "prev_close": float}
 _symbol_chains = {}  # symbol -> {"expiry": date, "strikes": [{"strike": float, "ce_token": int, "pe_token": int}]}
 _last_results = {}   # symbol -> {"ret_action": str, "h_action": str}
@@ -90,6 +92,7 @@ def _save_baselines_to_db(date_str: str, items: dict[int, dict]) -> None:
 
 
 def _on_ws_ticks(ws, ticks) -> None:
+    global _last_tick_ts
     if not ticks:
         return
     with _lock:
@@ -102,7 +105,54 @@ def _on_ws_ticks(ws, ticks) -> None:
                 "ltp": float(t.get("last_price") or 0.0),
                 "oi": int(t.get("oi") or 0),
                 "ohlc_close": float(ohlc.get("close") or 0.0),
+                "vol": int(t.get("volume_traded") or t.get("volume") or 0),
             }
+        _last_tick_ts = time.time()
+
+
+def get_ws_ltp_map(tokens: list[int] | None = None) -> dict[int, float]:
+    """Return {token: ltp} from live WebSocket ticks for PremGain option gainers."""
+    with _lock:
+        if tokens is None:
+            return {k: v["ltp"] for k, v in _ticks.items() if v.get("ltp", 0) > 0}
+        out: dict[int, float] = {}
+        for tok in tokens:
+            t = _ticks.get(int(tok))
+            if t and t.get("ltp", 0) > 0:
+                out[int(tok)] = t["ltp"]
+        return out
+
+
+def get_last_tick_ts() -> float:
+    return _last_tick_ts
+
+
+def subscribe_extra_tokens(extra_tokens: list[int]) -> None:
+    """Subscribe any open_premiums tokens not yet covered by WSRetA sockets (up to 2x2950 capacity)."""
+    if not extra_tokens:
+        return
+    with _lock:
+        if not _tickers:
+            return
+        max_total = _MAX_TOKENS_PER_WS * len(_tickers)
+        room = max_total - len(_subscribed_tokens)
+        if room <= 0:
+            return
+        to_add = [int(tok) for tok in extra_tokens if int(tok) not in _subscribed_tokens][:room]
+        tickers_snap = list(_tickers)
+    if not to_add or not tickers_snap:
+        return
+    # Split across available sockets (prefer the last socket which has remaining capacity)
+    target_ws = tickers_snap[-1]
+    try:
+        if target_ws.is_connected():
+            target_ws.subscribe(to_add)
+            target_ws.set_mode(target_ws.MODE_FULL, to_add)
+            with _lock:
+                _subscribed_tokens.update(to_add)
+            log.info(f"[WSRetA] Subscribed {len(to_add)} extra board option tokens in MODE_FULL.")
+    except Exception as exc:
+        log.warning(f"[WSRetA] Extra token subscribe failed: {exc}")
 
 
 def _resolve_atm_chains(symbols: list[str], spot_prices: dict[str, float]) -> tuple[dict, list[int]]:
@@ -156,12 +206,15 @@ def _resolve_atm_chains(symbols: list[str], spot_prices: dict[str, float]) -> tu
             else:
                 row["pe_token"] = int(i["instrument_token"])
 
+        all_strikes = sorted(strike_map.keys())
+        strike_step = (all_strikes[1] - all_strikes[0]) if len(all_strikes) >= 2 else (spot * 0.01)
+
         sorted_rows = sorted(strike_map.values(), key=lambda r: abs(r["strike"] - spot))
         window_rows = sorted_rows[: (_ATM_STRIKE_RADIUS * 2 + 1)]
         if not window_rows:
             continue
 
-        chains[sym] = {"expiry": nearest_exp, "strikes": window_rows}
+        chains[sym] = {"expiry": nearest_exp, "strikes": window_rows, "strike_step": strike_step}
         for r in window_rows:
             for tok in (r["ce_token"], r["pe_token"]):
                 if tok and tok not in seen_tokens:
@@ -234,6 +287,7 @@ def _seed_and_subscribe_worker(kite, symbols: list[str], spot_prices: dict[str, 
                     log.warning(f"[WSRetA] WSRetA_{idx + 1} start failed: {ws_exc}")
             with _lock:
                 _tickers = new_tickers
+                _subscribed_tokens.update(int(t) for c in chunks for t in c)
             log.info(f"[WSRetA] Started {len(new_tickers)} WebSocket(s) for {sum(len(c) for c in chunks)} option tokens.")
     except Exception as exc:
         log.warning(f"[WSRetA] Worker init failed: {exc}")
@@ -241,16 +295,19 @@ def _seed_and_subscribe_worker(kite, symbols: list[str], spot_prices: dict[str, 
 
 def _reset_if_new_day(today_str: str) -> None:
     """Clear prior-day in-memory state on date rollover so stale EOD data never leaks into live."""
-    global _started, _eod_started, _seed_date
+    global _started, _eod_started, _seed_date, _last_tick_ts
     with _lock:
         if _seed_date and _seed_date != today_str:
             _started = False
             _eod_started = False
             _seed_date = None
+            _last_tick_ts = 0.0
+            _subscribed_tokens.clear()
             _ticks.clear()
             _baselines.clear()
             _symbol_chains.clear()
             _last_results.clear()
+            _sym_history.clear()
 
 
 def ensure_ws_reta_started(kite, symbols: list[str], spot_prices: dict[str, float]) -> None:
@@ -378,57 +435,117 @@ def _classify_option_action(
     iv_trend: str,
     is_above: bool,
     is_below: bool,
-    is_close: bool,
+    loc_str: str,
+    spot: float = 0.0,
+    strike: float = 0.0,
+    futures_oi_change: float = 0.0,
+    is_flat_futures: bool = False,
+    oi_velocity: str = "Flat",
+    basis_trend: str = "Flat",
+    is_atm_consolidation: bool = False,
+    is_atm_ce_writers_dominating: bool = False,
+    is_atm_pe_writers_dominating: bool = False,
 ) -> tuple[str, str, int]:
-    """Evaluate Retail Action & H-Action using the exact NiftyOI rules."""
+    """Evaluate Retail Action & H-Action using exact NiftyOI (oi_spurt_routes) rules."""
     action = ""
     h_action = ""
-    if is_close:
+
+    if is_flat_futures:
+        action = "IGNORE"
+        h_action = "❌ IGNORE — No institutional flow"
+    elif loc_str == "At Wall Zone":
+        action = "IGNORE"
+        h_action = "❌ NO ENTRY — At Wall/Floor Zone"
+    else:
+        # High Conviction Institutional H-Action Logic (exact match to oi_spurt_routes.py)
+        # 1. ★★★★★ CE BUY (Breakout)
+        if opt_type == "CE" and oi_trend == "Reducing" and px_trend == "Rising" and futures_oi_change > 0 and spot >= strike:
+            h_action = "★★★★★ CE BUY"
+        # 2. ★★★★★ PE BUY (Breakdown)
+        elif opt_type == "PE" and oi_trend == "Reducing" and px_trend == "Rising" and futures_oi_change > 0 and spot <= strike:
+            h_action = "★★★★★ PE BUY"
+        # 3. ★★★★★ CE BUY Preemptive
+        elif opt_type == "CE" and oi_trend == "Reducing" and px_trend in ("Rising", "Flat") and loc_str == "Testing" and is_above and futures_oi_change > 0:
+            h_action = "★★★★★ CE BUY Preemptive"
+        # 4. ★★★★★ PE BUY Preemptive
+        elif opt_type == "PE" and oi_trend == "Reducing" and px_trend in ("Rising", "Flat") and loc_str == "Testing" and is_below and futures_oi_change > 0:
+            h_action = "★★★★★ PE BUY Preemptive"
+        # 5. ★★★★ CE BUY
+        elif opt_type == "CE" and oi_trend == "Increasing" and px_trend == "Rising" and futures_oi_change > 0 and loc_str == "Testing" and is_above:
+            h_action = "★★★★ CE BUY"
+        # 6. ★★★★ PE BUY
+        elif opt_type == "PE" and oi_trend == "Increasing" and px_trend == "Rising" and futures_oi_change > 0 and loc_str == "Testing" and is_below:
+            h_action = "★★★★ PE BUY"
+        # 7. ⭐⭐⭐ PREPARE for CE BUY
+        elif opt_type == "CE" and oi_trend == "Increasing" and px_trend == "Falling" and oi_velocity == "Decelerating" and loc_str == "Testing" and is_above:
+            h_action = "⭐⭐⭐ PREPARE for CE BUY"
+        # 8. ⭐⭐⭐ PREPARE for PE BUY
+        elif opt_type == "PE" and oi_trend == "Increasing" and px_trend == "Falling" and oi_velocity == "Decelerating" and loc_str == "Testing" and is_below:
+            h_action = "⭐⭐⭐ PREPARE for PE BUY"
+        # 9. ⭐⭐⭐ WAIT — Floor/Wall forming
+        elif opt_type in ("CE", "PE") and oi_trend == "Increasing" and oi_velocity == "Accelerating" and px_trend == "Falling" and loc_str == "Approaching":
+            h_action = "⭐⭐⭐ WAIT — Floor/Wall forming"
+
+        # Step 2 / Step 3 / Step 4 Checklist Gates
+        if "BUY" in h_action:
+            if is_atm_consolidation:
+                h_action = "⚠️ CONSOLIDATION — Strike OI Bias Neutral"
+            elif opt_type == "CE" and is_atm_ce_writers_dominating:
+                h_action = "⚠️ WAIT — Call Writers Dominating ATM"
+            elif opt_type == "PE" and is_atm_pe_writers_dominating:
+                h_action = "⚠️ WAIT — Put Writers Dominating ATM"
+            else:
+                size_tag = " (Full Size)"
+                if basis_trend == "Flat":
+                    size_tag = " (Half Size — Flat Basis)"
+                elif basis_trend == "Contracting":
+                    size_tag = " (Quarter Size — Contracting Basis)"
+                h_action += size_tag
+
+        # Retail Action Matrix
         if opt_type == "CE":
             if oi_trend == "Increasing" and px_trend == "Falling" and iv_trend == "Falling":
                 action = "WAIT (Building wall)" if is_above else "PE BUY"
-                h_action = "NO ENTRY — At Wall/Floor Zone"
             elif oi_trend == "Increasing" and px_trend == "Rising" and iv_trend == "Rising":
                 action = "CE BUY"
-                h_action = "★★★★★ STRONG CE BUY"
             elif oi_trend == "Reducing" and px_trend == "Rising" and iv_trend == "Rising":
                 action = "CE BUY" if is_above else "IGNORE"
-                h_action = "★★★★ SHORT COVERING CE" if is_above else "IGNORE"
             elif oi_trend == "Flat" and px_trend == "Rising" and iv_trend == "Rising":
                 action = "WAIT"
-                h_action = "WAIT — Consolidation"
         elif opt_type == "PE":
             if oi_trend == "Increasing" and px_trend == "Falling" and iv_trend == "Falling":
                 action = "WAIT (Building floor)" if is_below else "CE BUY"
-                h_action = "NO ENTRY — At Wall/Floor Zone"
             elif oi_trend == "Increasing" and px_trend == "Rising" and iv_trend == "Rising":
                 action = "PE BUY"
-                h_action = "★★★★★ STRONG PE BUY"
             elif oi_trend == "Reducing" and px_trend == "Rising" and iv_trend == "Rising":
                 action = "PE BUY" if is_below else "IGNORE"
-                h_action = "★★★★ SHORT COVERING PE" if is_below else "IGNORE"
             elif oi_trend == "Flat" and px_trend == "Rising" and iv_trend == "Rising":
                 action = "WAIT"
-                h_action = "WAIT — Consolidation"
 
     score = 0
     if "★★★★★" in h_action:
         score = 5
     elif "★★★★" in h_action:
         score = 4
-    elif "WAIT" in h_action or "NO ENTRY" in h_action:
+    elif "⭐⭐⭐" in h_action:
+        score = 3
+    elif "WAIT — " in h_action or "CONSOLIDATION" in h_action or "NO ENTRY" in h_action:
         score = 2
     elif "IGNORE" in h_action:
         score = 1
     return action, h_action, score
 
 
+_sym_history: dict[str, list[dict]] = {}
+
+
 def get_reta_map(
     spot_prices: dict[str, float],
     prev_close_map: dict[str, float] | None = None,
     gap_map: dict[str, float] | None = None,
+    fut_map: dict[str, dict] | None = None,
 ) -> dict[str, dict[str, str]]:
-    """Compute {symbol: {'ret_action': str, 'h_action': str}} in-memory from live WS ticks."""
+    """Compute {symbol: {'ret_action': str, 'h_action': str}} matching NiftyOI rules 1-to-1."""
     try:
         from oi_spurt_routes import INDEX_SYMBOLS, RISK_FREE_RATE, implied_vol, trading_time_to_expiry
         from session_utils import now_ist
@@ -438,6 +555,18 @@ def get_reta_map(
 
     prev_close_map = prev_close_map or {}
     gap_map = gap_map or {}
+    if fut_map is None:
+        fut_map = {}
+        try:
+            import server as _srv
+            with _srv._fut_buildup_lock:
+                c = _srv._fut_buildup_cache.get("data") or {}
+            for fs in c.get("stocks", []):
+                if fs.get("symbol"):
+                    fut_map[fs["symbol"]] = fs
+        except Exception:
+            pass
+
     out: dict[str, dict[str, str]] = {}
 
     with _lock:
@@ -455,16 +584,92 @@ def get_reta_map(
         gap_detected = abs(open_gap_pct) >= (0.5 if is_idx else 0.75)
         min_sig_oi = 25_000 if is_idx else 2_000
         T = trading_time_to_expiry(info["expiry"])
+        strike_step = float(info.get("strike_step") or (spot * 0.01))
+
+        # Futures OI & LTP context (from futures buildup scanner/snapshot)
+        finfo = fut_map.get(sym) or {}
+        fut_oi_chg_pct = float(finfo.get("oi_chg_pct") or finfo.get("futures_oi_chg_pct") or 0.0)
+        fut_bu = str(finfo.get("buildup") or finfo.get("futures_buildup") or "")
+        futures_ltp = float(finfo.get("fut_ltp") or spot)
+        futures_oi_change = fut_oi_chg_pct if fut_oi_chg_pct != 0 else (1.0 if fut_bu in ("Long Buildup", "Short Buildup") else 0.0)
+        is_flat_futures = (fut_bu == "Flat" and fut_oi_chg_pct == 0)
+
+        sorted_rows = sorted(info["strikes"], key=lambda r: abs(r["strike"] - spot))
+        if not sorted_rows:
+            continue
+
+        # Update short per-symbol tick history only when ATM OI/price actually moves
+        atm_row = sorted_rows[0]
+        atm_ce_tk = ticks_snap.get(atm_row.get("ce_token")) or {}
+        atm_pe_tk = ticks_snap.get(atm_row.get("pe_token")) or {}
+        strike_oi_snap = {}
+        for r in sorted_rows:
+            ce_tk = ticks_snap.get(r.get("ce_token")) or {}
+            pe_tk = ticks_snap.get(r.get("pe_token")) or {}
+            strike_oi_snap[r["strike"]] = {
+                "ce_oi": int(ce_tk.get("oi") or 0),
+                "pe_oi": int(pe_tk.get("oi") or 0),
+            }
+
+        snap_tick = {
+            "futures_ltp": futures_ltp,
+            "spot_ltp": spot,
+            "atm_ce_oi": int(atm_ce_tk.get("oi") or 0),
+            "atm_pe_oi": int(atm_pe_tk.get("oi") or 0),
+            "atm_ce_ltp": float(atm_ce_tk.get("ltp") or 0.0),
+            "atm_pe_ltp": float(atm_pe_tk.get("ltp") or 0.0),
+            "strikes": strike_oi_snap,
+        }
+        hist = _sym_history.setdefault(sym, [])
+        if not hist or (
+            hist[-1]["atm_ce_oi"] != snap_tick["atm_ce_oi"]
+            or hist[-1]["atm_pe_oi"] != snap_tick["atm_pe_oi"]
+        ):
+            hist.append(snap_tick)
+            if len(hist) > 4:
+                del hist[:-4]
+
+        basis_trend = "Flat"
+        is_atm_consolidation = False
+        is_atm_ce_writers_dominating = False
+        is_atm_pe_writers_dominating = False
+        if len(hist) >= 2:
+            basis = futures_ltp - spot
+            prev_basis = hist[-2]["futures_ltp"] - hist[-2]["spot_ltp"]
+            if basis > prev_basis:
+                basis_trend = "Expanding"
+            elif basis < prev_basis:
+                basis_trend = "Contracting"
+
+            prev_t, curr_t = hist[-2], hist[-1]
+            atm_ce_oi_c = curr_t["atm_ce_oi"] - prev_t["atm_ce_oi"]
+            atm_pe_oi_c = curr_t["atm_pe_oi"] - prev_t["atm_pe_oi"]
+            atm_ce_ltp_c = curr_t["atm_ce_ltp"] - prev_t["atm_ce_ltp"]
+            atm_pe_ltp_c = curr_t["atm_pe_ltp"] - prev_t["atm_pe_ltp"]
+            noise_limit = 25000 if is_idx else 2000
+            if abs(atm_ce_oi_c - atm_pe_oi_c) < (noise_limit * 0.5):
+                is_atm_consolidation = True
+            if atm_ce_oi_c > 0 and atm_ce_ltp_c < 0:
+                is_atm_ce_writers_dominating = True
+            if atm_pe_oi_c > 0 and atm_pe_ltp_c < 0:
+                is_atm_pe_writers_dominating = True
 
         final_retail = ""
         final_h = ""
         best_score = 0
 
-        sorted_rows = sorted(info["strikes"], key=lambda r: abs(r["strike"] - spot))
-        for i, row in enumerate(sorted_rows):
-            is_close = i <= 8
-            is_above = row["strike"] >= spot
-            is_below = row["strike"] < spot
+        for row in sorted_rows:
+            strike = row["strike"]
+            dist = abs(strike - spot)
+            if dist <= 0.5 * strike_step:
+                loc_str = "At Wall Zone"
+            elif dist <= 2.5 * strike_step:
+                loc_str = "Testing"
+            else:
+                loc_str = "Approaching"
+
+            is_above = strike >= spot
+            is_below = strike < spot
             for opt_type, key in (("CE", "ce_token"), ("PE", "pe_token")):
                 tok = row.get(key)
                 if not tok:
@@ -491,11 +696,43 @@ def get_reta_map(
                     iv_trend = "Flat"
                 else:
                     px_trend = "Rising" if tk["ltp"] > prev_ltp * 1.01 else "Falling" if tk["ltp"] < prev_ltp * 0.99 else "Flat"
-                    iv_curr = implied_vol(tk["ltp"], spot, row["strike"], T, RISK_FREE_RATE, opt_type)
-                    iv_prev = implied_vol(prev_ltp, prev_spot, row["strike"], T, RISK_FREE_RATE, opt_type)
+                    iv_curr = implied_vol(tk["ltp"], spot, strike, T, RISK_FREE_RATE, opt_type)
+                    iv_prev = implied_vol(prev_ltp, prev_spot, strike, T, RISK_FREE_RATE, opt_type)
                     iv_trend = "Flat" if iv_prev == 0 else ("Rising" if iv_curr > iv_prev * 1.01 else "Falling" if iv_curr < iv_prev * 0.99 else "Flat")
 
-                act, h_act, score = _classify_option_action(opt_type, oi_trend, px_trend, iv_trend, is_above, is_below, is_close)
+                oi_velocity = "Flat"
+                if len(hist) >= 3:
+                    okey = f"{opt_type.lower()}_oi"
+                    h_st = [h["strikes"].get(strike, {}).get(okey, tk["oi"]) for h in hist[-3:]]
+                    chg_t0 = h_st[2] - h_st[1]
+                    chg_t1 = h_st[1] - h_st[0]
+                    if chg_t0 > chg_t1 and chg_t0 > 0:
+                        oi_velocity = "Accelerating"
+                    elif chg_t0 < chg_t1 and chg_t0 > 0:
+                        oi_velocity = "Decelerating"
+                    elif chg_t1 > 0 and chg_t0 < 0:
+                        oi_velocity = "Reversing"
+                    elif chg_t0 < 0 and chg_t1 < 0:
+                        oi_velocity = "Reducing"
+
+                act, h_act, score = _classify_option_action(
+                    opt_type=opt_type,
+                    oi_trend=oi_trend,
+                    px_trend=px_trend,
+                    iv_trend=iv_trend,
+                    is_above=is_above,
+                    is_below=is_below,
+                    loc_str=loc_str,
+                    spot=spot,
+                    strike=strike,
+                    futures_oi_change=futures_oi_change,
+                    is_flat_futures=is_flat_futures,
+                    oi_velocity=oi_velocity,
+                    basis_trend=basis_trend,
+                    is_atm_consolidation=is_atm_consolidation,
+                    is_atm_ce_writers_dominating=is_atm_ce_writers_dominating,
+                    is_atm_pe_writers_dominating=is_atm_pe_writers_dominating,
+                )
                 if act and "IGNORE" not in act and not final_retail:
                     final_retail = act
                 if h_act and score > best_score:
@@ -505,7 +742,7 @@ def get_reta_map(
         if final_retail or final_h:
             out[sym] = {
                 "ret_action": final_retail or "WAIT",
-                "h_action": final_h or "NO ENTRY",
+                "h_action": final_h or "❌ NO ENTRY — At Wall/Floor Zone",
             }
 
     if out:
