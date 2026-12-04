@@ -12637,6 +12637,127 @@ _CAP_CATEGORY = {
     "NMDC": "Mid Cap", "NATIONALUM": "Mid Cap", "JINDALSTEL": "Mid Cap", "HINDCOPPER": "Mid Cap",
 }
 
+_FUT_IDX_CPR_LOCK = threading.Lock()
+_FUT_IDX_SPOT_CACHE = {}
+
+
+def _enrich_index_rows_in_fut_snapshot(snapshot):
+    """Backfill Spot LTP/Spot% and CPR/PDH/PDL on index rows in saved snapshots."""
+    stocks = snapshot.get("stocks") or []
+    if not stocks:
+        return False
+    try:
+        from oi_spurt_routes import EXCHANGE_MAP
+        from cpr_utils import get_cpr_pivots, compute_cpr_flags, warm_cpr_pivots_bg
+    except Exception:
+        return False
+
+    idx_rows = [
+        s for s in stocks
+        if (s.get("symbol") or "").upper() in EXCHANGE_MAP
+        and (
+            s.get("pdh") is None or s.get("pdl") is None or s.get("cpr") is None
+            or ((s.get("spot_chg_pct") or 0.0) == 0.0 and s.get("ltp") == s.get("fut_ltp"))
+        )
+    ]
+    if not idx_rows:
+        return False
+
+    updated = False
+    kite = get_kite()
+    now_ts = time.time()
+    need_quote = any(
+        ((s.get("spot_chg_pct") or 0.0) == 0.0 and s.get("ltp") == s.get("fut_ltp")
+         and (s.get("symbol") or "").upper() not in _FUT_IDX_SPOT_CACHE)
+        or (not get_cpr_pivots((s.get("symbol") or "").upper())
+            and (s.get("symbol") or "").upper() not in _FUT_IDX_SPOT_CACHE)
+        for s in idx_rows
+    )
+    missing_cpr_tokens = {}
+    if kite and need_quote and (now_ts - getattr(_enrich_index_rows_in_fut_snapshot, "_last_q", 0.0) > 15):
+        with _FUT_IDX_CPR_LOCK:
+            if time.time() - getattr(_enrich_index_rows_in_fut_snapshot, "_last_q", 0.0) > 15:
+                _enrich_index_rows_in_fut_snapshot._last_q = time.time()
+                try:
+                    keys = list({EXCHANGE_MAP[(s.get("symbol") or "").upper()] for s in idx_rows})
+                    spot_quotes = kite.quote(keys) or {}
+                    for s in idx_rows:
+                        sym_u = (s.get("symbol") or "").upper()
+                        sq = spot_quotes.get(EXCHANGE_MAP.get(sym_u, "")) or {}
+                        if not sq:
+                            continue
+                        ohlc = sq.get("ohlc") or {}
+                        spot_ltp = float(sq.get("last_price") or 0)
+                        spot_prev = float(ohlc.get("close") or 0)
+                        spot_open = float(ohlc.get("open") or 0)
+                        _FUT_IDX_SPOT_CACHE[sym_u] = {
+                            "ltp": spot_ltp,
+                            "prev": spot_prev,
+                            "open": spot_open,
+                            "token": sq.get("instrument_token"),
+                        }
+                except Exception as exc:
+                    logging.debug(f"[FutBuildup] Index spot backfill failed: {exc}")
+
+    for s in idx_rows:
+        sym_u = (s.get("symbol") or "").upper()
+        cached_sq = _FUT_IDX_SPOT_CACHE.get(sym_u)
+        if cached_sq:
+            spot_ltp = cached_sq["ltp"]
+            spot_prev = cached_sq["prev"]
+            spot_open = cached_sq["open"]
+            if spot_ltp > 0:
+                s["ltp"] = round(spot_ltp, 2)
+                if spot_prev > 0:
+                    s["spot_chg_pct"] = round(((spot_ltp - spot_prev) / spot_prev) * 100, 2)
+                if spot_open > 0:
+                    s["spot_open"] = round(spot_open, 2)
+                    if spot_prev > 0:
+                        s["gap_pct"] = round(((spot_open - spot_prev) / spot_prev) * 100, 2)
+                updated = True
+            tok = cached_sq.get("token")
+            if tok and not get_cpr_pivots(sym_u):
+                missing_cpr_tokens[tok] = sym_u
+
+    if kite and missing_cpr_tokens:
+        warm_cpr_pivots_bg(kite, missing_cpr_tokens)
+
+    still_missing = False
+    for s in idx_rows:
+        sym_u = (s.get("symbol") or "").upper()
+        cpr_info = get_cpr_pivots(sym_u)
+        if cpr_info:
+            pdh_val = cpr_info.get("pdh")
+            pdl_val = cpr_info.get("pdl")
+            spot_open = float(s.get("spot_open") or 0)
+            spot_ltp = float(s.get("ltp") or 0)
+            if pdh_val is not None:
+                s["pdh"] = pdh_val
+            if pdl_val is not None:
+                s["pdl"] = pdl_val
+            if spot_open > 0 and pdh_val and spot_open > pdh_val:
+                s["open_vs_pdh_pdl"] = "above_pdh"
+            elif spot_open > 0 and pdl_val and spot_open < pdl_val:
+                s["open_vs_pdh_pdl"] = "below_pdl"
+            else:
+                s["open_vs_pdh_pdl"] = "inside"
+            cpr_flags = compute_cpr_flags(
+                spot_open=spot_open,
+                spot_ltp=spot_ltp,
+                tc=cpr_info.get("tc"),
+                pivot=cpr_info.get("pivot"),
+                bc=cpr_info.get("bc"),
+            )
+            if cpr_flags:
+                s["cpr"] = cpr_flags
+            updated = True
+        else:
+            still_missing = True
+
+    if updated and not still_missing:
+        _save_fut_buildup_db_snapshot(snapshot)
+    return still_missing
+
 
 @app.route('/api/futures-buildup', methods=['GET'])
 def futures_buildup_board():
@@ -12674,9 +12795,11 @@ def futures_buildup_board():
     if not is_market_hours():
         snapshot = _get_fut_buildup_db_snapshot()
         if snapshot and snapshot.get("stocks"):
-            with _fut_buildup_lock:
-                _fut_buildup_cache["data"] = snapshot
-                _fut_buildup_cache["ts"]   = time.time()
+            needs_idx_cpr = _enrich_index_rows_in_fut_snapshot(snapshot)
+            if not needs_idx_cpr:
+                with _fut_buildup_lock:
+                    _fut_buildup_cache["data"] = snapshot
+                    _fut_buildup_cache["ts"]   = time.time()
             return jsonify(snapshot)
 
     kite = get_kite()
@@ -12693,7 +12816,7 @@ def futures_buildup_board():
         pass
 
     try:
-        from oi_spurt_routes import get_instruments, BFO_SYMBOLS, _chunks
+        from oi_spurt_routes import get_instruments, BFO_SYMBOLS, _chunks, EXCHANGE_MAP
 
         today = datetime.date.today()
 
@@ -12723,7 +12846,7 @@ def futures_buildup_board():
         for name, inst in fut_map.items():
             exchange = "BFO" if name.upper() in BFO_SYMBOLS else "NFO"
             symbol_to_fut_key[name]  = f"{exchange}:{inst['tradingsymbol']}"
-            symbol_to_spot_key[name] = f"NSE:{name}"
+            symbol_to_spot_key[name] = EXCHANGE_MAP.get(name.upper(), f"NSE:{name}")
 
         fut_keys  = list(symbol_to_fut_key.values())
         spot_keys = list(symbol_to_spot_key.values())
