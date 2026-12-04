@@ -5835,7 +5835,6 @@ def api_eod_alert_summary():
         from option_gainers_alerts import (
             get_alerts_from_db_by_date,
             get_eod_snapshot as get_prem_eod_snapshot,
-            has_eod_snapshot_in_db as has_prem_eod_in_db,
             is_eod_snapshot_running as is_prem_eod_running,
         )
         from futures_spike_alerts import (
@@ -5859,10 +5858,10 @@ def api_eod_alert_summary():
             date_str = _get_expected_trading_date(now).strftime("%Y-%m-%d")
 
         prem_spikes = get_alerts_from_db_by_date(date_str)
-        if not prem_spikes or not has_prem_eod_in_db(date_str):
+        if not prem_spikes:
             prem_snap = get_prem_eod_snapshot()
             if prem_snap and prem_snap.get("alerts"):
-                prem_spikes = get_alerts_from_db_by_date(date_str) or prem_snap["alerts"]
+                prem_spikes = prem_snap["alerts"]
 
         fut_spikes = get_fut_alerts_from_db_by_date(date_str)
         if not fut_spikes:
@@ -5881,7 +5880,7 @@ def api_eod_alert_summary():
 
         return jsonify({
             "date": date_str,
-            "status": "loading" if (is_prem_eod_running() or (is_fut_eod_running() and not fut_spikes)) else "ready",
+            "status": "loading" if (is_rebuilding and not prem_spikes and not fut_spikes) else "ready",
             "progress_pct": prem_status.get("eod_progress_pct", 0.0),
             "elapsed_secs": prem_status.get("eod_elapsed_secs", 0.0),
             "processed": prem_status.get("eod_processed", 0),
