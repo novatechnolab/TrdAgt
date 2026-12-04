@@ -8180,10 +8180,16 @@
       const oiCountEl = document.getElementById('oi-hot-count');
       if (!pgHotListEl && !oiListEl) return;
 
-      // Sort newest first by seq (monotonically increasing) or time string
+      // Sort newest first; at identical timestamp prefer highest premium spike %, then seq desc
       const sortedAlerts = [...(PREM_ALERTS || [])].sort((a, b) => {
+        const dCmp = (b.date || '').localeCompare(a.date || '');
+        if (dCmp !== 0) return dCmp;
+        const tCmp = (b.time || '').localeCompare(a.time || '');
+        if (tCmp !== 0) return tCmp;
+        const spkCmp = (Number(b.premium_spike_pct || 0)) - (Number(a.premium_spike_pct || 0));
+        if (spkCmp !== 0) return spkCmp;
         if (b.seq != null && a.seq != null) return b.seq - a.seq;
-        return (b.time || '').localeCompare(a.time || '');
+        return 0;
       });
 
       // P3/H1: Build O(1) lookup map once per render — 68,000 → 600 comparisons
@@ -8200,6 +8206,17 @@
           return isCE ? cpr.cprTcY : cpr.cprBcY; // Strict Full CPR: CE spot >= TC, PE spot < BC
         });
       }
+
+      // Hot Panel only: keep at most 1 alert (strongest spike strike) per stock & minute
+      const _seenHotKeys = new Set();
+      displayAlerts = displayAlerts.filter(a => {
+        const sym = (a.symbol || '').toUpperCase();
+        if (!sym) return true;
+        const minuteKey = `${sym}|${a.date || ''}|${(a.time || '').slice(0, 5)}`;
+        if (_seenHotKeys.has(minuteKey)) return false;
+        _seenHotKeys.add(minuteKey);
+        return true;
+      });
 
       // Update toggle button state in both panels
       ['hot-cpr-toggle-oi','hot-cpr-toggle-pg'].forEach(id => {
