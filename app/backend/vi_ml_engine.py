@@ -61,6 +61,14 @@ FEATURE_COLS = [
 
 MIN_FULL_SESSION_ROWS = 50
 DAILY_TOP_K = 5
+RECENCY_HALF_LIFE_DAYS = 45.0
+
+
+def _compute_recency_weights(session_dates: pd.Series, half_life: float = RECENCY_HALF_LIFE_DAYS) -> np.ndarray:
+    """Exponential sample weights favoring recent trading sessions."""
+    ordered = sorted(session_dates.unique())
+    age_map = {dt_val: (len(ordered) - 1 - idx) for idx, dt_val in enumerate(ordered)}
+    return np.array([np.exp(-age_map[dt_val] / half_life) for dt_val in session_dates], dtype=float)
 
 
 def _get_db_path() -> str:
@@ -386,6 +394,42 @@ def _score_candidates(
     return out
 
 
+def _watch_level_label(row: pd.Series, bp: float, sp: float) -> str:
+    """Return conditional W-LVL entry trigger for selective non-extended setups, else SKIP / CHOP."""
+    def _num(key: str) -> float:
+        v = row.get(key)
+        return 0.0 if v is None or pd.isna(v) else float(v)
+
+    if abs(_num("chg_pct")) > 1.5:
+        return "SKIP / CHOP"
+
+    adx = _num("adx")
+    ema_sp = _num("ema_spread_pct")
+    low_wick = _num("lower_wick_pct")
+    up_wick = _num("upper_wick_pct")
+    body_abs = abs(_num("candle_body_pct"))
+    cdir = _num("candle_dir_code")
+    prev_chg = _num("chg_pct_lag1")
+    rsi = _num("rsi")
+    hi = _num("high")
+    lo = _num("low")
+
+    ml_bull_wait = adx >= 20.0 and bp >= 0.45 and (bp - sp) >= 0.05 and ema_sp >= 0.0
+    ml_bear_wait = adx >= 20.0 and sp >= 0.45 and (sp - bp) >= 0.05 and ema_sp <= 0.0
+    up_rev = adx >= 25.0 and ema_sp > 0.0 and prev_chg < 0.0 and rsi < 72.0 and ((low_wick >= 0.50 and body_abs <= 0.35) or cdir > 0.0)
+    dn_rev = adx >= 25.0 and ema_sp < 0.0 and prev_chg > 0.0 and rsi > 28.0 and ((up_wick >= 0.50 and body_abs <= 0.35) or cdir < 0.0)
+
+    if hi > 0 and (up_rev or ml_bull_wait):
+        lvl = f"{hi:.2f}" if hi < 100 else f"{hi:.1f}"
+        return f"W-LVL: ENTER > ₹{lvl}"
+
+    if lo > 0 and (dn_rev or ml_bear_wait):
+        lvl = f"{lo:.2f}" if lo < 100 else f"{lo:.1f}"
+        return f"W-LVL: ENTER < ₹{lvl}"
+
+    return "SKIP / CHOP"
+
+
 def _format_drivers(row: pd.Series, top_feats: list[str]) -> list[str]:
     labels = {
         "rvol": lambda v: f"RVOL {v:.1f}x",
@@ -466,8 +510,9 @@ def run_ml_pipeline(target_date: str | None = None) -> dict[str, Any]:
             if len(tr_df) >= 80 and len(va_df) >= 20:
                 wf_bull = _build_model()
                 wf_bear = _build_model()
-                wf_bull.fit(tr_df[FEATURE_COLS], y_bull_all[tr_mask])
-                wf_bear.fit(tr_df[FEATURE_COLS], y_bear_all[tr_mask])
+                wf_weights = _compute_recency_weights(tr_df["session_date"])
+                wf_bull.fit(tr_df[FEATURE_COLS], y_bull_all[tr_mask], sample_weight=wf_weights)
+                wf_bear.fit(tr_df[FEATURE_COLS], y_bear_all[tr_mask], sample_weight=wf_weights)
                 va_bp = wf_bull.predict_proba(va_df[FEATURE_COLS])[:, 1]
                 va_sp = wf_bear.predict_proba(va_df[FEATURE_COLS])[:, 1]
                 wf_hits, bull_hits, bear_hits = [], [], []
@@ -497,11 +542,12 @@ def run_ml_pipeline(target_date: str | None = None) -> dict[str, Any]:
                 elif bear_all_mask.any():
                     wf_bear_prec = round(float((va_df.loc[bear_all_mask, "next_chg_pct"] <= -0.5).mean() * 100.0), 1)
 
-        # Full train on all clean full-session history up to today
+        # Full train on all clean full-session history up to today with 45-day recency decay
         bull_model = _build_model()
         bear_model = _build_model()
-        bull_model.fit(labeled[FEATURE_COLS], y_bull_all)
-        bear_model.fit(labeled[FEATURE_COLS], y_bear_all)
+        full_weights = _compute_recency_weights(labeled["session_date"])
+        bull_model.fit(labeled[FEATURE_COLS], y_bull_all, sample_weight=full_weights)
+        bear_model.fit(labeled[FEATURE_COLS], y_bear_all, sample_weight=full_weights)
 
         comb_imp = bull_model.feature_importances_ + bear_model.feature_importances_
         importances = dict(zip(FEATURE_COLS, [int(x) for x in comb_imp]))
@@ -519,9 +565,13 @@ def run_ml_pipeline(target_date: str | None = None) -> dict[str, Any]:
 
         pred_rows = []
         for idx, (_, r) in enumerate(score_df.iterrows()):
-            b_prob = round(float(bull_probs[idx] * 100.0), 1)
-            s_prob = round(float(bear_probs[idx] * 100.0), 1)
+            bp_raw = float(bull_probs[idx])
+            sp_raw = float(bear_probs[idx])
+            b_prob = round(bp_raw * 100.0, 1)
+            s_prob = round(sp_raw * 100.0, 1)
             sig, win_p = scored_picks[idx]
+            if sig == "SKIP / CHOP":
+                sig = _watch_level_label(r, bp_raw, sp_raw)
 
             drivers = _format_drivers(r, top_feats)
             pred_rows.append((
@@ -674,4 +724,119 @@ def get_ml_dashboard_payload(session_date: str | None = None) -> dict[str, Any]:
         "metrics": metrics,
         "nifty_bias": nifty_bias,
         "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+def backfill_daily_history_from_ohlcv(days: int = 100, warmup_days: int = 50) -> dict[str, Any]:
+    """Backfill daily indicator rows into vol_imbalance_history from local SQLite ohlcv (zero Kite calls)."""
+    import sys
+
+    backend_dir = os.path.dirname(os.path.abspath(__file__))
+    root_dir = os.path.dirname(os.path.dirname(backend_dir))
+    for p in (root_dir, backend_dir):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+
+    import candle_volume_imbalance as cvi
+    from session_utils import NSE_HOLIDAYS
+
+    def _sf(val, digits=4):
+        try:
+            f = float(val)
+            return round(f, digits) if np.isfinite(f) else 0.0
+        except Exception:
+            return 0.0
+
+    cfg = {
+        "rvol_high": 1.5, "rvol_climax": 2.0, "delta_ratio": 0.40,
+        "clv_trigger": 0.60, "cross_min_sep": 0.10, "overext_bull": 3.5, "overext_bear": -3.5,
+    }
+    db_path = _get_db_path()
+    with sqlite3.connect(db_path, timeout=20.0) as conn:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        syms = conn.execute(
+            """
+            SELECT symbol, MAX(token), MAX(tradingsymbol), MAX(exchange), MAX(is_commodity)
+            FROM vol_imbalance_history
+            WHERE interval = 'day' AND token > 0
+            GROUP BY symbol
+            """
+        ).fetchall()
+        ohlcv_df = pd.read_sql_query(
+            """
+            SELECT instrument_token, date, open AS Open, high AS High,
+                   low AS Low, close AS Close, volume AS Volume
+            FROM ohlcv
+            WHERE interval = 'day'
+            ORDER BY instrument_token ASC, date ASC
+            """,
+            conn,
+        )
+        if ohlcv_df.empty or not syms:
+            return {"ok": False, "error": "Missing ohlcv or symbol metadata."}
+
+        ohlcv_df["date"] = pd.to_datetime(ohlcv_df["date"])
+        by_tok = {tok: g.reset_index(drop=True) for tok, g in ohlcv_df.groupby("instrument_token")}
+
+        before_cnt = int(conn.execute("SELECT COUNT(*) FROM vol_imbalance_history WHERE interval = 'day'").fetchone()[0])
+        insert_rows = []
+        symbols_done = 0
+        for sym, tok, ts, exch, is_comm in syms:
+            g = by_tok.get(tok)
+            if g is None or len(g) < 40:
+                continue
+            g = g.iloc[-(days + warmup_days):].copy().reset_index(drop=True)
+            ind = cvi.compute_indicators(g, bool(is_comm), g["date"].iloc[-1].date(), is_intraday=False)
+            ind = cvi.detect_divergences(ind)
+            ind = cvi.evaluate_signals(ind, cfg)
+            ind["chg_pct"] = ind["Close"].pct_change() * 100.0
+            tail = ind.iloc[-(days + 1):]
+            symbols_done += 1
+            for _, row in tail.iterrows():
+                dt_obj = row["date"].date()
+                if dt_obj.weekday() >= 5 or dt_obj in NSE_HOLIDAYS or pd.isna(row["chg_pct"]):
+                    continue
+                d_str = dt_obj.strftime("%Y-%m-%d")
+                c_px = _sf(row["Close"], 2)
+                insert_rows.append((
+                    sym, "day", d_str, d_str, ts or sym, d_str,
+                    _sf(row["Open"], 2), _sf(row["High"], 2), _sf(row["Low"], 2), c_px, c_px,
+                    _sf(row["chg_pct"], 2), _sf(row["VWAP"], 2), str(row.get("VWAP_Stance", "")), _sf(row.get("VWAP_Chg", 0.0), 4),
+                    _sf(row["EMA9"], 2), _sf(row["EMA21"], 2),
+                    str(row.get("Candle_Tag", "—")), str(row.get("Candle_Pattern", "—")), str(row.get("Candle_Type", "—")),
+                    _sf(row["Gap_EMA9_Pct"], 2), _sf(row["Gap_VWAP_Pct"], 2),
+                    _sf(row["Volume"], 0), "", _sf(row.get("CumVol", 0.0), 0), "",
+                    _sf(row["Delta"], 0), _sf(row["DeltaRatio"], 3), str(row.get("Volume_Control", "—")),
+                    _sf(row["RVOL"], 2), str(row.get("Volume_Activity", "—")),
+                    _sf(row["RSI"], 1), str(row.get("RSI_Status", "—")), "",
+                    _sf(row["MACD"], 4), 0.0, _sf(row["MACD_Hist"], 4), str(row.get("MACD_Status", "—")), "",
+                    _sf(row["ADX"], 1), str(row.get("Market_Regime", "—")), str(row.get("Divergence", "—")),
+                    "", int(tok or 0), str(exch or ""), 1 if is_comm else 0,
+                ))
+
+        if insert_rows:
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO vol_imbalance_history (
+                    symbol, interval, bar_date_iso, session_date, tradingsymbol, time_label,
+                    open, high, low, close, price, chg_pct, vwap, vwap_stance, vwap_chg,
+                    ema9, ema21, candle_tag, candle_pattern, candle_type,
+                    gap_ema9_pct, gap_vwap_pct, volume, vol_fmt, cum_vol, cum_vol_fmt,
+                    delta, delta_ratio, vol_control, rvol, vol_activity,
+                    rsi, rsi_status, rsi_meaning, macd, macd_signal, macd_hist, macd_status, macd_meaning,
+                    adx, market_regime, divergence, actionable_verdict,
+                    token, exchange, is_commodity
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                insert_rows,
+            )
+            conn.commit()
+        after_cnt = int(conn.execute("SELECT COUNT(*) FROM vol_imbalance_history WHERE interval = 'day'").fetchone()[0])
+
+    return {
+        "ok": True,
+        "symbols_processed": symbols_done,
+        "rows_attempted": len(insert_rows),
+        "rows_inserted": after_cnt - before_cnt,
+        "total_day_rows": after_cnt,
     }
