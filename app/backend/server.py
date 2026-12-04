@@ -13093,8 +13093,13 @@ if __name__ == '__main__':
     # use_reloader=False: prevents Werkzeug from forking in Termux which caused
     # new browser tabs to hang until the terminal was refocused.
     import threading as _t
-    _t.Timer(15, lambda: threading.Thread(
+    _tl_timer = _t.Timer(15, lambda: threading.Thread(
         target=_seed_trendlyne_from_sitemap, daemon=True, name="tl-seed"
-    ).start()).start()
-    socketio.run(app, host='0.0.0.0', port=port, debug=False,
-                 allow_unsafe_werkzeug=True, use_reloader=False)
+    ).start())
+    _tl_timer.daemon = True
+    _tl_timer.start()
+    try:
+        socketio.run(app, host='0.0.0.0', port=port, debug=False,
+                     allow_unsafe_werkzeug=True, use_reloader=False)
+    finally:
+        _tl_timer.cancel()
