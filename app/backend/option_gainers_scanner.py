@@ -307,6 +307,7 @@ def _build_atm_otm2_contracts(nfo_data, spot_prices, mode):
                     "strike":        target_strike,
                     "label":         label,
                     "is_opening":    (mode == "opening"),
+                    "expiry":        near_expiry.strftime("%Y-%m-%d"),
                 }
 
     return contracts
@@ -539,6 +540,7 @@ def _run_eod_snapshot_bg():
                 "opt_type":   info["opt_type"],
                 "strike":     info["strike"],
                 "is_opening": info["is_opening"],
+                "expiry":     info.get("expiry"),
                 "open_prem":  round(open_prem, 2),
                 "ltp":        round(ltp, 2),
                 "gain_pct":   round(gain_pct, 2),
@@ -590,6 +592,8 @@ def _run_eod_snapshot_bg():
                 "ret_action":          "",
                 "h_action":            "",
                 "spot_change_pct":     spot_change_map.get(sym),
+                "spot_ltp":            round(current_spot[sym], 2) if sym in current_spot else None,
+                "spot_open":           round(opening_spot[sym], 2) if sym in opening_spot else None,
                 "gap_pct":             gap_map_eod.get(sym, 0.0),
                 "rvol_ratio":          rvol_eod_map.get(sym),   # EOD: full_day_vol / 20D avg
                 "linearity_score":     sym_ema.get("linearity_score", 0.0),

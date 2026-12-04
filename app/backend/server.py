@@ -5215,6 +5215,45 @@ def get_inst_holding_map():
 
 
 # ── Option Chain ──
+_near_expiry_cache = {"date": None, "map": {}}
+
+def _attach_contract_expiries(stocks, ref_date=None):
+    """Attach nearest active expiry YYYY-MM-DD to contracts missing 'expiry' (SQLite-only)."""
+    if not stocks:
+        return
+    needs = any(not c.get("expiry") for s in stocks for c in (s.get("contracts") or []))
+    if not needs:
+        return
+    today_s = (ref_date or today_ist())[:10]
+    if _near_expiry_cache["date"] != today_s or not _near_expiry_cache["map"]:
+        exp_map = {}
+        try:
+            from db_instruments import get_cached_instruments
+            for inst in get_cached_instruments("NFO") or []:
+                if inst.get("instrument_type") not in ("CE", "PE"):
+                    continue
+                nm = (inst.get("name") or "").upper()
+                exp = inst.get("expiry")
+                if not nm or not exp:
+                    continue
+                exp_s = exp.strftime("%Y-%m-%d") if hasattr(exp, "strftime") else str(exp)[:10]
+                if exp_s >= today_s and (nm not in exp_map or exp_s < exp_map[nm]):
+                    exp_map[nm] = exp_s
+        except Exception as exc:
+            logging.debug(f"[PremGain] Expiry map warm skipped: {exc}")
+        if exp_map:
+            _near_expiry_cache["date"] = today_s
+            _near_expiry_cache["map"] = exp_map
+    exp_map = _near_expiry_cache["map"]
+    if not exp_map:
+        return
+    for s in stocks:
+        exp_s = exp_map.get((s.get("symbol") or "").upper())
+        if exp_s:
+            for c in (s.get("contracts") or []):
+                if not c.get("expiry"):
+                    c["expiry"] = exp_s
+
 @app.route('/api/option-gainers-board')
 def option_gainers_board():
     """
@@ -5230,6 +5269,7 @@ def option_gainers_board():
         if date_str:
             db_snap = get_gainers_snapshot_from_db(date_str)
             if db_snap:
+                _attach_contract_expiries(db_snap.get("stocks"), ref_date=date_str)
                 return jsonify(db_snap)
             return jsonify({
                 "stocks": [], "total_tracked": 0, "total_positive": 0,
@@ -5335,6 +5375,7 @@ def option_gainers_board():
                             _save_snapshot_to_db(snapshot)
                         except Exception:
                             pass
+                    _attach_contract_expiries(snapshot.get("stocks"), ref_date=snapshot.get("date"))
                     return jsonify(snapshot)
                 else:
                     return jsonify({
@@ -5461,6 +5502,7 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
                 "opt_type":   info["opt_type"],
                 "strike":     info["strike"],
                 "is_opening": info["is_opening"],
+                "expiry":     info.get("expiry"),
                 "open_prem":  round(open_prem, 2),
                 "ltp":        round(open_prem, 2),
                 "gain_pct":   0.0,
@@ -5476,6 +5518,7 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
             "opt_type":   info["opt_type"],
             "strike":     info["strike"],
             "is_opening": info["is_opening"],
+            "expiry":     info.get("expiry"),
             "open_prem":  round(open_prem, 2),
             "ltp":        round(ltp, 2),
             "gain_pct":   round(gain_pct, 2),
@@ -5496,6 +5539,7 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
     unique_symbols = list({sym for sym, _ in ranked_stocks})
     spot_change_map = {}
     spot_ltp_map = {}
+    spot_open_map = {}
     gap_map = {}
     volume_map = {}
     token_map = {}
@@ -5525,6 +5569,8 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
                 volume_map[sym] = vol
             token_map[sym] = tok
             spot_ltp_map[sym] = ltp
+            if open_px > 0:
+                spot_open_map[sym] = open_px
         else:
             missing_spot_syms.append(sym)
 
@@ -5557,6 +5603,8 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
                     discovered_tokens[sym] = int(token)
                 if ltp > 0:
                     spot_ltp_map[sym] = ltp
+                if open_px > 0:
+                    spot_open_map[sym] = open_px
             if discovered_tokens:
                 _ensure_premgain_spot_ws(discovered_tokens)
         except Exception as e:
@@ -5594,6 +5642,7 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
             "best_gain":           round(max(r["gain_pct"] for r in contracts), 2),
             "spot_change_pct":     spot_change_map.get(sym),
             "spot_ltp":            spot_ltp_map.get(sym),
+            "spot_open":           spot_open_map.get(sym),
             "ret_action":          reta_map.get(sym, {}).get("ret_action", ""),
             "h_action":            reta_map.get(sym, {}).get("h_action", ""),
             "gap_pct":             gap_map.get(sym, 0.0),

@@ -3613,12 +3613,115 @@
     }
 
     .premium-flow {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 6px;
       font-size: 11px;
       color: var(--t2);
       font-family: var(--mono);
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .premium-flow.has-greeks:hover {
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.22);
+      color: var(--t1);
+    }
+
+    .premium-flow.has-greeks:hover .flow-open,
+    .premium-flow.has-greeks:hover .flow-ltp {
+      color: #7dd3fc;
+      font-weight: 700;
+    }
+
+    .opt-greeks-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(148, 163, 184, 0.10);
+      border: 1px solid rgba(148, 163, 184, 0.20);
+      color: var(--t2);
+      white-space: nowrap;
+    }
+
+    .opt-greeks-inline .g-del { color: #38bdf8; font-weight: 700; }
+    .opt-greeks-inline .g-iv  { color: #fbbf24; font-weight: 700; }
+
+    #prem-greeks-popover {
+      position: fixed;
+      z-index: 99999;
+      display: none;
+      pointer-events: none;
+      min-width: 225px;
+      max-width: 300px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.97);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      color: #f8fafc;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      line-height: 1.5;
+    }
+    #prem-greeks-popover .pgp-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 800;
+      font-size: 11px;
+      color: #7dd3fc;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 4px;
+      margin-bottom: 5px;
+    }
+    #prem-greeks-popover .pgp-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    #prem-greeks-popover .pgp-lbl { color: #94a3b8; }
+    #prem-greeks-popover .pgp-val { font-weight: 700; color: #f8fafc; }
+    #prem-greeks-popover .pgp-del { color: #38bdf8; font-weight: 800; }
+    #prem-greeks-popover .pgp-iv  { color: #fbbf24; font-weight: 800; }
+    [data-theme="light"] #prem-greeks-popover {
+      background: #ffffff;
+      border-color: #0284c7;
+      color: #0f172a;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    }
+    [data-theme="light"] #prem-greeks-popover .pgp-hdr {
+      color: #0284c7;
+      border-bottom-color: #e2e8f0;
+    }
+    [data-theme="light"] #prem-greeks-popover .pgp-lbl { color: #64748b; }
+    [data-theme="light"] #prem-greeks-popover .pgp-val { color: #0f172a; }
+    [data-theme="light"] #prem-greeks-popover .pgp-del { color: #0284c7; }
+    [data-theme="light"] #prem-greeks-popover .pgp-iv  { color: #b45309; }
+    [data-theme="light"] .opt-greeks-inline {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+      color: #475569;
+    }
+    [data-theme="light"] .opt-greeks-inline .g-del { color: #0284c7; }
+    [data-theme="light"] .opt-greeks-inline .g-iv  { color: #b45309; }
+    [data-theme="light"] .premium-flow.has-greeks:hover {
+      background: rgba(2, 132, 199, 0.10);
+      border-color: #0284c7;
+      box-shadow: 0 0 6px rgba(2, 132, 199, 0.18);
+    }
+    [data-theme="light"] .premium-flow.has-greeks:hover .flow-open,
+    [data-theme="light"] .premium-flow.has-greeks:hover .flow-ltp {
+      color: #0284c7 !important;
     }
 
     .prem-arrow {
@@ -8278,6 +8381,184 @@
       }
     }
 
+    /* ── Lightweight Client-Side Black-Scholes Greeks for PremGain Expanded Contracts ── */
+    function _bsErf(x) {
+      const sign = x >= 0 ? 1 : -1;
+      const ax = Math.abs(x);
+      const t = 1.0 / (1.0 + 0.3275911 * ax);
+      const y = 1.0 - (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t) * Math.exp(-ax * ax);
+      return sign * y;
+    }
+    function _bsNormCdf(x) { return 0.5 * (1.0 + _bsErf(x / Math.SQRT2)); }
+    function _bsNormPdf(x) { return Math.exp(-0.5 * x * x) / Math.sqrt(2.0 * Math.PI); }
+
+    function _bsGreeks(S, K, T, r, sigma, optType) {
+      if (T <= 0 || sigma <= 0 || S <= 0 || K <= 0) return { bsPrice: 0, delta: 0, vega: 0 };
+      const sq = Math.sqrt(T);
+      const d1 = (Math.log(S / K) + (r + 0.5 * sigma * sigma) * T) / (sigma * sq);
+      const d2 = d1 - sigma * sq;
+      const df = Math.exp(-r * T);
+      let bsPrice, delta;
+      if (optType === 'CE') {
+        bsPrice = S * _bsNormCdf(d1) - K * df * _bsNormCdf(d2);
+        delta = _bsNormCdf(d1);
+      } else {
+        bsPrice = K * df * _bsNormCdf(-d2) - S * _bsNormCdf(-d1);
+        delta = _bsNormCdf(d1) - 1.0;
+      }
+      const vega = S * _bsNormPdf(d1) * sq;
+      return { bsPrice, delta, vega };
+    }
+
+    function _bsImpliedVol(marketPx, S, K, T, r, optType) {
+      if (T <= 0 || marketPx <= 0 || S <= 0 || K <= 0) return null;
+      const intrinsic = Math.max(0, optType === 'CE' ? (S - K) : (K - S));
+      if (marketPx < intrinsic - 0.01) return null;
+      let sigma = 0.30;
+      for (let i = 0; i < 40; i++) {
+        const g = _bsGreeks(S, K, T, r, sigma, optType);
+        const diff = g.bsPrice - marketPx;
+        if (Math.abs(diff) < 5e-4) return sigma;
+        if (Math.abs(g.vega) < 1e-8) break;
+        sigma = Math.max(0.005, Math.min(5.0, sigma - diff / g.vega));
+      }
+      let lo = 0.005, hi = 5.0;
+      for (let i = 0; i < 60; i++) {
+        const mid = (lo + hi) * 0.5;
+        const diff = _bsGreeks(S, K, T, r, mid, optType).bsPrice - marketPx;
+        if (Math.abs(diff) < 5e-4) return mid;
+        if (diff < 0) lo = mid; else hi = mid;
+      }
+      return (lo + hi) * 0.5;
+    }
+
+    function _tradingTimeToExpiry(expiryStr, boardDateStr, atOpen) {
+      if (!expiryStr) return 0;
+      const expParts = String(expiryStr).slice(0, 10).split('-').map(Number);
+      if (expParts.length !== 3 || expParts.some(isNaN)) return 0;
+      const expMs = Date.UTC(expParts[0], expParts[1] - 1, expParts[2], 15, 30, 0);
+
+      // Anchor IST wall clock; in EOD/after-hours mode clamp at session close 15:30 IST
+      const nowIst = new Date(Date.now() + 5.5 * 3600 * 1000);
+      let refY = nowIst.getUTCFullYear(), refM = nowIst.getUTCMonth(), refD = nowIst.getUTCDate();
+      let refH = nowIst.getUTCHours(), refMin = nowIst.getUTCMinutes();
+      if (boardDateStr) {
+        const bParts = String(boardDateStr).slice(0, 10).split('-').map(Number);
+        if (bParts.length === 3 && !bParts.some(isNaN)) {
+          const bKey = bParts[0] * 10000 + bParts[1] * 100 + bParts[2];
+          const nKey = refY * 10000 + (refM + 1) * 100 + refD;
+          if (bKey < nKey || (bKey === nKey && (refH > 15 || (refH === 15 && refMin >= 30))) || atOpen) {
+            refY = bParts[0]; refM = bParts[1] - 1; refD = bParts[2];
+            refH = atOpen ? 9 : 15;
+            refMin = atOpen ? 15 : 30;
+          }
+        }
+      } else if (refH > 15 || (refH === 15 && refMin >= 30) || refH < 9 || (refH === 9 && refMin < 15)) {
+        refH = atOpen ? 9 : 15;
+        refMin = atOpen ? 15 : 30;
+      }
+
+      const refMs = Date.UTC(refY, refM, refD, refH, refMin, 0);
+      if (refMs >= expMs) return 1e-4;
+
+      let totalMins = 0;
+      let curMs = Date.UTC(refY, refM, refD, 0, 0, 0);
+      const expDayMs = Date.UTC(expParts[0], expParts[1] - 1, expParts[2], 0, 0, 0);
+      const refDayMs = curMs;
+      while (curMs <= expDayMs) {
+        const dow = new Date(curMs).getUTCDay();
+        if (dow !== 0 && dow !== 6) {
+          const dayOpen = curMs + (9 * 60 + 15) * 60000;
+          const dayClose = curMs + (15 * 60 + 30) * 60000;
+          const start = (curMs === refDayMs) ? Math.max(refMs, dayOpen) : dayOpen;
+          const end = (curMs < expDayMs) ? dayClose : expMs;
+          if (end > start) totalMins += Math.floor((end - start) / 60000);
+        }
+        curMs += 86400000;
+      }
+      return Math.max(totalMins, 1) / (252.0 * 375.0);
+    }
+
+    function _computePremContractGreeks(s, c) {
+      const K = +(c.strike || 0);
+      const px = +(c.ltp || 0);
+      const optType = c.opt_type || 'CE';
+      const hasFut = +(s.futLtp || 0) > 0;
+      const S = hasFut ? +s.futLtp : +(s.spotLtp || 0);
+      const r = hasFut ? 0.0 : 0.065;
+      const T = _tradingTimeToExpiry(c.expiry, s.boardDate, false);
+      if (S <= 0 || K <= 0 || T <= 0 || px <= 0) return null;
+
+      let sigma = _bsImpliedVol(px, S, K, T, r, optType);
+      let delta;
+      if (sigma != null) {
+        delta = _bsGreeks(S, K, T, r, sigma, optType).delta;
+      } else {
+        delta = optType === 'CE' ? (S >= K ? 1.0 : 0.0) : (S <= K ? -1.0 : 0.0);
+      }
+
+      let openDelta = null, openIv = null;
+      const openPx = +(c.open_prem || 0);
+      const spotOpen = +(s.spotOpen || 0);
+      if (openPx > 0 && spotOpen > 0) {
+        const Topen = _tradingTimeToExpiry(c.expiry, s.boardDate, true);
+        const oSig = _bsImpliedVol(openPx, spotOpen, K, Topen, 0.065, optType);
+        if (oSig != null) {
+          openIv = +(oSig * 100).toFixed(1);
+          openDelta = +_bsGreeks(spotOpen, K, Topen, 0.065, oSig, optType).delta.toFixed(2);
+        }
+      }
+
+      return {
+        delta: +delta.toFixed(2),
+        iv: sigma != null ? +(sigma * 100).toFixed(1) : null,
+        openDelta,
+        openIv,
+        refLabel: hasFut ? `Fut ₹${S.toFixed(1)}` : `Spot ₹${S.toFixed(1)}`,
+        expiry: c.expiry || '',
+      };
+    }
+
+    function _showPremGreeksTip(el) {
+      const pop = document.getElementById('prem-greeks-popover');
+      if (!pop || !el) return;
+      const d = el.dataset;
+      if (!d.sym) return;
+      const delTxt = d.delta || '—';
+      const ivTxt = d.iv ? (d.iv + '%') : '—';
+      const openLine = (d.openDelta || d.openIv)
+        ? `<div class="pgp-row"><span class="pgp-lbl">At Open</span><span class="pgp-val">${d.openDelta ? 'Δ ' + d.openDelta : ''}${d.openDelta && d.openIv ? ' · ' : ''}${d.openIv ? 'IV ' + d.openIv + '%' : ''}</span></div>`
+        : '';
+      pop.innerHTML = `
+        <div class="pgp-hdr">
+          <span>${d.sym} ₹${d.strike} ${d.optType}</span>
+          <span>${d.gain}%</span>
+        </div>
+        <div class="pgp-row"><span class="pgp-lbl">Prem Flow</span><span class="pgp-val">₹${d.openPrem} → ₹${d.ltp}</span></div>
+        <div class="pgp-row"><span class="pgp-lbl">Delta (Δ)</span><span class="pgp-del">${delTxt}</span></div>
+        <div class="pgp-row"><span class="pgp-lbl">Implied Vol (IV)</span><span class="pgp-iv">${ivTxt}</span></div>
+        ${openLine}
+        <div class="pgp-row" style="margin-top:3px;border-top:1px solid rgba(148,163,184,0.18);padding-top:3px;">
+          <span class="pgp-lbl">${d.refLabel || ''}</span>
+          <span class="pgp-lbl">${d.expiry || ''}</span>
+        </div>
+      `;
+      pop.style.display = 'block';
+      const r = el.getBoundingClientRect();
+      const pw = pop.offsetWidth || 240;
+      const ph = pop.offsetHeight || 110;
+      let left = Math.max(8, Math.min(window.innerWidth - pw - 8, r.left));
+      let top = r.top - ph - 8;
+      if (top < 8) top = r.bottom + 8;
+      pop.style.left = left + 'px';
+      pop.style.top = top + 'px';
+    }
+
+    function _hidePremGreeksTip() {
+      const pop = document.getElementById('prem-greeks-popover');
+      if (pop) pop.style.display = 'none';
+    }
+
     function renderBoard() {
       renderTopGainers();
       const _cfPanel = document.getElementById('oi-confluence-panel');
@@ -8823,6 +9104,15 @@
               const curLtp = (c.ltp != null ? +c.ltp : 0).toFixed(1);
               const gPct = gainVal.toFixed(1);
               const staleNote = isStale ? '<span style="font-size:8px;color:var(--t3);margin-left:4px;">no tick yet</span>' : '';
+              const gk = !isStale ? _computePremContractGreeks(s, c) : null;
+              const delStr = gk ? (gk.delta >= 0 ? '+' + gk.delta.toFixed(2) : gk.delta.toFixed(2)) : '';
+              const ivStr = (gk && gk.iv != null) ? gk.iv.toFixed(1) : '';
+              const gkBadge = gk
+                ? `<span class="opt-greeks-inline"><span class="g-del">&Delta; ${delStr}</span><span>&middot;</span><span class="g-iv">IV ${ivStr ? ivStr + '%' : '—'}</span></span>`
+                : '';
+              const flowDataAttrs = gk
+                ? `data-sym="${s.sym}" data-strike="${c.strike}" data-opt-type="${optType}" data-open-prem="${openPrem}" data-ltp="${curLtp}" data-gain="${isStale ? 'STALE' : '+' + gPct}" data-delta="${delStr}" data-iv="${ivStr}" data-open-delta="${gk.openDelta != null ? (gk.openDelta >= 0 ? '+' + gk.openDelta.toFixed(2) : gk.openDelta.toFixed(2)) : ''}" data-open-iv="${gk.openIv != null ? gk.openIv.toFixed(1) : ''}" data-ref-label="${gk.refLabel}" data-expiry="${gk.expiry}" onmouseenter="_showPremGreeksTip(this)" onmouseleave="_hidePremGreeksTip()"`
+                : '';
               return `<div class="option-card" onclick="event.stopPropagation(); openPremiumMilestones('${s.sym}', ${c.strike}, '${optType}', ${c.token || c.instrument_token || 0}, ${openPrem}, ${curLtp}, ${gainVal})" style="cursor:pointer;" title="Click to view 20% incremental milestone timeline">
                 <div class="opt-left">
                   <span class="layer-tag ${tagCls}" title="${isOpening ? 'Opening strike (locked at 09:15)' : 'Running strike (accumulated)'}">${tag}</span>
@@ -8831,12 +9121,13 @@
                       <span class="strike-price">&#8377;${(+c.strike).toLocaleString('en-IN')}</span>
                       <span class="opt-badge ${optType}">${optType}</span>
                     </div>
-                    <div class="premium-flow">
-                      <span class="flow-open" title="Strike open price">&#8377;${openPrem}</span>
+                    <div class="premium-flow ${gk ? 'has-greeks' : ''}" ${flowDataAttrs}>
+                      <span class="flow-open">&#8377;${openPrem}</span>
                       <span class="flow-arrow">→</span>
-                      <span class="flow-ltp" title="Current LTP" style="${isStale ? 'color:var(--t3);' : ''}">&#8377;${curLtp}</span>
+                      <span class="flow-ltp" style="${isStale ? 'color:var(--t3);' : ''}">&#8377;${curLtp}</span>
                       ${staleNote}
                     </div>
+                    ${gkBadge}
                   </div>
                 </div>
                 <div class="opt-right">
@@ -13654,6 +13945,8 @@
 
         return {
           sym, ltp, spotLtp, optLtp,
+          spotOpen: s.spot_open || fb.open_price || null,
+          boardDate: board.date || null,
           vwap: fb.vwap || 0,
           futLtp: fb.fut_ltp || null,
           futChg: fb.fut_chg_pct != null ? fb.fut_chg_pct : null,
@@ -18745,6 +19038,7 @@
     window.noiStopAll=noiStopAll;
   })();
   </script>
+  <div id="prem-greeks-popover"></div>
 </body>
 
 </html>
