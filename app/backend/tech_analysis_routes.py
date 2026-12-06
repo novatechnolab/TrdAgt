@@ -15,11 +15,11 @@ import sqlite3
 import threading
 import time
 from datetime import datetime
+from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import quote
+from urllib.request import Request, urlopen
 
-import requests
-from bs4 import BeautifulSoup
 from flask import Blueprint, current_app, jsonify, request
 
 try:
@@ -141,48 +141,114 @@ def _classify_repo_impact(
     return "Neutral", f"Manageable debt (D/E {de:.2f}x{cov_str})"
 
 
+class _ScreenerSectionParser(HTMLParser):
+    """Lightweight stdlib HTML parser for Screener.in balance-sheet and P&L tables."""
+
+    def __init__(self, target_ids: set[str]) -> None:
+        super().__init__(convert_charrefs=True)
+        self.target_ids = target_ids
+        self.sections: dict[str, dict[str, float]] = {k: {} for k in target_ids}
+        self._active_id: str | None = None
+        self._section_depth = 0
+        self._in_tr = False
+        self._in_td = False
+        self._row_cells: list[str] = []
+        self._td_parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag = tag.lower()
+        if tag == "section":
+            if self._active_id is not None:
+                self._section_depth += 1
+            else:
+                attr_map = dict(attrs)
+                sec_id = attr_map.get("id")
+                if sec_id in self.target_ids:
+                    self._active_id = sec_id
+                    self._section_depth = 1
+        elif self._active_id is not None:
+            if tag == "tr":
+                self._in_tr = True
+                self._row_cells = []
+            elif tag == "td" and self._in_tr:
+                self._in_td = True
+                self._td_parts = []
+
+    def handle_endtag(self, tag: str) -> None:
+        tag = tag.lower()
+        if tag == "td" and self._in_td:
+            self._row_cells.append("".join(self._td_parts).strip())
+            self._in_td = False
+        elif tag == "tr" and self._in_tr:
+            if self._active_id is not None and self._row_cells:
+                lbl = self._row_cells[0].rstrip(" +").strip()
+                raw = (self._row_cells[-1] or "0").replace(",", "").strip()
+                if lbl:
+                    try:
+                        self.sections[self._active_id][lbl] = float(raw or 0.0)
+                    except ValueError:
+                        pass
+            self._in_tr = False
+            self._row_cells = []
+        elif tag == "section" and self._active_id is not None:
+            self._section_depth -= 1
+            if self._section_depth <= 0:
+                self._active_id = None
+                self._section_depth = 0
+                self._in_tr = False
+                self._in_td = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_td:
+            s = data.strip()
+            if s:
+                self._td_parts.append(s)
+
+
 def _parse_screener_tables(html: str) -> tuple[dict[str, float], dict[str, float]]:
-    soup = BeautifulSoup(html, "lxml")
-
-    def _extract(sec_id: str) -> dict[str, float]:
-        sec = soup.find("section", id=sec_id)
-        out: dict[str, float] = {}
-        if not sec:
-            return out
-        for tr in sec.find_all("tr"):
-            tds = [td.get_text(strip=True) for td in tr.find_all("td")]
-            if not tds:
-                continue
-            lbl = tds[0].rstrip(" +")
-            raw = (tds[-1] or "0").replace(",", "").strip()
-            try:
-                out[lbl] = float(raw or 0.0)
-            except ValueError:
-                continue
-        return out
-
-    return _extract("balance-sheet"), _extract("profit-loss")
+    parser = _ScreenerSectionParser({"balance-sheet", "profit-loss"})
+    parser.feed(html)
+    parser.close()
+    return parser.sections["balance-sheet"], parser.sections["profit-loss"]
 
 
-def fetch_screener_fundamentals(sym: str, session: requests.Session | None = None) -> dict[str, Any] | None:
+_SCREENER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,*/*",
+}
+
+
+def _http_get_screener(url: str, session: Any = None) -> tuple[int, str]:
+    if session is not None:
+        r = session.get(url, timeout=8)
+        if r.status_code == 429:
+            time.sleep(2.0)
+            r = session.get(url, timeout=8)
+        return int(r.status_code), r.text
+    try:
+        import requests
+        r = requests.get(url, headers=_SCREENER_HEADERS, timeout=8)
+        if r.status_code == 429:
+            time.sleep(2.0)
+            r = requests.get(url, headers=_SCREENER_HEADERS, timeout=8)
+        return int(r.status_code), r.text
+    except ImportError:
+        req = Request(url, headers=_SCREENER_HEADERS)
+        with urlopen(req, timeout=8) as resp:
+            return int(resp.status), resp.read().decode("utf-8", errors="replace")
+
+
+def fetch_screener_fundamentals(sym: str, session: Any = None) -> dict[str, Any] | None:
     """Fetch Balance Sheet Debt, Equity, Deposits and P&L Coverage from Screener.in."""
-    s = session or requests.Session()
-    s.headers.update({
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,*/*",
-    })
     q = quote(sym.upper(), safe="-")
     bs: dict[str, float] = {}
     pl: dict[str, float] = {}
     for suffix in ("consolidated/", ""):
         try:
-            r = s.get(f"https://www.screener.in/company/{q}/{suffix}", timeout=8)
-            if r.status_code == 429:
-                time.sleep(2.0)
-                r = s.get(f"https://www.screener.in/company/{q}/{suffix}", timeout=8)
-            if r.status_code != 200:
+            code, body = _http_get_screener(f"https://www.screener.in/company/{q}/{suffix}", session=session)
+            if code != 200:
                 continue
-            bs_cand, pl_cand = _parse_screener_tables(r.text)
+            bs_cand, pl_cand = _parse_screener_tables(body)
             if (bs_cand.get("Equity Capital", 0.0) != 0.0 or bs_cand.get("Reserves", 0.0) != 0.0):
                 bs, pl = bs_cand, pl_cand
                 break
@@ -227,7 +293,13 @@ def _start_refresh_bg(symbols: list[str], force: bool = False) -> bool:
         _refresh_state["last_error"] = None
 
     def _worker():
-        sess = requests.Session()
+        sess = None
+        try:
+            import requests
+            sess = requests.Session()
+            sess.headers.update(_SCREENER_HEADERS)
+        except ImportError:
+            sess = None
         try:
             with sqlite3.connect(_get_db_path(), timeout=15.0) as conn:
                 conn.execute("PRAGMA journal_mode=WAL;")
