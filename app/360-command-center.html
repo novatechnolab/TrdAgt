@@ -6712,6 +6712,7 @@
             <button class="fbtn" id="fbtn-volimbalance" onclick="fil('volimbalance',this)">⚖️ Vol Imbalance</button>
             <button class="fbtn" id="fbtn-viml" onclick="fil('viml',this)">🧠 ML Verdict</button>
             <button class="fbtn" id="fbtn-niftyoi" onclick="fil('niftyoi',this)">🔬 NiftyOI</button>
+            <button class="fbtn" id="fbtn-techanalysis" onclick="fil('techanalysis',this)">📊 TechAnalysis</button>
           </div>
           <div id="futbld-stats-container" style="display:none;"></div>
           <div id="maxpain-stats-container" style="display:none;"></div>
@@ -6890,6 +6891,7 @@
                   <tr id="viml-picks-thead" style="color:#cbd5e1;text-align:left;border-bottom:1px solid var(--b);font-size:11px;">
                     <th onclick="vimlSortBy('_idx')" data-sort-key="_idx" style="padding:6px 8px;cursor:pointer;user-select:none;" title="Sort by Default Order"># ↕</th>
                     <th onclick="vimlSortBy('symbol')" data-sort-key="symbol" style="padding:6px 8px;cursor:pointer;user-select:none;" title="Sort by Symbol">Symbol ↕</th>
+                    <th onclick="vimlSortBy('candle_tag')" data-sort-key="candle_tag" style="padding:6px 8px;cursor:pointer;user-select:none;" title="Sort by Candle Type (Reversal / Continuation)">candleT ↕</th>
                     <th onclick="vimlSortBy('close_price')" data-sort-key="close_price" style="padding:6px 8px;cursor:pointer;user-select:none;" title="Sort by Close Price">Close ↕</th>
                     <th onclick="vimlSortBy('chg_pct')" data-sort-key="chg_pct" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;" title="Sort by Today %">Today % ↕</th>
                     <th onclick="vimlSortBy('rule_verdict')" data-sort-key="rule_verdict" style="padding:6px 8px;cursor:pointer;user-select:none;" title="Sort by Rule Verdict">Rule Verdict ↕</th>
@@ -6932,6 +6934,50 @@
           </div>
           <!-- ══ 2.55 NIFTY OI TAB PANEL (UNIFIED MASTER BOARD) ══ -->
           <div id="noi-wrap" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden;background:var(--bg);position:relative;"></div>
+
+          <!-- ══ 2.56 TECH ANALYSIS & REPO IMPACT TAB PANEL ══ -->
+          <div id="techanalysis-panel" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden;background:var(--bg);padding:8px 10px;gap:8px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#0f172a;border:1px solid #1e293b;border-radius:6px;">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span style="font-weight:700;font-size:12px;color:#f8fafc;letter-spacing:.3px;">📊 TECH ANALYSIS &amp; RBI REPO IMPACT</span>
+                <span id="ta-meta-badge" style="font-size:10px;color:#94a3b8;background:#1e293b;padding:2px 7px;border-radius:4px;">Loading...</span>
+                <span id="ta-sync-badge" style="font-size:10px;color:#38bdf8;background:rgba(56,189,248,.12);padding:2px 7px;border-radius:4px;">EOD Cache · Auto-refresh 1× after close</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <input id="ta-search" type="text" placeholder="Filter symbol..." oninput="taApplySearch(this.value)" style="background:#020617;border:1px solid #334155;color:#e2e8f0;font-size:11px;padding:4px 8px;border-radius:4px;width:130px;outline:none;">
+                <button id="ta-refresh-btn" onclick="triggerTechAnalysisRefresh()" style="background:#1d4ed8;border:1px solid #3b82f6;color:#fff;font-size:10px;font-weight:600;padding:4px 9px;border-radius:4px;cursor:pointer;">↻ Refresh EOD D/E</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+              <div id="ta-kpi-bar" style="display:flex;flex-wrap:wrap;gap:6px;font-size:10px;"></div>
+              <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                <button class="fbtn on" data-ta-fil="ALL" onclick="taSetFilter('ALL',this)">All</button>
+                <button class="fbtn" data-ta-fil="OVERSOLD" onclick="taSetFilter('OVERSOLD',this)">🟢 Oversold (RSI ≤ 30)</button>
+                <button class="fbtn" data-ta-fil="OVERBOUGHT" onclick="taSetFilter('OVERBOUGHT',this)">🔴 Overbought (RSI ≥ 70)</button>
+                <button class="fbtn" data-ta-fil="POS" onclick="taSetFilter('POS',this)">✅ Repo Positive</button>
+                <button class="fbtn" data-ta-fil="NEG" onclick="taSetFilter('NEG',this)">⚠️ Repo Negative</button>
+                <button class="fbtn" data-ta-fil="NEU" onclick="taSetFilter('NEU',this)">➖ Neutral</button>
+              </div>
+            </div>
+            <div style="flex:1;min-height:0;overflow:auto;border:1px solid #1e293b;border-radius:6px;background:#0b1120;">
+              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                <thead style="position:sticky;top:0;z-index:2;background:#111827;border-bottom:1px solid #334155;color:#94a3b8;text-transform:uppercase;font-size:10px;letter-spacing:.4px;">
+                  <tr>
+                    <th style="padding:7px 8px;text-align:center;width:36px;">#</th>
+                    <th style="padding:7px 8px;text-align:left;cursor:pointer;" onclick="taSortBy('symbol')">Symbol ⇅</th>
+                    <th style="padding:7px 8px;text-align:right;cursor:pointer;" onclick="taSortBy('spot_pct')">Spot % ⇅</th>
+                    <th style="padding:7px 8px;text-align:center;cursor:pointer;" onclick="taSortBy('rsi')">RSI (Zone) ⇅</th>
+                    <th style="padding:7px 8px;text-align:right;cursor:pointer;" onclick="taSortBy('macd')">MACD ⇅</th>
+                    <th style="padding:7px 8px;text-align:right;cursor:pointer;" onclick="taSortBy('debt_cr')">Debt (₹ Cr) ⇅</th>
+                    <th style="padding:7px 8px;text-align:right;cursor:pointer;" onclick="taSortBy('equity_cr')">Equity (₹ Cr) ⇅</th>
+                    <th style="padding:7px 8px;text-align:right;cursor:pointer;" onclick="taSortBy('debt_to_equity')">Debt / Equity ⇅</th>
+                    <th style="padding:7px 8px;text-align:left;cursor:pointer;" onclick="taSortBy('repo_impact')">Impact (Repo Hike) ⇅</th>
+                  </tr>
+                </thead>
+                <tbody id="ta-tbody"></tbody>
+              </table>
+            </div>
+          </div>
           <div id="conf-legend-bar" style="padding:4px 8px;font-size:8px;color:#cbd5e1;border-bottom:1px solid var(--b);
           display:flex;gap:10px;align-items:center;background:rgba(3,9,18,.5);flex-shrink:0;">
             <span style="color:#ffffff;font-weight:700;">Confluence Dots:</span>
@@ -8565,6 +8611,7 @@
       const _viPanel = document.getElementById('volimbalance-panel');
       const _vimlPanel = document.getElementById('viml-panel');
       const _noiPanel = document.getElementById('noi-wrap');
+      const _taPanel = document.getElementById('techanalysis-panel');
       const _pgHotPanel = document.getElementById('premgain-hot-panel');
       const _boardBodyEl = document.getElementById('board-body');
 
@@ -8582,10 +8629,25 @@
         _noiPanel.style.display = 'none';
         if (typeof window.noiStopAll === 'function') window.noiStopAll();
       }
+      if (activeFilter !== 'techanalysis' && _taPanel) {
+        _taPanel.style.display = 'none';
+      }
+
+      if (activeFilter === 'techanalysis') {
+        ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel', 'viml-panel', 'noi-wrap'].forEach(id => {
+            const el = document.getElementById(id); if (el) el.style.display = 'none';
+          });
+        const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
+        const _tbl = document.getElementById('board-tbl'); if (_tbl) _tbl.style.display = 'none';
+        if (_taPanel) _taPanel.style.display = 'flex';
+        loadTechAnalysisDashboard();
+        return;
+      }
 
       if (activeFilter === 'niftyoi') {
         ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
-          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel', 'viml-panel'].forEach(id => {
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel', 'viml-panel', 'techanalysis-panel'].forEach(id => {
             const el = document.getElementById(id); if (el) el.style.display = 'none';
           });
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
@@ -14393,7 +14455,7 @@
             _boardLoadingMsg = '';
             _boardLoadingIsEod = false;
             STOCKS = mapBoardToStocks(board, _lastConfMap, _lastFutMap, _lastOiMap);
-            if (_expandedStocks.size === 0 && !['heatmap', 'confluence', 'volimbalance', 'viml', 'niftyoi'].includes(activeFilter) && !_pageHidden) {
+            if (_expandedStocks.size === 0 && !['heatmap', 'confluence', 'volimbalance', 'viml', 'niftyoi', 'techanalysis'].includes(activeFilter) && !_pageHidden) {
               requestAnimationFrame(() => { renderBoard(); });
             } else {
               renderTopGainers();
@@ -14455,7 +14517,7 @@
         if (_boardNavBtn) _boardNavBtn.innerHTML = '📊 Board <span style="background:#ef4444;color:#fff;border-radius:8px;padding:0 4px;font-size:8px;margin-left:2px;vertical-align:middle;">NEW</span>';
       } else {
         _pendingBoardRender = false;
-        if (_expandedStocks.size === 0 && !['heatmap', 'confluence', 'volimbalance', 'viml', 'niftyoi'].includes(activeFilter)) {
+        if (_expandedStocks.size === 0 && !['heatmap', 'confluence', 'volimbalance', 'viml', 'niftyoi', 'techanalysis'].includes(activeFilter)) {
           requestAnimationFrame(() => { renderBoard(); });
         } else {
           renderTopGainers();
@@ -17048,11 +17110,19 @@
         const driversHtml = Array.isArray(r.drivers)
           ? r.drivers.slice(0, 3).map(d => `<span style="background:rgba(255,255,255,0.06);padding:1px 5px;border-radius:3px;font-size:10px;color:#cbd5e1;margin-right:3px;">${d}</span>`).join('')
           : '';
+        let cTagClr = '#94a3b8';
+        if (r.candle_tag && r.candle_tag.includes('🟢')) cTagClr = '#10b981';
+        else if (r.candle_tag && r.candle_tag.includes('🔻')) cTagClr = '#f43f5e';
+        const cLabel = r.candle_pattern || r.candle_tag || '—';
+        const cCellHtml = typeof renderMiniCandleCell === 'function'
+          ? renderMiniCandleCell(r.open, r.high, r.low, r.close != null ? r.close : r.close_price, cLabel, r.candle_tag || cLabel, cTagClr)
+          : `<span style="color:${cTagClr};">${cLabel}</span>`;
 
         return `
           <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
             <td style="padding:6px 8px;color:#64748b;">${idx + 1}</td>
             <td style="padding:6px 8px;font-weight:700;color:#f8fafc;">${r.symbol}</td>
+            <td style="padding:6px 8px;white-space:nowrap;font-size:10.5px;font-weight:700;color:${cTagClr};">${cCellHtml}</td>
             <td style="padding:6px 8px;color:#cbd5e1;">₹${Number(r.close_price || 0).toFixed(2)}</td>
             <td style="padding:6px 8px;text-align:center;font-weight:700;color:${chgColor};">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</td>
             <td style="padding:6px 8px;color:#94a3b8;font-size:10.5px;">${r.rule_verdict || '--'}</td>
@@ -17067,6 +17137,191 @@
             <td style="padding:6px 8px;">${driversHtml}</td>
           </tr>
         `;
+      }).join('');
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // 📊 TECH ANALYSIS & RBI REPO IMPACT CONTROLLER
+    // ═══════════════════════════════════════════════════════════════════════════
+    let taData = null;
+    let taFilter = 'ALL';
+    let taSearch = '';
+    let taSortKey = 'spot_pct';
+    let taSortDir = -1;
+    let _taPollTimer = null;
+
+    function taSetFilter(filKey, btn) {
+      taFilter = filKey || 'ALL';
+      document.querySelectorAll('[data-ta-fil]').forEach(b => b.classList.remove('on'));
+      if (btn) btn.classList.add('on');
+      renderTechAnalysisPanel();
+    }
+
+    function taApplySearch(q) {
+      taSearch = (q || '').trim().toUpperCase();
+      renderTechAnalysisPanel();
+    }
+
+    function taSortBy(key) {
+      if (taSortKey === key) {
+        taSortDir = -taSortDir;
+      } else {
+        taSortKey = key;
+        taSortDir = (key === 'symbol' || key === 'repo_impact') ? 1 : -1;
+      }
+      renderTechAnalysisPanel();
+    }
+
+    async function loadTechAnalysisDashboard(forceReload = false) {
+      if (taData && !forceReload && !(taData.refresh && taData.refresh.running)) {
+        renderTechAnalysisPanel();
+        return;
+      }
+      try {
+        const res = await fetch('/api/tech-analysis/board');
+        const json = await res.json();
+        taData = json;
+        renderTechAnalysisPanel();
+        if (json.refresh && json.refresh.running) {
+          if (!_taPollTimer) {
+            _taPollTimer = setTimeout(() => {
+              _taPollTimer = null;
+              loadTechAnalysisDashboard(true);
+            }, 3500);
+          }
+        } else if (_taPollTimer) {
+          clearTimeout(_taPollTimer);
+          _taPollTimer = null;
+        }
+      } catch (e) {
+        const tb = document.getElementById('ta-tbody');
+        if (tb) tb.innerHTML = `<tr><td colspan="9" style="padding:18px;text-align:center;color:#f87171;">Failed to load TechAnalysis: ${e.message}</td></tr>`;
+      }
+    }
+
+    async function triggerTechAnalysisRefresh() {
+      const btn = document.getElementById('ta-refresh-btn');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Starting EOD Sync...'; }
+      try {
+        await fetch('/api/tech-analysis/refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ force: true })
+        });
+        await loadTechAnalysisDashboard(true);
+      } catch (e) {
+        console.error('TechAnalysis refresh error:', e);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '↻ Refresh EOD D/E'; }
+      }
+    }
+
+    function _taFmtCr(v) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return '<span style="color:#64748b;">—</span>';
+      const n = Number(v);
+      return '₹' + Math.round(n).toLocaleString('en-IN');
+    }
+
+    function renderTechAnalysisPanel() {
+      const metaEl = document.getElementById('ta-meta-badge');
+      const syncEl = document.getElementById('ta-sync-badge');
+      const kpiEl = document.getElementById('ta-kpi-bar');
+      const tb = document.getElementById('ta-tbody');
+      if (!tb) return;
+
+      const stocks = (taData && Array.isArray(taData.stocks)) ? taData.stocks : [];
+      const ref = (taData && taData.refresh) ? taData.refresh : {};
+      if (metaEl) {
+        const sDate = (taData && taData.session_date) ? taData.session_date : '—';
+        const cachedCnt = (taData && taData.cached_fundamentals) || 0;
+        metaEl.textContent = `${stocks.length} Stocks · Tech EOD: ${sDate} · D/E Cached: ${cachedCnt}`;
+      }
+      if (syncEl) {
+        if (ref.running) {
+          syncEl.textContent = `⏳ Syncing Screener (${ref.done || 0}/${ref.total || 0}) ${ref.current || ''}...`;
+          syncEl.style.color = '#fbbf24';
+        } else if (ref.last_eod_sync_date) {
+          syncEl.textContent = `✓ D/E Synced EOD: ${ref.last_eod_sync_date} (1× after market hours)`;
+          syncEl.style.color = '#34d399';
+        } else {
+          syncEl.textContent = ref.after_hours ? 'After-hours EOD sync ready' : 'Market Hours · Serving cached EOD fundamentals';
+          syncEl.style.color = '#38bdf8';
+        }
+      }
+
+      const oversoldCnt = stocks.filter(s => s.rsi_zone === 'Oversold').length;
+      const overboughtCnt = stocks.filter(s => s.rsi_zone === 'Overbought').length;
+      const posCnt = stocks.filter(s => s.repo_impact === 'Positive').length;
+      const negCnt = stocks.filter(s => s.repo_impact === 'Negative').length;
+      const neuCnt = stocks.filter(s => s.repo_impact === 'Neutral').length;
+
+      if (kpiEl) {
+        const pill = (lbl, val, col) => `<span style="background:#0f172a;border:1px solid #1e293b;padding:3px 8px;border-radius:4px;color:#cbd5e1;">${lbl}: <b style="color:${col};">${val}</b></span>`;
+        kpiEl.innerHTML = [
+          pill('F&O', stocks.length, '#e2e8f0'),
+          pill('Oversold ≤30', oversoldCnt, '#22c55e'),
+          pill('Overbought ≥70', overboughtCnt, '#ef4444'),
+          pill('Repo +ve', posCnt, '#22c55e'),
+          pill('Repo -ve', negCnt, '#ef4444'),
+          pill('Neutral', neuCnt, '#94a3b8'),
+        ].join('');
+      }
+
+      let rows = stocks.filter(s => {
+        if (taSearch && !(s.symbol || '').includes(taSearch)) return false;
+        if (taFilter === 'OVERSOLD') return s.rsi_zone === 'Oversold';
+        if (taFilter === 'OVERBOUGHT') return s.rsi_zone === 'Overbought';
+        if (taFilter === 'POS') return s.repo_impact === 'Positive';
+        if (taFilter === 'NEG') return s.repo_impact === 'Negative';
+        if (taFilter === 'NEU') return s.repo_impact === 'Neutral';
+        return true;
+      });
+
+      rows.sort((a, b) => {
+        const av = a[taSortKey];
+        const bv = b[taSortKey];
+        if (av === null || av === undefined) return 1;
+        if (bv === null || bv === undefined) return -1;
+        if (typeof av === 'string' || typeof bv === 'string') {
+          return String(av).localeCompare(String(bv)) * taSortDir;
+        }
+        return (Number(av) - Number(bv)) * taSortDir;
+      });
+
+      if (!rows.length) {
+        tb.innerHTML = '<tr><td colspan="9" style="padding:18px;text-align:center;color:#64748b;">No matching stocks in TechAnalysis cache.</td></tr>';
+        return;
+      }
+
+      tb.innerHTML = rows.map((s, idx) => {
+        const sp = Number(s.spot_pct || 0);
+        const spCol = sp > 0 ? '#22c55e' : sp < 0 ? '#ef4444' : '#94a3b8';
+        const spSign = sp > 0 ? '+' : '';
+        const rsiBadge = s.rsi_zone === 'Oversold'
+          ? '<span style="background:rgba(34,197,94,.16);color:#4ade80;border:1px solid rgba(34,197,94,.35);padding:1px 6px;border-radius:4px;font-size:9px;font-weight:700;">Oversold</span>'
+          : s.rsi_zone === 'Overbought'
+            ? '<span style="background:rgba(239,68,68,.16);color:#f87171;border:1px solid rgba(239,68,68,.35);padding:1px 6px;border-radius:4px;font-size:9px;font-weight:700;">Overbought</span>'
+            : '<span style="color:#94a3b8;font-size:9px;">Neutral</span>';
+        const mh = s.macd_hist !== null && s.macd_hist !== undefined ? Number(s.macd_hist) : null;
+        const mhCol = mh === null ? '#94a3b8' : mh >= 0 ? '#4ade80' : '#f87171';
+        const de = s.debt_to_equity !== null && s.debt_to_equity !== undefined ? Number(s.debt_to_equity).toFixed(2) + 'x' : '—';
+        const deCol = s.debt_to_equity === null || s.debt_to_equity === undefined ? '#64748b' : Number(s.debt_to_equity) >= 1.2 ? '#f87171' : Number(s.debt_to_equity) <= 0.35 ? '#4ade80' : '#e2e8f0';
+        const impStyle = s.repo_impact === 'Positive'
+          ? 'background:rgba(34,197,94,.15);color:#4ade80;border:1px solid rgba(34,197,94,.35);'
+          : s.repo_impact === 'Negative'
+            ? 'background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.35);'
+            : 'background:rgba(148,163,184,.12);color:#cbd5e1;border:1px solid rgba(148,163,184,.25);';
+        return `<tr style="border-bottom:1px solid #1e293b;">
+          <td style="padding:6px 8px;text-align:center;color:#64748b;">${idx + 1}</td>
+          <td style="padding:6px 8px;font-weight:700;color:#f1f5f9;">${s.symbol} <span style="font-weight:400;font-size:10px;color:#64748b;">₹${Number(s.spot_ltp || 0).toFixed(1)}</span></td>
+          <td style="padding:6px 8px;text-align:right;font-weight:700;color:${spCol};">${spSign}${sp.toFixed(2)}%</td>
+          <td style="padding:6px 8px;text-align:center;"><b>${s.rsi !== null && s.rsi !== undefined ? Number(s.rsi).toFixed(1) : '—'}</b> ${rsiBadge}</td>
+          <td style="padding:6px 8px;text-align:right;color:${mhCol};">${s.macd !== null && s.macd !== undefined ? Number(s.macd).toFixed(2) : '—'} <span style="font-size:9px;opacity:.8;">(${mh !== null ? (mh >= 0 ? '+' : '') + mh.toFixed(2) : '—'})</span></td>
+          <td style="padding:6px 8px;text-align:right;color:#cbd5e1;">${_taFmtCr(s.debt_cr)}</td>
+          <td style="padding:6px 8px;text-align:right;color:#cbd5e1;">${_taFmtCr(s.equity_cr)}</td>
+          <td style="padding:6px 8px;text-align:right;font-weight:700;color:${deCol};">${de}</td>
+          <td style="padding:6px 8px;"><span style="${impStyle}padding:1px 6px;border-radius:4px;font-size:9px;font-weight:700;">${s.repo_impact}</span> <span style="font-size:10px;color:#94a3b8;margin-left:4px;">${s.repo_reason || ''}</span></td>
+        </tr>`;
       }).join('');
     }
   </script>

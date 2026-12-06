@@ -642,6 +642,16 @@ def get_ml_dashboard_payload(session_date: str | None = None) -> dict[str, Any]:
 
         preds = []
         if session_date:
+            candle_rows = conn.execute(
+                """
+                SELECT symbol, open, high, low, close, candle_tag, candle_pattern
+                FROM vol_imbalance_history
+                WHERE interval = 'day' AND session_date = ?
+                """,
+                (session_date,),
+            ).fetchall()
+            candle_map = {str(cr["symbol"]): dict(cr) for cr in candle_rows}
+
             rows = conn.execute(
                 """
                 SELECT * FROM vi_ml_predictions
@@ -653,6 +663,13 @@ def get_ml_dashboard_payload(session_date: str | None = None) -> dict[str, Any]:
             for r in rows:
                 d = dict(r)
                 d["drivers"] = json.loads(d.pop("drivers_json", "[]") or "[]")
+                cm = candle_map.get(str(d.get("symbol") or ""), {})
+                d["open"] = cm.get("open")
+                d["high"] = cm.get("high")
+                d["low"] = cm.get("low")
+                d["close"] = cm.get("close") if cm.get("close") is not None else d.get("close_price")
+                d["candle_tag"] = cm.get("candle_tag") or "—"
+                d["candle_pattern"] = cm.get("candle_pattern") or d["candle_tag"]
                 preds.append(d)
 
         # Yesterday's graded scorecard (most recent date with actual_next_chg_pct)

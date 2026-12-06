@@ -43,6 +43,7 @@ from fno_alpha_routes import fno_alpha_bp
 from oi_scanner_routes import oi_scanner_bp
 from volume_imbalance_routes import vol_imbalance_bp
 from vi_ml_routes import vi_ml_bp
+from tech_analysis_routes import tech_analysis_bp
 
 # Load .env from multiple candidate paths so it works regardless of
 # what directory the server is launched from (important for Termux).
@@ -85,6 +86,7 @@ app.register_blueprint(fno_alpha_bp)
 app.register_blueprint(oi_scanner_bp)
 app.register_blueprint(vol_imbalance_bp)
 app.register_blueprint(vi_ml_bp)
+app.register_blueprint(tech_analysis_bp)
 
 from flask import session
 
@@ -1437,6 +1439,13 @@ def start_kite_dependent_services(kite):
         start_vi_eod_scheduler(get_kite)
     except Exception as _e:
         logging.warning(f"[VolImbalance EOD] Failed to start scheduler: {_e}")
+
+    # 9c. TechAnalysis EOD Fundamentals Scheduler (auto-refreshes Screener D/E once daily after close)
+    try:
+        from tech_analysis_routes import start_ta_eod_scheduler
+        start_ta_eod_scheduler()
+    except Exception as _e:
+        logging.warning(f"[TechAnalysis EOD] Failed to start scheduler: {_e}")
 
     # ── Off-market EOD snapshot pre-warm check on startup ─────────────────────
     def _startup_eod_snapshot_check():
