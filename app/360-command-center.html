@@ -8958,9 +8958,33 @@
         const _capOrd = { L: 3, M: 2, S: 1 };
         const _biasOrd = { STRONG_BULL: 2, MILD_BULL: 1, NEUTRAL: 0, MILD_BEAR: -1, STRONG_BEAR: -2, 'N/A': -99 };
         const _bookOrd = { STRONG_BUY_PRESSURE: 2, BUY_PRESSURE: 1, BALANCED: 0, SELL_PRESSURE: -1, STRONG_SELL_PRESSURE: -2, 'N/A': -99 };
+        const _retActRank = (v) => {
+          const u = String(v || '').toUpperCase().trim();
+          if (!u) return -1;
+          if (u.includes('CE BUY')) return 5;
+          if (u.includes('PE BUY')) return 4;
+          if (u.includes('WAIT')) return 3;
+          if (u.includes('IGNORE')) return 1;
+          return 2;
+        };
+        const _hActRank = (v) => {
+          const u = String(v || '').toUpperCase().trim();
+          if (!u) return -1;
+          const sideBonus = /\bCE\b/.test(u) ? 0.2 : (/\bPE\b/.test(u) ? 0.1 : 0);
+          if (u.includes('★★★★★')) return (u.includes('PREEMPTIVE') ? 7 : 8) + sideBonus;
+          if (u.includes('★★★★')) return 6 + sideBonus;
+          if (u.includes('PREPARE')) return 5 + sideBonus;
+          if (u.includes('⭐⭐⭐')) return 4;
+          if (u.includes('CONSOLIDATION') || u.includes('WAIT')) return 3;
+          if (u.includes('NO ENTRY')) return 2;
+          if (u.includes('IGNORE')) return 1;
+          return 0;
+        };
         const _sortFn = {
           cap: s => _capOrd[s.cap] || 0,
           spot: s => s.spot,
+          retAction: s => _retActRank(s.retAction),
+          hAction: s => _hActRank(s.hAction),
           futChg: s => (s.futChg != null && Number.isFinite(s.futChg)) ? s.futChg : -Infinity,
           lin: s => s.lin,
           dxcnt: s => s.dxcnt,
