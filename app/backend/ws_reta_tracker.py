@@ -22,6 +22,13 @@ log = logging.getLogger("WSRetATracker")
 
 _MAX_TOKENS_PER_WS = 2950
 _ATM_STRIKE_RADIUS = 4  # 9 strikes (ATM ±4) = "Close" zone in NiftyOI
+_REST_POLL_INTERVAL_SEC = float(os.environ.get("RETA_REST_POLL_SEC", "40"))
+
+
+def is_live_ws_enabled() -> bool:
+    """Opt-in flag (PREMGAIN_LIVE_WS=1) for continuous KiteTicker WS; default Hybrid REST."""
+    return os.environ.get("PREMGAIN_LIVE_WS", "0").strip().lower() in ("1", "true", "yes")
+
 
 _lock = threading.Lock()
 _started = False
@@ -34,6 +41,7 @@ _ticks = {}          # token (int) -> {"ltp": float, "oi": int, "ohlc_close": fl
 _baselines = {}      # token (int) -> {"prev_oi": int, "prev_close": float}
 _symbol_chains = {}  # symbol -> {"expiry": date, "strikes": [{"strike": float, "ce_token": int, "pe_token": int}]}
 _last_results = {}   # symbol -> {"ret_action": str, "h_action": str}
+_latest_spots: dict[str, float] = {}
 
 
 def _db_path() -> str:
@@ -95,6 +103,7 @@ def _on_ws_ticks(ws, ticks) -> None:
     global _last_tick_ts
     if not ticks:
         return
+    now_ts = time.time()
     with _lock:
         for t in ticks:
             tok = t.get("instrument_token")
@@ -106,20 +115,23 @@ def _on_ws_ticks(ws, ticks) -> None:
                 "oi": int(t.get("oi") or 0),
                 "ohlc_close": float(ohlc.get("close") or 0.0),
                 "vol": int(t.get("volume_traded") or t.get("volume") or 0),
+                "ts": now_ts,
             }
-        _last_tick_ts = time.time()
+        _last_tick_ts = now_ts
 
 
-def get_ws_ltp_map(tokens: list[int] | None = None) -> dict[int, float]:
-    """Return {token: ltp} from live WebSocket ticks for PremGain option gainers."""
+def get_ws_ltp_map(tokens: list[int] | None = None, max_age_sec: float | None = None) -> dict[int, float]:
+    """Return {token: ltp} from cached/live option ticks, optionally bounded by max_age_sec."""
+    now_ts = time.time()
     with _lock:
-        if tokens is None:
-            return {k: v["ltp"] for k, v in _ticks.items() if v.get("ltp", 0) > 0}
+        items = _ticks.items() if tokens is None else ((int(tok), _ticks.get(int(tok))) for tok in tokens)
         out: dict[int, float] = {}
-        for tok in tokens:
-            t = _ticks.get(int(tok))
-            if t and t.get("ltp", 0) > 0:
-                out[int(tok)] = t["ltp"]
+        for tok, t in items:
+            if not t or t.get("ltp", 0) <= 0:
+                continue
+            if max_age_sec is not None and (now_ts - float(t.get("ts") or 0.0)) > max_age_sec:
+                continue
+            out[int(tok)] = t["ltp"]
         return out
 
 
@@ -129,7 +141,7 @@ def get_last_tick_ts() -> float:
 
 def subscribe_extra_tokens(extra_tokens: list[int]) -> None:
     """Subscribe any open_premiums tokens not yet covered by WSRetA sockets (up to 2x2950 capacity)."""
-    if not extra_tokens:
+    if not extra_tokens or not is_live_ws_enabled():
         return
     with _lock:
         if not _tickers:
@@ -224,6 +236,63 @@ def _resolve_atm_chains(symbols: list[str], spot_prices: dict[str, float]) -> tu
     return chains, all_tokens
 
 
+def _poll_reta_quotes_once(kite, all_tokens: list[int], spot_prices: dict[str, float]) -> int:
+    """Fetch option quotes via batched REST kite.quote() and update _ticks & RetA/H-Act."""
+    global _last_tick_ts
+    if not kite or not all_tokens:
+        return 0
+    now_ts = time.time()
+    rest_ticks: dict[int, dict] = {}
+    for i in range(0, len(all_tokens), 500):
+        batch = all_tokens[i : i + 500]
+        try:
+            q_res = kite.quote([str(t) for t in batch])
+            for q in q_res.values():
+                tok = q.get("instrument_token")
+                if tok is None:
+                    continue
+                ohlc = q.get("ohlc") or {}
+                rest_ticks[int(tok)] = {
+                    "ltp": float(q.get("last_price") or 0.0),
+                    "oi": int(q.get("oi") or 0),
+                    "ohlc_close": float(ohlc.get("close") or 0.0),
+                    "vol": int(q.get("volume") or 0),
+                    "ts": now_ts,
+                }
+        except Exception:
+            pass
+        if i + 500 < len(all_tokens):
+            time.sleep(0.25)
+
+    if rest_ticks:
+        with _lock:
+            _ticks.update(rest_ticks)
+            spots_arg = dict(_latest_spots or spot_prices)
+            _last_tick_ts = time.time()
+        get_reta_map(spots_arg)
+    return len(rest_ticks)
+
+
+def _rest_poll_loop(kite, initial_tokens: list[int], initial_spots: dict[str, float]) -> None:
+    """Periodic REST poller (~40s) for RetA/H-Act when PREMGAIN_LIVE_WS is disabled."""
+    all_tokens = list(initial_tokens)
+    while True:
+        time.sleep(max(15.0, _REST_POLL_INTERVAL_SEC))
+        try:
+            from session_utils import is_market_hours, now_ist
+            today_str = now_ist().strftime("%Y-%m-%d")
+            _reset_if_new_day(today_str)
+            with _lock:
+                if not _started:
+                    return
+                spots_snap = dict(_latest_spots or initial_spots)
+            if not is_market_hours():
+                continue
+            _poll_reta_quotes_once(kite, all_tokens, spots_snap)
+        except Exception as exc:
+            log.debug(f"[WSRetA-REST] poll error: {exc}")
+
+
 def _seed_and_subscribe_worker(kite, symbols: list[str], spot_prices: dict[str, float]) -> None:
     global _seed_date, _tickers
     try:
@@ -236,6 +305,7 @@ def _seed_and_subscribe_worker(kite, symbols: list[str], spot_prices: dict[str, 
         with _lock:
             _symbol_chains.clear()
             _symbol_chains.update(chains)
+            _latest_spots.update(spot_prices)
 
         cached = _load_baselines_from_db(today_str)
         missing = [t for t in all_tokens if t not in cached]
@@ -253,7 +323,18 @@ def _seed_and_subscribe_worker(kite, symbols: list[str], spot_prices: dict[str, 
                 name="WSRetABaselineSeed",
             ).start()
 
-        # Open up to 2 dedicated MODE_FULL WebSocket connections immediately (within Kite's 3-conn limit)
+        if not is_live_ws_enabled():
+            updated = _poll_reta_quotes_once(kite, all_tokens, spot_prices)
+            log.info(f"[WSRetA] Hybrid REST mode active (no continuous WS); initial sweep updated {updated} tokens, interval={_REST_POLL_INTERVAL_SEC:.0f}s.")
+            threading.Thread(
+                target=_rest_poll_loop,
+                args=(kite, all_tokens, dict(spot_prices)),
+                daemon=True,
+                name="WSRetARestPoller",
+            ).start()
+            return
+
+        # Optional Opt-in: Open up to 2 dedicated MODE_FULL WebSocket connections (PREMGAIN_LIVE_WS=1)
         # so live RetA / H-Action ticks start populating without waiting 15+ mins for baseline seeding.
         from kiteconnect import KiteTicker
         api_key = getattr(kite, "api_key", None)
@@ -308,10 +389,11 @@ def _reset_if_new_day(today_str: str) -> None:
             _symbol_chains.clear()
             _last_results.clear()
             _sym_history.clear()
+            _latest_spots.clear()
 
 
 def ensure_ws_reta_started(kite, symbols: list[str], spot_prices: dict[str, float]) -> None:
-    """Start the background WebSocket RetA/H-Action tracker once per trading day."""
+    """Start the background RetA/H-Action tracker (Hybrid REST by default; WS if PREMGAIN_LIVE_WS=1)."""
     global _started
     if not symbols or not spot_prices or not kite:
         return
@@ -321,6 +403,7 @@ def ensure_ws_reta_started(kite, symbols: list[str], spot_prices: dict[str, floa
     except Exception:
         pass
     with _lock:
+        _latest_spots.update(spot_prices)
         if _started:
             return
         _started = True
@@ -570,6 +653,7 @@ def get_reta_map(
     out: dict[str, dict[str, str]] = {}
 
     with _lock:
+        _latest_spots.update({k: float(v) for k, v in spot_prices.items() if v})
         chains_snap = dict(_symbol_chains)
         ticks_snap = dict(_ticks)
         base_snap = dict(_baselines)

@@ -9565,7 +9565,7 @@
       const isNewCandle = currentBoundary > lastCandle.timestamp;
 
       if (isNewCandle) {
-        // Candle rollover: full recalc to reseed lastEma9/lastEma21 from verified history.
+        // Candle rollover: full recalc to reseed lastEma9/lastEma21 and VWAP prefix sums from verified history.
         // This runs once every 5 minutes (5m TF) or 15 minutes (15m TF) — not every tick.
         const fullCloses = data.rawCandles.map(c => c.close);
         const fullEma9  = calcEMA(fullCloses, 9);
@@ -9575,8 +9575,13 @@
         data.ema21 = fullEma21.slice(startIndex);
         data.lastEma9  = data.ema9[data.ema9.length - 1];
         data.lastEma21 = data.ema21[data.ema21.length - 1];
+
+        const vwState = calcVwapWithPrefix(data.candles);
+        data.vwap = vwState.series;
+        data.vwapPrevSumPV = vwState.prevSumPV;
+        data.vwapPrevSumV = vwState.prevSumV;
       } else {
-        // Within forming candle: O(1) incremental EMA — update only the last array point.
+        // Within forming candle: O(1) incremental EMA + VWAP — update only the last array point.
         const k9  = 2 / (9  + 1);  // 0.2
         const k21 = 2 / (21 + 1);  // ~0.0952
         const prevEma9  = data.lastEma9  != null ? data.lastEma9  : (data.ema9[data.ema9.length - 1]   || ltp);
@@ -9587,12 +9592,31 @@
         data.ema21[data.ema21.length - 1] = newEma21;
         data.lastEma9  = newEma9;
         data.lastEma21 = newEma21;
+
+        if (data.vwapPrevSumPV != null && data.vwapPrevSumV != null && Array.isArray(data.vwap) && data.vwap.length) {
+          const typ = (parseFloat(lastCandle.high || 0) + parseFloat(lastCandle.low || 0) + parseFloat(lastCandle.close || 0)) / 3;
+          const v = parseFloat(lastCandle.volume || 0);
+          const sPV = data.vwapPrevSumPV + typ * v;
+          const sV = data.vwapPrevSumV + v;
+          data.vwap[data.vwap.length - 1] = sV === 0 ? typ : sPV / sV;
+        } else {
+          const vwState = calcVwapWithPrefix(data.candles);
+          data.vwap = vwState.series;
+          data.vwapPrevSumPV = vwState.prevSumPV;
+          data.vwapPrevSumV = vwState.prevSumV;
+        }
       }
 
-      data.vwap = calcVWAP(data.candles);
+      _scheduleInlineChartDraw(sym);
+    }
 
-      // Fast canvas repaint
-      drawInlineCandleCanvas(sym, null);
+    let _inlineChartRafId = null;
+    function _scheduleInlineChartDraw(sym) {
+      if (_inlineChartRafId) cancelAnimationFrame(_inlineChartRafId);
+      _inlineChartRafId = requestAnimationFrame(() => {
+        _inlineChartRafId = null;
+        drawInlineCandleCanvas(sym, null);
+      });
     }
 
     function calcEMA(closes, period) {
@@ -9605,19 +9629,29 @@
       return ema;
     }
 
-    function calcVWAP(candles) {
-      if (!candles || !candles.length) return [];
-      let sumPV = 0, sumV = 0;
-      return candles.map(c => {
+    function calcVwapWithPrefix(candles) {
+      if (!candles || !candles.length) return { series: [], prevSumPV: 0, prevSumV: 0 };
+      let sumPV = 0, sumV = 0, prevSumPV = 0, prevSumV = 0;
+      const lastIdx = candles.length - 1;
+      const series = candles.map((c, i) => {
         const hl = parseFloat(c.high || c.h || 0);
         const ll = parseFloat(c.low || c.l || 0);
         const cl = parseFloat(c.close || c.c || 0);
         const typ = (hl + ll + cl) / 3;
         const v = parseFloat(c.volume ?? c.v ?? 0);
+        if (i === lastIdx) {
+          prevSumPV = sumPV;
+          prevSumV = sumV;
+        }
         sumPV += typ * v;
         sumV += v;
         return sumV === 0 ? typ : sumPV / sumV;
       });
+      return { series, prevSumPV, prevSumV };
+    }
+
+    function calcVWAP(candles) {
+      return calcVwapWithPrefix(candles).series;
     }
 
     let _chartViewState = {}; // { [sym]: { visibleCount: 75, offsetRight: 0 } }
@@ -9911,7 +9945,8 @@
       const fullCloses = candles.map(c => c.close);
       const fullEma9 = calcEMA(fullCloses, 9);
       const fullEma21 = calcEMA(fullCloses, 21);
-      const vwap = calcVWAP(activeCandles);
+      const vwInit = calcVwapWithPrefix(activeCandles);
+      const vwap = vwInit.series;
 
       const startIndex = candles.length - activeCandles.length;
       const ema9 = fullEma9.slice(startIndex);
@@ -9926,6 +9961,8 @@
         rawCandles: candles,
         candles: activeCandles,
         ema9, ema21, vwap,
+        vwapPrevSumPV: vwInit.prevSumPV,
+        vwapPrevSumV: vwInit.prevSumV,
         lastEma9, lastEma21,   // incremental EMA seeds (always reseeded on full fetch)
         levels: levels || {},
         tf: _inlineChartTf,

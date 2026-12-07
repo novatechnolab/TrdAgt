@@ -5408,8 +5408,20 @@ def option_gainers_board():
         if not kite:
             return jsonify({"error": "Kite session unavailable", "stocks": []}), 503
 
+        if not _is_premgain_ws_enabled():
+            now_ts = time.time()
+            with _premgain_ws_lock:
+                cached_p = _premgain_board_rest_cache.get("data")
+                cached_ts = _premgain_board_rest_cache.get("ts", 0.0)
+            if cached_p and (now_ts - cached_ts) < 10.0:
+                return jsonify(cached_p)
+
         _ensure_premgain_ws_emitter()
         payload = _build_premgain_live_payload(kite=kite, allow_rest=True)
+        if not _is_premgain_ws_enabled() and payload.get("stocks"):
+            with _premgain_ws_lock:
+                _premgain_board_rest_cache["data"] = payload
+                _premgain_board_rest_cache["ts"] = time.time()
         return jsonify(payload)
 
     except Exception as e:
@@ -5424,6 +5436,12 @@ _premgain_sym_to_token = {}     # symbol (str) -> token (int)
 _premgain_registered_tokens = set()
 _premgain_spot_last_ts = 0.0
 _premgain_emitter_started = False
+_premgain_board_rest_cache = {"data": None, "ts": 0.0}
+
+
+def _is_premgain_ws_enabled() -> bool:
+    """Opt-in flag (PREMGAIN_LIVE_WS=1) for continuous 1.2s PremGain WS; default Hybrid REST."""
+    return os.environ.get("PREMGAIN_LIVE_WS", "0").strip().lower() in ("1", "true", "yes")
 
 
 def _on_premgain_spot_ticks(ws, ticks):
@@ -5446,7 +5464,7 @@ def _on_premgain_spot_ticks(ws, ticks):
 
 
 def _ensure_premgain_spot_ws(sym_token_map):
-    if not sym_token_map:
+    if not _is_premgain_ws_enabled() or not sym_token_map:
         return
     with _premgain_ws_lock:
         _premgain_sym_to_token.update({str(k): int(v) for k, v in sym_token_map.items() if v})
@@ -5475,12 +5493,19 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
     inst_holding_map = get_inst_holding_map()
     _in_market = is_market_hours()
 
+    ws_mode = _is_premgain_ws_enabled()
     tokens = list(open_premiums.keys())
     ltps = {}
     try:
         from ws_reta_tracker import get_ws_ltp_map, subscribe_extra_tokens
-        subscribe_extra_tokens(tokens)
-        ltps = get_ws_ltp_map(tokens)
+        if ws_mode:
+            subscribe_extra_tokens(tokens)
+            ltps = get_ws_ltp_map(tokens)
+        elif not allow_rest or not kite:
+            ltps = get_ws_ltp_map(tokens)
+        else:
+            # Hybrid REST: reuse fresh (<35s) quotes already fetched by WSRetARestPoller
+            ltps = get_ws_ltp_map(tokens, max_age_sec=35.0)
     except Exception:
         pass
 
@@ -5553,9 +5578,13 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
     volume_map = {}
     token_map = {}
 
-    with _premgain_ws_lock:
-        sym_tok_snap = dict(_premgain_sym_to_token)
-        spot_ticks_snap = dict(_premgain_spot_ticks)
+    if ws_mode or not allow_rest or not kite:
+        with _premgain_ws_lock:
+            sym_tok_snap = dict(_premgain_sym_to_token)
+            spot_ticks_snap = dict(_premgain_spot_ticks)
+    else:
+        sym_tok_snap = {}
+        spot_ticks_snap = {}
 
     missing_spot_syms = []
     for sym in unique_symbols:
@@ -5709,6 +5738,8 @@ def _premgain_ws_emitter_loop():
 
 def _ensure_premgain_ws_emitter():
     global _premgain_emitter_started
+    if not _is_premgain_ws_enabled():
+        return
     with _premgain_ws_lock:
         if _premgain_emitter_started:
             return
