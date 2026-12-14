@@ -33,6 +33,7 @@ def is_live_ws_enabled() -> bool:
 _lock = threading.Lock()
 _started = False
 _eod_started = False
+_eod_baseline_ready = False
 _seed_date = None
 _tickers = []
 _subscribed_tokens: set[int] = set()
@@ -67,6 +68,11 @@ def _init_baseline_table() -> None:
         log.warning(f"[WSRetA] DB init failed: {exc}")
 
 
+def is_eod_baseline_ready() -> bool:
+    """Return True once all ATM option prev_oi baselines are seeded for EOD."""
+    return _eod_baseline_ready
+
+
 def _load_baselines_from_db(date_str: str) -> dict[int, dict]:
     loaded: dict[int, dict] = {}
     try:
@@ -76,8 +82,25 @@ def _load_baselines_from_db(date_str: str) -> dict[int, dict]:
                 "SELECT token, prev_oi, prev_close FROM ws_reta_baseline WHERE trade_date = ?",
                 (date_str,),
             ).fetchall()
-        for tok, p_oi, p_cls in rows:
-            loaded[int(tok)] = {"prev_oi": int(p_oi or 0), "prev_close": float(p_cls or 0.0)}
+            for tok, p_oi, p_cls in rows:
+                loaded[int(tok)] = {"prev_oi": int(p_oi or 0), "prev_close": float(p_cls or 0.0)}
+
+            # Also reuse options_eod_baseline (shared with NiftyOI / oi_spurt_routes)
+            try:
+                eod_rows = conn.execute(
+                    "SELECT tradingsymbol, eod_oi FROM options_eod_baseline WHERE date = ?",
+                    (date_str,),
+                ).fetchall()
+                if eod_rows:
+                    eod_oi_map = {ts: int(oi or 0) for ts, oi in eod_rows}
+                    from db_instruments import get_cached_instruments
+                    for inst in (get_cached_instruments("NFO") or []):
+                        ts = inst.get("tradingsymbol")
+                        tok = inst.get("instrument_token")
+                        if ts and tok and ts in eod_oi_map and int(tok) not in loaded:
+                            loaded[int(tok)] = {"prev_oi": eod_oi_map[ts], "prev_close": 0.0}
+            except Exception:
+                pass
     except Exception as exc:
         log.warning(f"[WSRetA] Baseline DB load failed: {exc}")
     return loaded
@@ -376,11 +399,12 @@ def _seed_and_subscribe_worker(kite, symbols: list[str], spot_prices: dict[str, 
 
 def _reset_if_new_day(today_str: str) -> None:
     """Clear prior-day in-memory state on date rollover so stale EOD data never leaks into live."""
-    global _started, _eod_started, _seed_date, _last_tick_ts
+    global _started, _eod_started, _eod_baseline_ready, _seed_date, _last_tick_ts
     with _lock:
         if _seed_date and _seed_date != today_str:
             _started = False
             _eod_started = False
+            _eod_baseline_ready = False
             _seed_date = None
             _last_tick_ts = 0.0
             _subscribed_tokens.clear()
@@ -417,6 +441,7 @@ def ensure_ws_reta_started(kite, symbols: list[str], spot_prices: dict[str, floa
 
 def _eod_baseline_bg_worker(kite, all_tokens: list[int], spot_prices: dict[str, float], today_str: str, cached: dict[int, dict]) -> None:
     """Background worker to seed missing prev_oi baselines progressively without blocking EOD response."""
+    global _eod_baseline_ready
     try:
         missing = [t for t in all_tokens if t not in cached]
         if missing and kite:
@@ -446,10 +471,14 @@ def _eod_baseline_bg_worker(kite, all_tokens: list[int], spot_prices: dict[str, 
                 _save_baselines_to_db(today_str, chunk_baselines)
                 with _lock:
                     _baselines.update(chunk_baselines)
+            _eod_baseline_ready = True
             get_reta_map(spot_prices)
             log.info(f"[WSRetA] EOD baseline seed finished ({len(_last_results)} symbols).")
+        else:
+            _eod_baseline_ready = True
     except Exception as exc:
         log.warning(f"[WSRetA] EOD baseline worker failed: {exc}")
+        _eod_baseline_ready = True
 
 
 def ensure_eod_reta_populated(kite, symbols: list[str], spot_prices: dict[str, float]) -> None:
@@ -644,6 +673,8 @@ def get_reta_map(
             import server as _srv
             with _srv._fut_buildup_lock:
                 c = _srv._fut_buildup_cache.get("data") or {}
+            if not c.get("stocks") and hasattr(_srv, "_get_fut_buildup_db_snapshot"):
+                c = _srv._get_fut_buildup_db_snapshot() or {}
             for fs in c.get("stocks", []):
                 if fs.get("symbol"):
                     fut_map[fs["symbol"]] = fs
@@ -761,7 +792,9 @@ def get_reta_map(
                 tk = ticks_snap.get(tok)
                 if not tk or tk["ltp"] <= 0 or tk["oi"] < min_sig_oi:
                     continue
-                bs = base_snap.get(tok, {})
+                if tok not in base_snap:
+                    continue
+                bs = base_snap[tok]
                 prev_oi = int(bs.get("prev_oi") or 0)
                 prev_ltp = float(tk["ohlc_close"] or bs.get("prev_close") or tk["ltp"])
                 oi_chg = tk["oi"] - prev_oi
@@ -831,5 +864,6 @@ def get_reta_map(
 
     if out:
         with _lock:
+            _last_results.clear()
             _last_results.update(out)
     return out or dict(_last_results)

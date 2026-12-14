@@ -82,6 +82,7 @@ class GlobalTickerManager:
 
     def _recalculate_subscriptions(self):
         old_tokens = set(self.active_tokens)
+        old_modes = dict(self.token_modes)
         new_tokens = set()
         new_modes = {}
 
@@ -104,6 +105,10 @@ class GlobalTickerManager:
         # Diff and apply changes dynamically
         subscribe_diff = new_tokens - old_tokens
         unsubscribe_diff = old_tokens - new_tokens
+        upgrade_full = [
+            t for t in (new_tokens & old_tokens)
+            if new_modes.get(t) == "FULL" and old_modes.get(t) != "FULL"
+        ]
 
         if unsubscribe_diff:
             try:
@@ -125,6 +130,13 @@ class GlobalTickerManager:
                 log.info(f"[GlobalTicker] Centralized subscribe to {len(subscribe_diff)} tokens.")
             except Exception as e:
                 log.error(f"[GlobalTicker] Centralized subscribe failed: {e}")
+
+        if upgrade_full:
+            try:
+                self.kws.set_mode(self.kws.MODE_FULL, upgrade_full)
+                log.info(f"[GlobalTicker] Upgraded {len(upgrade_full)} existing tokens to MODE_FULL.")
+            except Exception as e:
+                log.error(f"[GlobalTicker] MODE_FULL upgrade failed: {e}")
 
     def start(self):
         with self.lock:

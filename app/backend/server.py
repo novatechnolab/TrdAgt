@@ -44,6 +44,12 @@ from oi_scanner_routes import oi_scanner_bp
 from volume_imbalance_routes import vol_imbalance_bp
 from vi_ml_routes import vi_ml_bp
 from tech_analysis_routes import tech_analysis_bp
+try:
+    from orderflow_routes import orderflow_bp, init_orderflow_bp
+except Exception as _of_imp_err:
+    orderflow_bp = None
+    init_orderflow_bp = None
+    print(f"  [WARNING] orderflow_routes import failed (ignored): {_of_imp_err}")
 
 # Load .env from multiple candidate paths so it works regardless of
 # what directory the server is launched from (important for Termux).
@@ -87,6 +93,11 @@ app.register_blueprint(oi_scanner_bp)
 app.register_blueprint(vol_imbalance_bp)
 app.register_blueprint(vi_ml_bp)
 app.register_blueprint(tech_analysis_bp)
+if orderflow_bp is not None:
+    try:
+        app.register_blueprint(orderflow_bp)
+    except Exception as _of_reg_err:
+        print(f"  [WARNING] orderflow_bp registration failed (ignored): {_of_reg_err}")
 
 from flask import session
 
@@ -297,7 +308,7 @@ KITE_RATE_DELAY = 0.35
 KITE_INTERVAL_MAP = {
     '1': 'minute', '3': '3minute', '5': '5minute',
     '10': '10minute', '15': '15minute', '30': '30minute',
-    '60': '60minute', 'D': 'day'
+    '60': '60minute', 'D': 'day', 'day': 'day'
 }
 OI_INSTRUMENTS = {'NIFTY50', 'BANKNIFTY', 'FINNIFTY'}
 # INSTRUMENT_TOKENS — seeded at startup from SQLite (no hardcoded values).
@@ -529,6 +540,8 @@ def aggregate_index_volume(kite, index_name, from_date, to_date, interval):
 _kite_ws_thread = None
 _kite_ws_running = False
 _kite_ws_stop_flag = False
+_kite_ws_ticker = None
+_kite_ws_tokens = set()
 _kite_tick_store = {}
 _kite_tick_lock = threading.Lock()
 _kite_services_lock = threading.Lock()
@@ -1125,7 +1138,7 @@ def generate_demo_candles(token, from_date, to_date, interval):
             current_time = day_start
             end_time = day_start.replace(hour=15, minute=30)
 
-            while current_time <= end_time:
+            while current_time < end_time:
                 # Generate realistic OHLC with some volatility
                 volatility = base_price * 0.005  # 0.5% volatility
                 open_price = base_price + random.uniform(-volatility, volatility)
@@ -1348,6 +1361,11 @@ def start_kite_dependent_services(kite):
     # call site (__main__, get_kite recovery, login route), so GTM is already
     # initialized and started with the correct credentials. Calling it again here
     # would create a thread-unsafe double-init race with identical values.
+    if init_orderflow_bp is not None:
+        try:
+            init_orderflow_bp(get_kite)
+        except Exception as _of_srv_err:
+            print(f"  [WARNING] init_orderflow_bp in start_kite_dependent_services: {_of_srv_err}")
 
     # NOTE: Market stream (CVD/VWAP/OrderBook) is NOT started here.
     # It is on-demand — _ensure_kite() in market_routes.py lazily calls
@@ -1756,8 +1774,10 @@ def get_kite():
     return _wrap_kite_quote(_kite)
 
 
-def _ckey(symbol: str, interval: str) -> str:
-    return f"{symbol}_{interval}"
+def _ckey(symbol: str, interval: str, from_dt=None, to_dt=None, oi: bool = False) -> str:
+    f_tag = from_dt.strftime('%Y%m%d') if hasattr(from_dt, 'strftime') else str(from_dt or '')
+    t_tag = to_dt.strftime('%Y%m%d%H%M') if hasattr(to_dt, 'strftime') else str(to_dt or '')
+    return f"{symbol}_{interval}_{f_tag}_{t_tag}_{int(bool(oi))}"
 
 
 def _cache_get(key: str):
@@ -1774,7 +1794,7 @@ def _cache_set(key: str, data):
 
 
 def _fetch_raw(kite, token: int, interval: str, from_dt, to_dt, oi: bool = False):
-    key = _ckey(str(token), interval)
+    key = _ckey(str(token), interval, from_dt, to_dt, oi)
     cached = _cache_get(key)
     if cached:
         return cached
@@ -2034,7 +2054,6 @@ def kite_historical():
     interval_raw = request.args.get('interval', '5')
     from_str = request.args.get('from', '')
     to_str = request.args.get('to', '')
-    include_oi = request.args.get('oi', '0') == '1' and symbol in OI_INSTRUMENTS
     if token:
         token = int(token)
     else:
@@ -2042,6 +2061,11 @@ def kite_historical():
         token = _resolve_token(symbol, db)
     if not token:
         return jsonify({'status': 'error', 'message': f"Unknown symbol '{symbol}'. Not found in instrument database."}), 400
+    oi_tokens = {
+        INSTRUMENT_TOKENS.get(_INDEX_ALIASES.get(s, s)) or INSTRUMENT_TOKENS.get(s)
+        for s in OI_INSTRUMENTS
+    } - {None}
+    include_oi = request.args.get('oi', '0') == '1' and (symbol in OI_INSTRUMENTS or token in oi_tokens)
     interval = KITE_INTERVAL_MAP.get(str(interval_raw), '5minute')
     from_dt = _parse_datetime(from_str) if from_str else dt.now(IST).replace(hour=9, minute=15, second=0, microsecond=0)
     to_dt = _parse_datetime(to_str) if to_str else dt.now(IST)
@@ -2061,7 +2085,14 @@ def kite_historical():
 @app.route('/kite/quote', methods=['GET'])
 def kite_quote():
     symbols = [s.strip().upper() for s in request.args.get('symbols', 'NIFTY50').split(',') if s.strip()]
-    inst_keys = [f"{EXCHANGE_MAP.get(s, 'NSE')}:{s}" for s in symbols]
+    req_by_key = {}
+    inst_keys = []
+    for s in symbols:
+        api_sym = _INDEX_ALIASES.get(s, s)
+        exch = EXCHANGE_MAP.get(api_sym) or EXCHANGE_MAP.get(s) or 'NSE'
+        full_key = f"{exch}:{api_sym}"
+        inst_keys.append(full_key)
+        req_by_key[full_key] = s
     kite = get_kite()
     if not kite:
         return jsonify({'status': 'error', 'message': 'No Kite session available.'}), 401
@@ -2069,7 +2100,7 @@ def kite_quote():
         raw = kite.quote(inst_keys)
         result = {}
         for key, data in raw.items():
-            sym = key.split(':')[-1]
+            sym = req_by_key.get(key) or key.split(':')[-1]
             result[sym] = {
                 'last_price': data.get('last_price'),
                 'open': data.get('ohlc', {}).get('open'),
@@ -2170,18 +2201,27 @@ def kite_screener():
 
 @app.route('/kite/ws/start', methods=['POST'])
 def kite_ws_start():
-    global _kite_ws_thread, _kite_ws_running, _kite_ws_stop_flag
+    global _kite_ws_thread, _kite_ws_running, _kite_ws_stop_flag, _kite_ws_ticker, _kite_ws_tokens
     data = request.get_json(force=True) or {}
     tokens = [int(t) for t in data.get('tokens', [])]
     if not tokens:
         # Default to all seeded index tokens if caller sends no tokens
         tokens = list(INSTRUMENT_TOKENS.values())
+    new_tokens = [t for t in tokens if t not in _kite_ws_tokens]
+    _kite_ws_tokens.update(tokens)
     if _kite_ws_running:
-        return jsonify({'status': 'ok', 'message': 'WebSocket already running'})
+        if new_tokens and _kite_ws_ticker is not None:
+            try:
+                _kite_ws_ticker.subscribe(new_tokens)
+                if hasattr(_kite_ws_ticker, 'MODE_FULL'):
+                    _kite_ws_ticker.set_mode(_kite_ws_ticker.MODE_FULL, new_tokens)
+            except Exception as _sub_err:
+                logging.warning(f"[WS Start] Dynamic subscribe failed: {_sub_err}")
+        return jsonify({'status': 'ok', 'message': 'WebSocket already running', 'added': len(new_tokens)})
     _kite_ws_stop_flag = False
 
     def run_ws():
-        global _kite_ws_running, _kite_ws_stop_flag
+        global _kite_ws_running, _kite_ws_stop_flag, _kite_ws_ticker
         delay = 5
         while not _kite_ws_stop_flag:
             _kite_ws_running = True
@@ -2189,10 +2229,7 @@ def kite_ws_start():
                 kite = get_kite()
                 if not kite:
                     break
-                from global_ticker import get_ticker_for_feature
-                # Use credentials from the resolved kite object — Flask session is
-                # not available inside background threads (request context is gone).
-                ticker = get_ticker_for_feature("client", tokens, on_ticks, mode="FULL")
+                from global_ticker import get_ticker_for_feature, get_ticker_mode
 
                 def on_ticks(ws, ticks):
                     now_ts = time.time()
@@ -2215,21 +2252,25 @@ def kite_ws_start():
                                         'ltp': t.get('last_price'),
                                         'ts': now_ts
                                     }
-                    # ── Fix5: Non-blocking tick forward to agentic pipeline ──────
-                    # Zero lock acquisitions on WS callback thread.
-                    # KiteDataAgent's own thread does all processing.
                     try:
                         if _agentic_data_agent:
                             _agentic_data_agent.put_inbox(
                                 {"type": "ticks", "data": ticks}, block=False
                             )
                     except Exception:
-                        pass  # agent pipeline non-critical; never block main tick path
+                        pass
+
+                cur_tokens = list(_kite_ws_tokens or tokens)
+                # Use credentials from the resolved kite object — Flask session is
+                # not available inside background threads (request context is gone).
+                ticker = get_ticker_for_feature("client", cur_tokens, on_ticks, mode="FULL")
+                _kite_ws_ticker = ticker
 
                 def on_connect(ws, _):
                     nonlocal delay
-                    ws.subscribe(tokens)
-                    ws.set_mode(ws.MODE_FULL, tokens)
+                    latest_tokens = list(_kite_ws_tokens or cur_tokens)
+                    ws.subscribe(latest_tokens)
+                    ws.set_mode(ws.MODE_FULL, latest_tokens)
                     delay = 5
 
                 def on_error(ws, code, reason):
@@ -2242,19 +2283,19 @@ def kite_ws_start():
                 ticker.on_connect = on_connect
                 ticker.on_error = on_error
                 ticker.on_close = on_close
-                
-                from global_ticker import get_ticker_mode
+
                 is_centralized = (get_ticker_mode("client") == "centralized")
-                
+
                 ticker.connect(threaded=True)
                 time.sleep(2)
                 while not _kite_ws_stop_flag:
                     if not is_centralized and not ticker.is_connected():
                         break
                     time.sleep(1)
-            except Exception:
-                pass
+            except Exception as ws_ex:
+                logging.warning(f"[WS Loop] Error: {ws_ex}")
             _kite_ws_running = False
+            _kite_ws_ticker = None
             if _kite_ws_stop_flag:
                 break
             time.sleep(delay)
@@ -3783,7 +3824,7 @@ def historical():
             if now.weekday() >= 5:  # Saturday or Sunday
                 return True
             minutes_since_midnight = now.hour * 60 + now.minute
-            return minutes_since_midnight < 555 or minutes_since_midnight >= 940  # 9:15 = 555, 15:40 = 940
+            return minutes_since_midnight < 555 or minutes_since_midnight >= 930  # 9:15 = 555, 15:30 = 930
 
         # ── CACHE STRATEGY ──
         # For intraday intervals: always fetch fresh from API during market hours, but use DB cache out of market hours
@@ -5320,9 +5361,12 @@ def option_gainers_board():
                     ema_state_eod = get_ema_crossover_state().get("crossovers", {})
                     dxcnt_map_eod = get_daily_dxcnt_map()
                     eod_reta_map = {}
-                    _needs_eod_reta = any(
+                    _reta_ready = False
+                    _fut_ready = False
+                    _needs_eod_reta = (not snapshot.get("_eod_reta_finalized")) or any(
                         (not s.get("ret_action"))
                         or (not s.get("h_action"))
+                        or (str(s.get("ret_action") or "") == "WAIT")
                         or ("STRONG " in str(s.get("h_action") or ""))
                         or ("SHORT COVERING" in str(s.get("h_action") or ""))
                         or (str(s.get("h_action") or "") in ("NO ENTRY", "WAIT — Consolidation", "IGNORE"))
@@ -5330,7 +5374,7 @@ def option_gainers_board():
                     )
                     if _needs_eod_reta:
                         try:
-                            from ws_reta_tracker import ensure_eod_reta_populated, get_reta_map
+                            from ws_reta_tracker import ensure_eod_reta_populated, get_reta_map, is_eod_baseline_ready
                             kite_eod = get_kite()
                             eod_syms = [s["symbol"] for s in snapshot.get("stocks", []) if s.get("symbol")]
                             eod_spots = {
@@ -5353,22 +5397,40 @@ def option_gainers_board():
                             eod_fut_map = {}
                             try:
                                 fut_snap = _get_fut_buildup_db_snapshot() or {}
+                                _exp_d = _expected_trading_date_str()
+                                if (not fut_snap.get("stocks")
+                                        or not _fut_snapshot_has_oi(fut_snap)
+                                        or str(fut_snap.get("snapshot_date") or "") < _exp_d):
+                                    try:
+                                        with app.test_request_context('/api/futures-buildup'):
+                                            futures_buildup_board()
+                                    except Exception:
+                                        pass
+                                    with _fut_buildup_lock:
+                                        _c_fut = _fut_buildup_cache.get("data") or {}
+                                    fut_snap = _c_fut if _fut_snapshot_has_oi(_c_fut) else (_get_fut_buildup_db_snapshot() or {})
+                                _fut_ready = bool(fut_snap.get("stocks")) and _fut_snapshot_has_oi(fut_snap) and (str(fut_snap.get("snapshot_date") or "") >= _exp_d)
                                 for fs in fut_snap.get("stocks", []):
                                     if fs.get("symbol"):
                                         eod_fut_map[fs["symbol"]] = fs
                             except Exception:
                                 pass
+                            _reta_ready = is_eod_baseline_ready()
                             eod_reta_map = get_reta_map(eod_spots, eod_prev, eod_gaps, eod_fut_map)
                         except Exception as _re:
                             logging.warning(f"[EOD RetA] {_re}")
                     updated_reta = False
                     for s in snapshot.get("stocks", []):
                         cur_h = str(s.get("h_action") or "")
-                        stale_fmt = ("STRONG " in cur_h) or ("SHORT COVERING" in cur_h) or (cur_h in ("NO ENTRY", "WAIT — Consolidation", "IGNORE"))
-                        if s["symbol"] in eod_reta_map and (not s.get("ret_action") or not cur_h or stale_fmt):
-                            s["ret_action"] = eod_reta_map[s["symbol"]].get("ret_action", "")
-                            s["h_action"] = eod_reta_map[s["symbol"]].get("h_action", "")
-                            updated_reta = True
+                        cur_r = str(s.get("ret_action") or "")
+                        stale_fmt = (not snapshot.get("_eod_reta_finalized")) or ("STRONG " in cur_h) or ("SHORT COVERING" in cur_h) or (cur_h in ("NO ENTRY", "WAIT — Consolidation", "IGNORE")) or (cur_r == "WAIT")
+                        if s["symbol"] in eod_reta_map and (not cur_r or not cur_h or stale_fmt):
+                            new_r = eod_reta_map[s["symbol"]].get("ret_action", "")
+                            new_h = eod_reta_map[s["symbol"]].get("h_action", "")
+                            if new_r != cur_r or new_h != cur_h:
+                                s["ret_action"] = new_r
+                                s["h_action"] = new_h
+                                updated_reta = True
                         s["inst_holding"] = inst_holding_map.get(s["symbol"], 0.0)
                         s["dxcnt"] = s.get("dxcnt") if s.get("dxcnt") is not None else dxcnt_map_eod.get(s["symbol"], 0)
                         s["ema9_hold"] = s.get("ema9_hold") if s.get("ema9_hold") is not None else ema_state_eod.get(s["symbol"], {}).get("ema9_hold")
@@ -5378,7 +5440,8 @@ def option_gainers_board():
                         s["fh_spurt_tag"] = s.get("fh_spurt_tag") if s.get("fh_spurt_tag") is not None else ema_state_eod.get(s["symbol"], {}).get("fh_spurt_tag")
                         s["linearity_score"] = s.get("linearity_score", 0.0) or ema_state_eod.get(s["symbol"], {}).get("linearity_score", 0.0)
                         s["net_movement"] = s.get("net_movement", 0.0) or ema_state_eod.get(s["symbol"], {}).get("net_movement", 0.0)
-                    if updated_reta:
+                    if updated_reta and _reta_ready and _fut_ready:
+                        snapshot["_eod_reta_finalized"] = True
                         try:
                             from option_gainers_scanner import _save_snapshot_to_db
                             _save_snapshot_to_db(snapshot)
@@ -6248,11 +6311,24 @@ def option_chain():
         chain = [{'strike': r['strike'], 'ce': _fmt(r, 'ce'), 'pe': _fmt(r, 'pe')}
                  for r in chain_rows]
 
+        # Exact broker strike step from active option chain / Kite NFO-OPT contracts
+        strike_step = 0.0
+        try:
+            chain_strikes = sorted({float(r['strike']) for r in chain_rows if r.get('strike')})
+            if len(chain_strikes) >= 2:
+                diffs = [round(chain_strikes[k + 1] - chain_strikes[k], 4)
+                         for k in range(len(chain_strikes) - 1) if chain_strikes[k + 1] > chain_strikes[k]]
+                if diffs:
+                    strike_step = min(diffs)
+        except Exception:
+            pass
+
         return jsonify({
             'chain':             chain,
             'spot_price':        spot,
             'expiry':            expiry,
             'available_expiries': available_expiries,
+            'strike_step':       strike_step,
         })
 
     except Exception as e:
@@ -9846,7 +9922,7 @@ def fno_alerts_ai_rank():
             'opening bell (9:00-9:15)'                if h < 9.25 else
             'morning session (9:15-12:00)'            if h < 12   else
             'post-lunch (12:00-14:00)'                if h < 14   else
-            'closing session (14:00-15:40)'           if h < 15.67 else
+            'closing session (14:00-15:30)'           if h < 15.5 else
             'after-hours (next-session planning mode)'
         )
 
@@ -11068,9 +11144,11 @@ def bias_score():
                 "SELECT or_direction FROM first_hour_predictions WHERE date = ? AND symbol = 'NIFTY'",
                 (today_str,)
             ).fetchone()
-            if not row:
+            if not row and not is_market_hours():
+                _exp_or_date = _expected_trading_date_str()
                 row = conn.execute(
-                    "SELECT or_direction FROM first_hour_predictions WHERE symbol = 'NIFTY' ORDER BY date DESC LIMIT 1"
+                    "SELECT or_direction FROM first_hour_predictions WHERE date = ? AND symbol = 'NIFTY'",
+                    (_exp_or_date,)
                 ).fetchone()
             conn.close()
 
@@ -12459,6 +12537,34 @@ _CAP_CATEGORY = {
     "ZOMATO": "Mid Cap", "ZYDUSLIFE": "Mid Cap",
 }
 
+def _expected_trading_date_str():
+    """Return latest expected NSE trading date (YYYY-MM-DD) for EOD snapshot keying."""
+    try:
+        from option_gainers_scanner import _get_expected_trading_date
+        from session_utils import now_ist
+        return _get_expected_trading_date(now_ist()).strftime("%Y-%m-%d")
+    except Exception:
+        return datetime.date.today().isoformat()
+
+
+def _fut_snapshot_has_oi(payload):
+    """Return True if at least one symbol in a futures payload has non-zero OI change."""
+    stocks = (payload or {}).get("stocks") or []
+    return any(abs(float(s.get("oi_chg_pct") or 0.0)) >= 0.01 for s in stocks)
+
+
+def _get_fresh_fut_snapshot():
+    """Return DB futures snapshot only off-market when non-Flat and from latest trading date."""
+    if is_market_hours():
+        return None
+    snap = _get_fut_buildup_db_snapshot()
+    if (snap and snap.get("stocks")
+            and _fut_snapshot_has_oi(snap)
+            and str(snap.get("snapshot_date") or "") >= _expected_trading_date_str()):
+        return snap
+    return None
+
+
 def _get_fut_buildup_db_snapshot():
     """Retrieve latest futures buildup snapshot from SQLite for off-market hours."""
     try:
@@ -12494,6 +12600,9 @@ def _save_fut_buildup_db_snapshot(payload):
     try:
         if not payload or not payload.get("stocks"):
             return
+        if not _fut_snapshot_has_oi(payload):
+            logging.info("[FutBuildup] Skipping DB snapshot save: all rows have 0% OI change.")
+            return
         db_path = DB_PATH
         import sqlite3
         conn = sqlite3.connect(db_path)
@@ -12518,7 +12627,7 @@ def _save_fut_buildup_db_snapshot(payload):
             except Exception:
                 pass
 
-        today_str = datetime.date.today().isoformat()
+        today_str = _expected_trading_date_str()
         now_str = datetime.datetime.now().strftime("%H:%M:%S")
         cur.execute(
             "INSERT INTO fno_futures_buildup_snapshot (date, timestamp, payload_json) VALUES (?, ?, ?)",
@@ -12831,10 +12940,14 @@ def futures_buildup_board():
                             s["ce_sc_above_atm"] = sig["ce_sc_above_atm"]
             return jsonify(cached)
 
-    # Off-market hours / weekends: serve authoritative snapshot directly without querying live quotes
+    # Off-market hours / weekends: serve authoritative snapshot only if fresh & non-Flat;
+    # otherwise fall through to rebuild EOD Futures OI% & Buildup from Kite quotes + EOD baseline.
     if not is_market_hours():
         snapshot = _get_fut_buildup_db_snapshot()
-        if snapshot and snapshot.get("stocks"):
+        _exp_fut_date = _expected_trading_date_str()
+        if (snapshot and snapshot.get("stocks")
+                and _fut_snapshot_has_oi(snapshot)
+                and str(snapshot.get("snapshot_date") or "") >= _exp_fut_date):
             needs_idx_cpr = _enrich_index_rows_in_fut_snapshot(snapshot)
             if not needs_idx_cpr:
                 with _fut_buildup_lock:
@@ -12844,10 +12957,10 @@ def futures_buildup_board():
 
     kite = get_kite()
     if not kite:
-        snapshot = _get_fut_buildup_db_snapshot()
+        snapshot = _get_fresh_fut_snapshot()
         if snapshot:
             return jsonify(snapshot)
-        return jsonify({"error": "Kite not connected", "stocks": []}), 400
+        return jsonify({"error": "Kite not connected", "stocks": []}), 503
 
     try:
         from market_routes import start_market_stream
@@ -12875,7 +12988,7 @@ def futures_buildup_board():
                 fut_map[name] = inst
 
         if not fut_map:
-            snapshot = _get_fut_buildup_db_snapshot()
+            snapshot = _get_fresh_fut_snapshot()
             if snapshot:
                 return jsonify(snapshot)
             return jsonify({"error": "No futures instruments found", "stocks": []}), 500
@@ -12946,6 +13059,7 @@ def futures_buildup_board():
 
         # ── Classify each symbol ──────────────────────────────────────────────
         stocks = []
+        _missing_fut_bl = 0
         for symbol, fut_key in symbol_to_fut_key.items():
             fq = fut_quotes.get(fut_key)
             if not fq:
@@ -12972,6 +13086,7 @@ def futures_buildup_board():
                                 _pending_baselines.add(key)
                                 _baseline_queue.put((1, next(_baseline_seq), kite, today_str, int(fut_tok), fut_ts, curr_oi))
             if prev_oi is None or prev_oi == 0:
+                _missing_fut_bl += 1
                 prev_oi = int(fq.get("oi_day_low") or curr_oi)  # fallback until cache warms
 
             oi_chg_pct = ((curr_oi - prev_oi) / prev_oi * 100) if prev_oi > 0 else 0.0
@@ -13154,17 +13269,23 @@ def futures_buildup_board():
 
         stocks.sort(key=lambda x: x["symbol"])
         payload = {
-            "stocks":     stocks,
-            "count":      len(stocks),
-            "updated_at": dt.now().strftime("%H:%M:%S"),
+            "stocks":        stocks,
+            "count":         len(stocks),
+            "updated_at":    dt.now().strftime("%H:%M:%S"),
+            "snapshot_date": _expected_trading_date_str(),
+            "is_eod_snapshot": not is_market_hours(),
         }
 
-        # Persist to SQLite snapshot for 24/7 offline / weekend fallback
-        _save_fut_buildup_db_snapshot(payload)
+        # Persist to SQLite snapshot & memory cache only when all FUT baselines are warmed
+        # (prevents saving partial snapshots where un-warmed stocks show 0% / FLAT).
+        _has_real_oi = _fut_snapshot_has_oi(payload)
+        if _has_real_oi and _missing_fut_bl == 0:
+            _save_fut_buildup_db_snapshot(payload)
 
-        with _fut_buildup_lock:
-            _fut_buildup_cache["data"] = payload
-            _fut_buildup_cache["ts"]   = time.time()
+        if (_has_real_oi and _missing_fut_bl == 0) or is_market_hours():
+            with _fut_buildup_lock:
+                _fut_buildup_cache["data"] = payload
+                _fut_buildup_cache["ts"]   = time.time()
 
         start_profiler_delta_broadcast()
 
@@ -13172,7 +13293,7 @@ def futures_buildup_board():
 
     except Exception as e:
         logging.exception("[FutBuildup] Unhandled error")
-        snapshot = _get_fut_buildup_db_snapshot()
+        snapshot = _get_fresh_fut_snapshot()
         if snapshot:
             return jsonify(snapshot)
         return jsonify({"error": str(e), "stocks": []}), 500
@@ -13286,6 +13407,11 @@ if __name__ == '__main__':
             print("  [SUCCESS] Kite connected successfully.")
             # Sync GTM credentials so WebSocket multiplexer uses correct token
             sync_global_ticker_credentials(_boot_api_key, _boot_token)
+            if init_orderflow_bp is not None:
+                try:
+                    init_orderflow_bp(get_kite)
+                except Exception as _of_init_err:
+                    print(f"  [WARNING] init_orderflow_bp skipped: {_of_init_err}")
             # Patch kite.quote() so all services receive a quote-patched instance.
             # Ensures the LTP cache side-effect in _wrap_kite_quote works for
             # every scanner and the RVOL warming thread from the very first call.

@@ -257,7 +257,7 @@ class MultiChartManager {
         const [yr, mo, dy] = cObj.targetDate.split('-').map(Number);
         // fake-UTC: 09:15 IST → Date.UTC(yr,mo-1,dy, 9,15,0)
         const sessionStart = Date.UTC(yr, mo - 1, dy,  9, 15, 0);
-        const sessionEnd   = Date.UTC(yr, mo - 1, dy, 15, 31, 0);  // last 5m bar closes 15:30
+        const sessionEnd   = Date.UTC(yr, mo - 1, dy, 15, 30, 0);  // last 5m bar at 15:25, closes 15:30
         cObj.chart.timeScale().setVisibleRange({
           from: Math.floor(sessionStart / 1000),
           to:   Math.floor(sessionEnd   / 1000),

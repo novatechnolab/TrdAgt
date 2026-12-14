@@ -2201,7 +2201,7 @@
       const day = ist.getDay(); // 0=Sun, 6=Sat
       if (day === 0 || day === 6) return false;
       const mins = ist.getHours() * 60 + ist.getMinutes();
-      return mins >= 9 * 60 + 15 && mins <= 15 * 60 + 40;  // 09:15–15:40 IST
+      return mins >= 9 * 60 + 15 && mins < 15 * 60 + 30;  // 09:15–15:30 IST
     }
     // MCX/NCO commodity session: 09:00–23:30 IST Mon–Fri (night trading enabled)
     function isCommodityMarketOpen() {

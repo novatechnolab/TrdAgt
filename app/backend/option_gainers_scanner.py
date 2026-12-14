@@ -144,15 +144,15 @@ def _get_kite():
 
 
 def _is_active_window(now):
-    """Returns True between 09:15 and 15:40 IST."""
+    """Returns True between 09:15 and 15:30 IST."""
     if now.hour == 9 and now.minute >= 15: return True
     if 10 <= now.hour <= 14: return True
-    if now.hour == 15 and now.minute <= 40: return True
+    if now.hour == 15 and now.minute < 30: return True
     return False
 
 
 def _is_eod_window(now):
-    return now.hour > 15 or (now.hour == 15 and now.minute >= 40)
+    return now.hour > 15 or (now.hour == 15 and now.minute >= 30)
 
 
 _prev_close_cache = {}
@@ -635,9 +635,9 @@ def _run_eod_snapshot_bg():
             expected_date = _get_expected_trading_date(now_val)
             
             # GUARD: Never write the EOD snapshot file to disk before 15:30 IST on the target date.
-            is_past_close = (now_val.hour > 15 or (now_val.hour == 15 and now_val.minute >= 40))
+            is_past_close = (now_val.hour > 15 or (now_val.hour == 15 and now_val.minute >= 30))
             if expected_date == now_val.date() and not is_past_close:
-                logging.info(f"[Gainers EOD] Skipping saving to disk: target date is today ({expected_date}) but it is before 15:40 IST.")
+                logging.info(f"[Gainers EOD] Skipping saving to disk: target date is today ({expected_date}) but it is before 15:30 IST.")
             else:
                 suffix = expected_date.strftime('%d%m%Y')
                 snapshot_filename = f"gainers_eod_snapshot_{suffix}.json"
@@ -1380,7 +1380,7 @@ def get_contract_milestones(token=None, symbol=None, strike=None, opt_type=None,
         target_date_str = t_date.strftime("%Y-%m-%d")
 
     from_dt = datetime.combine(t_date, dt_time(9, 15), tzinfo=IST)
-    to_dt = datetime.combine(t_date, dt_time(15, 40), tzinfo=IST)
+    to_dt = datetime.combine(t_date, dt_time(15, 30), tzinfo=IST)
 
     opt_candles = []
     try:
@@ -1393,7 +1393,7 @@ def get_contract_milestones(token=None, symbol=None, strike=None, opt_type=None,
         for delta in range(1, 7):
             fallback_date = t_date - timedelta(days=delta)
             f_from = datetime.combine(fallback_date, dt_time(9, 15), tzinfo=IST)
-            f_to = datetime.combine(fallback_date, dt_time(15, 40), tzinfo=IST)
+            f_to = datetime.combine(fallback_date, dt_time(15, 30), tzinfo=IST)
             try:
                 test_cds = kite.historical_data(resolved_token, f_from, f_to, "minute")
                 if test_cds:

@@ -776,7 +776,7 @@ const app = {
     // Only auto-refresh during market hours (9:15–15:30 IST)
     const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
     const mins = now.getHours() * 60 + now.getMinutes();
-    const marketOpen = now.getDay() >= 1 && now.getDay() <= 5 && mins >= 555 && mins <= 930;
+    const marketOpen = now.getDay() >= 1 && now.getDay() <= 5 && mins >= 555 && mins < 930;
     if (!marketOpen) {
       this._recoAutoRefresh = false;
       const btn = document.getElementById('btn-reco-auto');

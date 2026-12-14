@@ -1,4 +1,40 @@
 
+## 2026-12-13 — ⚡ Order Flow & Pre-Breakout Intelligence Tab + Historical Candle Inspection
+
+**Goal:** Add an isolated Pre-Breakout & Estimated Order Flow tab (Part 1 chart, Market Intelligence, 5 engine cards + Part 2 explanation cards & Footprint ladder) right next to `NiftyOI` inside `360-command-center.html`, reusing existing 360 Kite auth / `GlobalTickerManager` / `tradesignal_cache.db` (read-only) with zero impact on existing scanners or DB concurrency.
+
+**Files Changed:**
+- `app/backend/server.py` (safe try/except Blueprint registration and non-recursive `init_orderflow_bp(get_kite)` startup hook — verified ~1.1s total server boot)
+- `app/backend/orderflow_db.py` (new isolated SQLite WAL database `orderflow.db` for 1m bars, footprint cells, watch table, status, and backfill cache)
+- `app/backend/orderflow_aggregator.py` (new tick-rule classifier, pre-open/session filter, 1s batch writer, session-aligned 1m/5m/15m/D resampler & footprint binner)
+- `app/backend/orderflow_instruments.py` (spot-only underlying search for Indices & Equities with `get_latest_option_expiry()` and F&O/DTE tagging, no contract clutter)
+- `app/backend/orderflow_engines/{config.py,__init__.py,pv.py,orderflow.py,structure.py,breakout.py,execution.py,cards.py}` (six pure-Python analysis engines ported with exact parity to reference JS + latest option expiry Trade Plan binding)
+- `app/backend/orderflow_routes.py` (new Flask Blueprint: `/api/orderflow/{health,search,instrument,watch,footprint,replay,summary,stream,export}`, `RLock` + non-recursive startup, strict spot chart candles with `15m` fallback when `5m` uncached off-market, `opt_expiry` payload, `upto_ts` candle slicing)
+- `app/backend/tests/{sim_feed.py,test_orderflow_parity.py}` (tick/resampling/spot-search/JS-parity unit tests)
+- `app/360-command-center.html` (new `#fbtn-orderflow` tab next to NiftyOI, single-viewport split layout — Left pane with Trade Decision, Market Intelligence, 5 Engine cards, 3 Layer cards, and Footprint ladder; Center-Right pane with proportionally fitted Spot Chart, `OPT EXP` header badge, date selector, and clickable candle engine evaluation)
+- `CHANGELOG.md`
+
+
+## 2026-12-12 — 🔧 Futures Buildup & PremGain EOD Off-Market Rebuild Fix
+
+**Goal:** Ensure live market board stays fresh via TTL while off-market / weekend cold starts rebuild complete Futures Buildup (`FUT B/U`, `FUT %`) and PremGain `RETA` / `H-ACT` snapshots without poisoning SQLite with all-`Flat` (`0%` OI) rows.
+
+**Files Changed:**
+- `app/backend/server.py`
+- `CHANGELOG.md`
+
+**Summary:**
+- Added `_expected_trading_date_str()` and `_fut_snapshot_has_oi()` helpers.
+- Guarded `_save_fut_buildup_db_snapshot()` to skip saving all-`Flat` (`oi_chg_pct == 0%`) payloads and key snapshot dates by `_expected_trading_date_str()`.
+- Updated `futures_buildup_board()` off-market path to serve cached DB snapshots only when fresh (`snapshot_date >= _expected_trading_date_str()`) and non-`Flat`, otherwise rebuilding from Kite quotes + `options_eod_baseline` (skipping caching incomplete `Flat` results during baseline warmup).
+- Updated `/api/option-gainers-board` EOD `eod_fut_map` lookup to trigger/use fresh futures buildup data when DB snapshot is stale or all-`Flat`, refreshing `WAIT` / `IGNORE` `RETA` / `H-ACT` rows.
+- Updated `app/backend/ws_reta_tracker.py` to also reuse `options_eod_baseline` (shared with NiftyOI), skip un-warmed strikes (`tok not in base_snap`) instead of treating missing `prev_oi == 0` as `"Increasing"`, expose `is_eod_baseline_ready()`, and fall back to `_get_fut_buildup_db_snapshot()` when `fut_map is None`.
+- Updated `futures_buildup_board()` to persist/cache off-market snapshots only when `_missing_fut_bl == 0` and `/api/option-gainers-board` EOD to persist `ret_action`/`h_action` only once `_reta_ready and _fut_ready`.
+- Added `_get_fresh_fut_snapshot()` to guard `futures_buildup_board()` disconnect/error fallbacks (`not kite`, `not fut_map`, exception) so live hours return explicit errors instead of stale prior-day DB snapshots.
+- Restricted `first_hour_predictions` NIFTY OR direction fallback to off-market using `_expected_trading_date_str()` (stays `"flat"` during live `09:15–10:15` before today's row exists).
+- Updated `ws_reta_tracker.get_reta_map()` to replace `_last_results` with `out` when non-empty instead of merging stale intraday entries.
+
+
 ## 2026-11-24 (Session 2) — 🚀 DevOps: 3-Tier Enterprise Pipeline (DEV, ST, SIT) & Maker-Checker Git Gate
 
 **Goal:** Establish enterprise-grade local CI/CD testing pipeline replicating institutional standards in `/home/rajk/Documents/TradeSignal005/TestEnv` with automated ST and SIT test suites, process/DB isolation, and Maker-Checker promotion to production repo (`trdagt/main`).

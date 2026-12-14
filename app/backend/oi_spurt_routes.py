@@ -365,7 +365,7 @@ COMMODITY_SYMBOLS = ["CRUDEOILM", "CRUDEOIL", "NATURALGAS", "GOLD", "SILVER"]
 def is_commodity_session_open() -> bool:
     """MCX / NCO commodity session: 09:00 – 23:30 IST, Monday – Friday.
     Returns True when the commodity exchange is live.
-    Completely isolated from is_market_hours() (equity 09:15 – 15:40 IST).
+    Completely isolated from is_market_hours() (equity 09:15 – 15:30 IST).
     """
     ist  = datetime.datetime.now(pytz.timezone("Asia/Kolkata"))
     day  = ist.weekday()          # 0=Mon … 4=Fri, 5=Sat, 6=Sun
@@ -418,20 +418,107 @@ import sqlite3
 
 DB_PATH = os.environ.get('DB_PATH') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tradesignal_cache.db')
 
+_oi_db_lock = threading.Lock()
+_oi_wal_ready = False
+_oi_tables_ready = False
+
+
+def _open_oi_db(row_factory=None):
+    """Open SQLite connection tuned for WAL + busy_timeout so concurrent writes never fail."""
+    global _oi_wal_ready
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
+    if row_factory is not None:
+        conn.row_factory = row_factory
+    conn.execute("PRAGMA busy_timeout=15000;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    if not _oi_wal_ready:
+        with _oi_db_lock:
+            if not _oi_wal_ready:
+                conn.execute("PRAGMA journal_mode=WAL;")
+                _oi_wal_ready = True
+    return conn
+
+
+def _ensure_oi_tables(conn):
+    """Create OI Spurt tables once per process instead of running DDL on every strike."""
+    global _oi_tables_ready
+    if _oi_tables_ready:
+        return
+    with _oi_db_lock:
+        if _oi_tables_ready:
+            return
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS options_eod_baseline (
+                date TEXT NOT NULL,
+                tradingsymbol TEXT NOT NULL,
+                eod_oi INTEGER NOT NULL,
+                PRIMARY KEY (date, tradingsymbol)
+            );
+            CREATE TABLE IF NOT EXISTS oi_spurt_log (
+                date TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                spurt_time TEXT NOT NULL,
+                oi_change_pct REAL NOT NULL,
+                PRIMARY KEY (date, symbol)
+            );
+            CREATE TABLE IF NOT EXISTS oi_spurt_session_state (
+                date TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                base_oi_pct REAL NOT NULL,
+                last_oi_pct REAL NOT NULL,
+                curr_oi_pct REAL NOT NULL,
+                delta_oi_pct REAL NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (date, symbol)
+            );
+            CREATE TABLE IF NOT EXISTS nse_oi_spurt_timeline (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                symbol TEXT NOT NULL,
+                snapshot_time TEXT NOT NULL,
+                snapshot_ts REAL NOT NULL,
+                curr_oi_pct REAL NOT NULL,
+                delta_pct REAL NOT NULL,
+                ce_oi_pct REAL DEFAULT 0.0,
+                pe_oi_pct REAL DEFAULT 0.0,
+                spot_ltp REAL DEFAULT 0.0
+            );
+            CREATE INDEX IF NOT EXISTS idx_nse_tl_date_sym ON nse_oi_spurt_timeline(date, symbol);
+            CREATE TABLE IF NOT EXISTS fno_layer1_buildup_tracker (
+                symbol TEXT PRIMARY KEY,
+                date TEXT NOT NULL,
+                status TEXT NOT NULL,
+                since_ts REAL NOT NULL,
+                since_time TEXT NOT NULL,
+                last_seen_ts REAL NOT NULL,
+                gap_info TEXT,
+                updated_at REAL NOT NULL
+            );
+        """)
+        conn.commit()
+        _oi_tables_ready = True
+
+
 _pending_baselines = set()
 _baseline_lock = threading.Lock()
 _baseline_queue = queue.PriorityQueue()  # Priority 0 = user-triggered (highest), higher = background
 _baseline_seq = __import__('itertools').count()  # Monotonic tie-breaker — avoids comparing KiteConnect objects
 _worker_thread = None
 
-def _fetch_and_cache_baseline_sync(kite, date_str: str, instrument_token: int, tradingsymbol: str, current_oi: int):
+def _fetch_and_cache_baseline_sync(kite, date_str: str, instrument_token: int, tradingsymbol: str, current_oi: int, conn=None):
     """Fetch historical EOD baseline synchronously (called inside worker thread)."""
+    owns_conn = conn is None
     try:
         today = datetime.date.today()
         from_dt = today - datetime.timedelta(days=7)
         to_dt = today - datetime.timedelta(days=1)
         
         val = None
+        now_ist = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+        mkt_open = (
+            now_ist.weekday() < 5
+            and (9, 15) <= (now_ist.hour, now_ist.minute) < (15, 30)
+        )
         # 1. Try daily historical data with oi=True
         try:
             hist = kite.historical_data(instrument_token, from_dt, to_dt, "day", oi=True)
@@ -439,6 +526,12 @@ def _fetch_and_cache_baseline_sync(kite, date_str: str, instrument_token: int, t
                 last_oi = hist[-1].get("oi")
                 if last_oi and int(last_oi) > 0:
                     val = int(last_oi)
+                    # Out-of-hours / pre-open: live quote still carries the latest closed day's OI.
+                    # Use the preceding trading day's EOD OI so ΔOI reflects that session instead of 0.
+                    if not mkt_open and val == current_oi and len(hist) >= 2:
+                        prev_oi = hist[-2].get("oi")
+                        if prev_oi and int(prev_oi) > 0:
+                            val = int(prev_oi)
         except Exception:
             pass
 
@@ -455,82 +548,92 @@ def _fetch_and_cache_baseline_sync(kite, date_str: str, instrument_token: int, t
             except Exception:
                 pass
 
+        if conn is None:
+            conn = _open_oi_db()
+        _ensure_oi_tables(conn)
+
         # 3. Check SQLite database for most recent prior day's baseline
         if not val:
             try:
-                conn_prev = sqlite3.connect(DB_PATH)
-                c_prev = conn_prev.cursor()
+                c_prev = conn.cursor()
                 c_prev.execute(
                     "SELECT eod_oi FROM options_eod_baseline WHERE tradingsymbol = ? AND date < ? AND eod_oi > 0 ORDER BY date DESC LIMIT 1",
                     (tradingsymbol, date_str)
                 )
                 r_prev = c_prev.fetchone()
-                conn_prev.close()
                 if r_prev:
                     val = int(r_prev[0])
             except Exception:
                 pass
 
-        # 4. Fallback to current_oi only if no historical baseline could be found anywhere
-        if not val:
-            val = current_oi
-            
-        conn = sqlite3.connect(DB_PATH)
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS options_eod_baseline (
-                date TEXT NOT NULL,
-                tradingsymbol TEXT NOT NULL,
-                eod_oi INTEGER NOT NULL,
-                PRIMARY KEY (date, tradingsymbol)
-            )
-        """)
+        # Do not cache current_oi as baseline when historical lookup fails; keep retryable.
+        if not val or val <= 0:
+            return
+
         conn.execute(
             "INSERT OR REPLACE INTO options_eod_baseline (date, tradingsymbol, eod_oi) VALUES (?, ?, ?)",
             (date_str, tradingsymbol, val)
         )
         conn.commit()
-        conn.close()
     except Exception as e:
+        if conn is not None:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
         import logging
         logging.getLogger(__name__).warning(f"BG baseline fetch failed for {tradingsymbol}: {e}")
     finally:
+        if owns_conn and conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
         with _baseline_lock:
             _pending_baselines.discard((date_str, tradingsymbol))
 
 def _baseline_worker():
-    """Background worker processing baseline fetch requests sequentially with pacing."""
-    while True:
-        got_item = False
-        try:
-            priority, _seq, kite, date_str, token, symbol, current_oi = _baseline_queue.get()
-            got_item = True
-            if kite is None:  # Sentinel: None kite signals shutdown
-                break
-            _fetch_and_cache_baseline_sync(kite, date_str, token, symbol, current_oi)
-            # Pacing delay: Sleep 0.35s to respect Zerodha's 3 requests/sec historical limit
-            time.sleep(0.35)
-        except Exception as ex:
-            import logging
-            logging.getLogger(__name__).error(f"Error in baseline worker loop: {ex}")
-        finally:
-            if got_item:
-                _baseline_queue.task_done()
+    """Background worker processing baseline fetch requests sequentially with a persistent DB connection."""
+    worker_conn = None
+    try:
+        while True:
+            got_item = False
+            try:
+                priority, _seq, kite, date_str, token, symbol, current_oi = _baseline_queue.get()
+                got_item = True
+                if kite is None:  # Sentinel: None kite signals shutdown
+                    break
+                if worker_conn is None:
+                    worker_conn = _open_oi_db()
+                try:
+                    _fetch_and_cache_baseline_sync(kite, date_str, token, symbol, current_oi, conn=worker_conn)
+                except sqlite3.Error:
+                    try:
+                        worker_conn.close()
+                    except Exception:
+                        pass
+                    worker_conn = None
+                # Pacing delay: Sleep 0.35s to respect Zerodha's 3 requests/sec historical limit
+                time.sleep(0.35)
+            except Exception as ex:
+                import logging
+                logging.getLogger(__name__).error(f"Error in baseline worker loop: {ex}")
+            finally:
+                if got_item:
+                    _baseline_queue.task_done()
+    finally:
+        if worker_conn is not None:
+            try:
+                worker_conn.close()
+            except Exception:
+                pass
 
 
 def get_cached_baseline(date_str: str, tradingsymbol: str) -> int | None:
     """Retrieve EOD OI from local cache if it exists."""
     try:
-        conn = sqlite3.connect(DB_PATH)
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS options_eod_baseline (
-                date TEXT NOT NULL,
-                tradingsymbol TEXT NOT NULL,
-                eod_oi INTEGER NOT NULL,
-                PRIMARY KEY (date, tradingsymbol)
-            )
-        """)
-        conn.commit()
-        
+        conn = _open_oi_db()
+        _ensure_oi_tables(conn)
         cursor = conn.cursor()
         cursor.execute(
             "SELECT eod_oi FROM options_eod_baseline WHERE date = ? AND tradingsymbol = ?",
@@ -574,51 +677,8 @@ def sync_spurt_timestamps(spurt_list):
             del _spurt_time_memory[k]
 
         try:
-            conn = sqlite3.connect(DB_PATH)
-
-            # Existing latest-snapshot table (1 row per symbol per day)
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS oi_spurt_log (
-                    date TEXT NOT NULL,
-                    symbol TEXT NOT NULL,
-                    spurt_time TEXT NOT NULL,
-                    oi_change_pct REAL NOT NULL,
-                    PRIMARY KEY (date, symbol)
-                )
-            """)
-
-            # Persistent Session State Table: tracks opening baseline%, latest refresh delta%, and total%
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS oi_spurt_session_state (
-                    date TEXT NOT NULL,
-                    symbol TEXT NOT NULL,
-                    base_oi_pct REAL NOT NULL,
-                    last_oi_pct REAL NOT NULL,
-                    curr_oi_pct REAL NOT NULL,
-                    delta_oi_pct REAL NOT NULL,
-                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    PRIMARY KEY (date, symbol)
-                )
-            """)
-
-            # Pure NSE OI Spurt Timeline Table: stores chronological snapshot timeline for NSE engine
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS nse_oi_spurt_timeline (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    date TEXT NOT NULL,
-                    symbol TEXT NOT NULL,
-                    snapshot_time TEXT NOT NULL,
-                    snapshot_ts REAL NOT NULL,
-                    curr_oi_pct REAL NOT NULL,
-                    delta_pct REAL NOT NULL,
-                    ce_oi_pct REAL DEFAULT 0.0,
-                    pe_oi_pct REAL DEFAULT 0.0,
-                    spot_ltp REAL DEFAULT 0.0
-                )
-            """)
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_nse_tl_date_sym ON nse_oi_spurt_timeline(date, symbol)")
-
-            conn.commit()
+            conn = _open_oi_db()
+            _ensure_oi_tables(conn)
 
             cursor = conn.cursor()
             cursor.execute("SELECT symbol, spurt_time, oi_change_pct FROM oi_spurt_log WHERE date = ?", (today_str,))
@@ -767,20 +827,8 @@ def _track_layer1_buildup(symbol: str, current_buildup: str):
         # Try loading from SQLite if not in RAM
         if rec is None:
             try:
-                conn = sqlite3.connect(DB_PATH)
-                conn.execute("""
-                    CREATE TABLE IF NOT EXISTS fno_layer1_buildup_tracker (
-                        symbol TEXT PRIMARY KEY,
-                        date TEXT NOT NULL,
-                        status TEXT NOT NULL,
-                        since_ts REAL NOT NULL,
-                        since_time TEXT NOT NULL,
-                        last_seen_ts REAL NOT NULL,
-                        gap_info TEXT,
-                        updated_at REAL NOT NULL
-                    )
-                """)
-                conn.commit()
+                conn = _open_oi_db()
+                _ensure_oi_tables(conn)
                 cur = conn.cursor()
                 cur.execute(
                     "SELECT date, status, since_ts, since_time, last_seen_ts, gap_info FROM fno_layer1_buildup_tracker WHERE symbol = ?",
@@ -842,19 +890,8 @@ def _track_layer1_buildup(symbol: str, current_buildup: str):
 
         if db_needs_update:
             try:
-                conn = sqlite3.connect(DB_PATH)
-                conn.execute("""
-                    CREATE TABLE IF NOT EXISTS fno_layer1_buildup_tracker (
-                        symbol TEXT PRIMARY KEY,
-                        date TEXT NOT NULL,
-                        status TEXT NOT NULL,
-                        since_ts REAL NOT NULL,
-                        since_time TEXT NOT NULL,
-                        last_seen_ts REAL NOT NULL,
-                        gap_info TEXT,
-                        updated_at REAL NOT NULL
-                    )
-                """)
+                conn = _open_oi_db()
+                _ensure_oi_tables(conn)
                 conn.execute("""
                     INSERT OR REPLACE INTO fno_layer1_buildup_tracker 
                     (symbol, date, status, since_ts, since_time, last_seen_ts, gap_info, updated_at)
@@ -1715,7 +1752,7 @@ def api_symbol(symbol):
     force_refresh = request.args.get("force", "").lower() in ("1", "true", "yes")
     now_ts = time.time()
     # ── Commodity-aware session check ──────────────────────────────────────────
-    # MCX/NCO session: 09:00–23:30 IST | Equity session: 09:15–15:40 IST
+    # MCX/NCO session: 09:00–23:30 IST | Equity session: 09:15–15:30 IST
     mkt_open = (is_commodity_session_open()
                 if sym in MCX_SYMBOLS or sym in NCO_SYMBOLS
                 else is_market_hours())
@@ -2307,7 +2344,7 @@ def api_symbol(symbol):
     now_iso = datetime.datetime.now().isoformat()
     mkt_open = (is_commodity_session_open()
                 if sym in MCX_SYMBOLS or sym in NCO_SYMBOLS
-                else is_market_hours())  # commodity-aware — MCX 09:00–23:30, equity 09:15–15:40
+                else is_market_hours())  # commodity-aware — MCX 09:00–23:30, equity 09:15–15:30
 
     res_data = {
         "symbol":             sym,
@@ -2703,33 +2740,8 @@ def oi_timeline():
 
     try:
         MARKET_OPEN_DT = datetime.datetime.combine(target_date, datetime.time(9, 15))
-        conn = sqlite3.connect(DB_PATH)
-        conn.row_factory = sqlite3.Row
-
-        conn.executescript("""
-            CREATE TABLE IF NOT EXISTS oi_spurt_session_state (
-                date TEXT NOT NULL,
-                symbol TEXT NOT NULL,
-                base_oi_pct REAL NOT NULL,
-                last_oi_pct REAL NOT NULL,
-                curr_oi_pct REAL NOT NULL,
-                delta_oi_pct REAL NOT NULL,
-                PRIMARY KEY (date, symbol)
-            );
-            CREATE TABLE IF NOT EXISTS nse_oi_spurt_timeline (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                date TEXT NOT NULL,
-                symbol TEXT NOT NULL,
-                snapshot_time TEXT NOT NULL,
-                snapshot_ts REAL NOT NULL,
-                curr_oi_pct REAL NOT NULL,
-                delta_pct REAL NOT NULL,
-                ce_oi_pct REAL DEFAULT 0.0,
-                pe_oi_pct REAL DEFAULT 0.0,
-                spot_ltp REAL DEFAULT 0.0
-            );
-            CREATE INDEX IF NOT EXISTS idx_nse_tl_date_sym ON nse_oi_spurt_timeline(date, symbol);
-        """)
+        conn = _open_oi_db(row_factory=sqlite3.Row)
+        _ensure_oi_tables(conn)
 
         # Read session state (baseline, latest total, delta)
         state_row = conn.execute("""
