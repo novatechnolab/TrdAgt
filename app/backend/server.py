@@ -380,15 +380,47 @@ INDEX_CONSTITUENTS = {
 # Cannot be populated at module load time because INSTRUMENT_TOKENS is empty until seeded.
 SYNTHETIC_VOLUME_INDICES: dict = {}
 
-_nifty_volume_cache = {}          # TTL cache: (token, date_str, interval) → (timestamp, candles)
+_nifty_volume_cache = {}          # TTL cache: (token, from_date_str, to_date_str, interval) → (timestamp, candles)
 CACHE_TTL_SECONDS = 300           # 5-minute TTL
+_closed_session_verified = set()  # (token, interval, active_session_date) verified via post-close Kite API fetch
+_EXPECTED_INTRADAY_CLOSE_HHMM = {
+    'minute': '15:29',
+    '3minute': '15:27',
+    '5minute': '15:25',
+    '10minute': '15:20',
+    '15minute': '15:15',
+    '30minute': '15:00',
+    '60minute': '15:15',
+}
 
 _index_tokens_cache = {}          # daily resolution cache: index_name → {'tokens': [...], 'date': date}
 _token_resolution_lock = threading.Lock()
 
 
-def get_cached_nifty_candles(token, from_date_str, interval):
-    cache_key = (token, from_date_str, interval)
+def _has_complete_closed_session(candles, active_session_date, to_date_str, interval):
+    """Return True only if cached intraday rows cover the active session through market close."""
+    if not candles:
+        return False
+    target_date = to_date_str if (to_date_str and to_date_str < active_session_date) else active_session_date
+    if to_date_str and to_date_str < active_session_date:
+        # Purely historical range prior to today's active session: verify latest cached day present
+        dates_in_range = [str(r.get('date', ''))[:10] for r in candles if isinstance(r, dict) and r.get('date')]
+        if not dates_in_range:
+            return False
+        target_date = max(dates_in_range)
+    session_times = [
+        str(r.get('date', ''))[11:16]
+        for r in candles
+        if isinstance(r, dict) and str(r.get('date', '')).startswith(target_date) and len(str(r.get('date', ''))) >= 16
+    ]
+    if not session_times:
+        return False
+    expected_close = _EXPECTED_INTRADAY_CLOSE_HHMM.get(interval, '15:15')
+    return max(session_times) >= expected_close
+
+
+def get_cached_nifty_candles(token, from_date_str, interval, to_date_str=''):
+    cache_key = (token, from_date_str, to_date_str, interval)
     if cache_key in _nifty_volume_cache:
         cached_time, cached_data = _nifty_volume_cache[cache_key]
         if time.time() - cached_time < CACHE_TTL_SECONDS:
@@ -396,8 +428,8 @@ def get_cached_nifty_candles(token, from_date_str, interval):
     return None
 
 
-def set_cached_nifty_candles(token, from_date_str, interval, candles):
-    cache_key = (token, from_date_str, interval)
+def set_cached_nifty_candles(token, from_date_str, interval, candles, to_date_str=''):
+    cache_key = (token, from_date_str, to_date_str, interval)
     # Evict oldest entry when cache exceeds 50 entries
     if len(_nifty_volume_cache) >= 50:
         oldest_key = min(_nifty_volume_cache, key=lambda k: _nifty_volume_cache[k][0])
@@ -3835,42 +3867,48 @@ def historical():
         source = 'cache'
 
         if is_intraday:
-            # Out of market hours: return cached data from DB immediately if it includes the active session date.
-            # If the cache is missing the active session date, fall through to fetch fresh data from Kite API.
-            if is_market_closed() and not force_refresh:
+            from ema_crossover_scanner import _get_active_trading_date
+            now_dt = now_ist()
+            active_session_date = _get_active_trading_date(now_dt)
+            closed_now = is_market_closed()
+
+            # Out of market hours: return cached data from DB immediately ONLY if the active session
+            # has complete bars through closing time (or was already verified post-close via Kite API).
+            if closed_now and not force_refresh:
                 stale = cache_get_ohlcv(db, token, from_date_str, to_date_str, interval)
                 if stale:
-                    from ema_crossover_scanner import _get_active_trading_date
-                    active_session_date = _get_active_trading_date(now_ist())
-                    has_active_session = any(
-                        isinstance(r, dict) and str(r.get('date', '')).startswith(active_session_date)
-                        for r in stale
-                    )
-                    if has_active_session:
+                    is_complete = _has_complete_closed_session(stale, active_session_date, to_date_str, interval)
+                    is_verified = (token, interval, active_session_date) in _closed_session_verified
+                    if is_complete or is_verified:
                         return jsonify({'candles': stale, 'source': 'db_cache_closed_hours'})
                     else:
                         logging.info(
-                            f"[API Historical] Cache miss for active session date {active_session_date} (token {token}); fetching fresh from Kite API..."
+                            f"[API Historical] Incomplete session cache for {active_session_date} (token {token}, interval {interval}); fetching fresh from Kite API..."
                         )
 
             # 1. Check TTL cache for synthetic index candles (Nifty50, Sensex, etc.)
-            if token in SYNTHETIC_VOLUME_INDICES:
-                cached_data = get_cached_nifty_candles(token, from_date_str, interval)
-                if cached_data:
+            if token in SYNTHETIC_VOLUME_INDICES and not force_refresh:
+                cached_data = get_cached_nifty_candles(token, from_date_str, interval, to_date_str)
+                if cached_data and (not closed_now or _has_complete_closed_session(cached_data, active_session_date, to_date_str, interval)):
                     return jsonify({'candles': cached_data, 'source': 'synthetic_cache'})
 
             # Intraday: always fresh from API to get latest minutes, but use cache if offline
             kite = get_kite()
             if not kite:
                 stale = cache_get_ohlcv(db, token, from_date_str, to_date_str, interval)
-                if stale:
+                if stale and (not closed_now or _has_complete_closed_session(stale, active_session_date, to_date_str, interval)):
                     return jsonify({'candles': stale, 'source': 'stale_cache'})
                 # No demo data — return empty with offline indicator
-                return jsonify({'candles': [], 'source': 'offline', 'error': 'No Kite session and no cached data available for this token'})
+                return jsonify({'candles': [], 'source': 'offline', 'error': 'No Kite session and no complete cached data available for this token'})
 
             # Extend to_date to end-of-day so today's intraday bars (9:15–15:30) are included.
             to_date_intraday = to_date.replace(hour=23, minute=59, second=59)
-            data = kite.historical_data(token, from_date, to_date_intraday, interval)
+            try:
+                data = kite.historical_data(token, from_date, to_date_intraday, interval)
+            except Exception as first_err:
+                logging.warning(f"[API Historical] Transient Kite error for token {token} ({first_err}); retrying once...")
+                time.sleep(0.45)
+                data = kite.historical_data(token, from_date, to_date_intraday, interval)
 
             # 2. Intercept synthetic-volume indices and replace reported volume
             index_name = SYNTHETIC_VOLUME_INDICES.get(token)
@@ -3893,9 +3931,12 @@ def historical():
                     c['date'] = c['date'].isoformat()
                 api_candles.append(c)
 
+            if closed_now and (now_dt.date().strftime('%Y-%m-%d') > active_session_date or (now_dt.hour * 60 + now_dt.minute) >= 932):
+                _closed_session_verified.add((token, interval, active_session_date))
+
             # Save synthetic candles back to the TTL cache
             if token in SYNTHETIC_VOLUME_INDICES:
-                set_cached_nifty_candles(token, from_date_str, interval, api_candles)
+                set_cached_nifty_candles(token, from_date_str, interval, api_candles, to_date_str)
                 
             source = 'api'
         elif not force_refresh:
@@ -6230,6 +6271,11 @@ def api_confluence():
         return jsonify({'error': str(e)}), 500
 
 
+_option_chain_api_cache = {}
+_option_chain_api_cache_lock = threading.Lock()
+OPTION_CHAIN_API_CACHE_TTL = 20.0
+
+
 @app.route('/api/option-chain')
 def option_chain():
     """Option chain for 360 CC OI Heatmap — delegates to get_option_chain() in
@@ -6251,25 +6297,43 @@ def option_chain():
         if not symbol:
             return jsonify({'chain': [], 'spot_price': 0, 'expiry': None, 'available_expiries': []})
 
-        from oi_spurt_routes import get_option_chain
-        chain_rows, expiry, _, _, futures_ltp, _, err = get_option_chain(kite, symbol)
+        force_refresh = request.args.get('refresh', '').strip().lower() in ('1', 'true', 'yes')
+        now_ts = time.time()
+        if not force_refresh:
+            with _option_chain_api_cache_lock:
+                cached_entry = _option_chain_api_cache.get(symbol)
+                if cached_entry and (now_ts - cached_entry['ts']) < OPTION_CHAIN_API_CACHE_TTL:
+                    return jsonify(cached_entry['payload'])
+
+        from oi_spurt_routes import (
+            get_option_chain,
+            get_ltp_and_pivots,
+            evaluate_retail_and_h_actions,
+        )
+        chain_rows, expiry, futures_oi, futures_oi_prev, futures_ltp, _, err = get_option_chain(kite, symbol)
         if err:
             return jsonify({'chain': [], 'spot_price': 0, 'expiry': None,
                             'available_expiries': [], 'error': err})
 
-        # Spot price — needed for ATM highlighting in 360 CC heatmap.
-        # Priority: NSE/BSE underlying LTP (equity/index) → futures_ltp (commodities).
-        # get_option_chain() already fetched futures_ltp with the correct MCX/NCO prefix;
-        # reusing it here avoids an extra kite.ltp() call for commodity symbols.
-        spot = 0
-        try:
-            _nse_map = {'NIFTY': 'NIFTY 50', 'BANKNIFTY': 'NIFTY BANK', 'FINNIFTY': 'NIFTY FIN SERVICE'}
-            spot_sym = f"NSE:{_nse_map.get(symbol, symbol)}"
-            spot = kite.ltp([spot_sym])[spot_sym]['last_price']
-        except Exception:
-            pass
+        # Fetch canonical spot LTP + prev_close + open_gap_pct (same helper as NiftyOI,
+        # replaces kite.ltp() at zero net extra Kite calls and caches EOD pivots daily).
+        spot, _, _, _, prev_close, open_gap_pct, _ = get_ltp_and_pivots(kite, symbol)
         if not spot:
             spot = futures_ltp  # commodities (CRUDEOILM, NATURALGAS, GOLD, SILVER): use MCX futures LTP
+        if not prev_close:
+            prev_close = spot
+
+        _act = evaluate_retail_and_h_actions(
+            symbol,
+            chain_rows,
+            expiry,
+            spot,
+            prev_close,
+            open_gap_pct,
+            futures_oi,
+            futures_oi_prev,
+            futures_ltp,
+        )
 
         # available_expiries from instrument cache (no extra API call, kept for API compat)
         available_expiries = []
@@ -6323,13 +6387,28 @@ def option_chain():
         except Exception:
             pass
 
-        return jsonify({
-            'chain':             chain,
-            'spot_price':        spot,
-            'expiry':            expiry,
+        total_ce_oi = int(sum((r.get('ce_oi') or 0) for r in chain_rows))
+        total_pe_oi = int(sum((r.get('pe_oi') or 0) for r in chain_rows))
+        overall_pcr = round(total_pe_oi / total_ce_oi, 2) if total_ce_oi > 0 else None
+
+        payload = {
+            'chain':              chain,
+            'spot_price':         spot,
+            'expiry':             expiry,
             'available_expiries': available_expiries,
-            'strike_step':       strike_step,
-        })
+            'strike_step':        strike_step,
+            'total_ce_oi':        total_ce_oi,
+            'total_pe_oi':        total_pe_oi,
+            'overall_pcr':        overall_pcr,
+            'retail_action':      _act['retail_action'],
+            'h_action':           _act['h_action'],
+            'signal_source':      _act['signal_source'],
+            'h_action_source':    _act['h_action_source'],
+        }
+        if chain:
+            with _option_chain_api_cache_lock:
+                _option_chain_api_cache[symbol] = {'ts': time.time(), 'payload': payload}
+        return jsonify(payload)
 
     except Exception as e:
         return jsonify({'error': str(e)}), 500

@@ -1740,6 +1740,329 @@ def api_commodity_list():
     return jsonify({"commodities": result})
 
 
+
+def _compute_spurt_gates(sym, chain, ltp, futures_oi, futures_oi_prev, futures_ltp):
+    """Update rolling _spurt_history tick buffer and compute Step 1-4 institutional gates."""
+    is_flat_futures = False
+    futures_oi_change = 0
+    basis_trend = "Flat"
+    is_atm_consolidation = False
+    is_atm_ce_writers_dominating = False
+    is_atm_pe_writers_dominating = False
+
+    if chain and ltp:
+        with _spurt_lock:
+            if sym not in _spurt_history:
+                if len(_spurt_history) >= 100:
+                    _spurt_history.pop(next(iter(_spurt_history)))
+                _spurt_history[sym] = []
+
+            chain_sorted = sorted(chain, key=lambda r: r["strike"])
+            atm_idx = min(range(len(chain_sorted)), key=lambda i: abs(chain_sorted[i]["strike"] - ltp))
+            atm_row = chain_sorted[atm_idx]
+            tick = {
+                "timestamp": time.time(),
+                "futures_oi": futures_oi,
+                "futures_ltp": futures_ltp,
+                "spot_ltp": ltp,
+                "atm_ce_oi": atm_row["ce_oi"],
+                "atm_pe_oi": atm_row["pe_oi"],
+                "atm_ce_ltp": atm_row["ce_ltp"],
+                "atm_pe_ltp": atm_row["pe_ltp"],
+                "strikes": {
+                    r["strike"]: {
+                        "ce_oi": r["ce_oi"], "ce_ltp": r["ce_ltp"],
+                        "pe_oi": r["pe_oi"], "pe_ltp": r["pe_ltp"]
+                    } for r in chain
+                }
+            }
+            mkt_open_sym = (
+                is_commodity_session_open()
+                if sym in MCX_SYMBOLS or sym in NCO_SYMBOLS
+                else is_market_hours()
+            )
+            hist_list = _spurt_history[sym]
+            prev_t = hist_list[-1] if hist_list else None
+            same_oi_snap = bool(
+                prev_t
+                and prev_t["futures_oi"] == tick["futures_oi"]
+                and prev_t["atm_ce_oi"] == tick["atm_ce_oi"]
+                and prev_t["atm_pe_oi"] == tick["atm_pe_oi"]
+            )
+            sub_10s = bool(prev_t and (tick["timestamp"] - prev_t["timestamp"]) < 10.0)
+            # Avoid corrupting velocity history with rapid duplicate snapshots or static EOD ticks
+            if not prev_t or (mkt_open_sym and not sub_10s) or (not mkt_open_sym and not same_oi_snap):
+                hist_list.append(tick)
+                if len(hist_list) > 4:
+                    _spurt_history[sym] = hist_list[-4:]
+            history = list(_spurt_history[sym])
+
+        # Step 1: Flat Futures OI Gate
+        if len(history) >= 3:
+            fut_oi_ticks = [t["futures_oi"] for t in history[-3:]]
+            elapsed_since_first = time.time() - history[0]["timestamp"]
+            if len(set(fut_oi_ticks)) == 1 and elapsed_since_first >= 600:
+                is_flat_futures = True
+            futures_oi_change = history[-1]["futures_oi"] - history[-2]["futures_oi"]
+        else:
+            futures_oi_change = futures_oi - (futures_oi_prev or futures_oi)
+            if futures_oi_prev and futures_oi == futures_oi_prev:
+                is_flat_futures = True
+
+        # Step 2: Basis Expansion/Contraction
+        basis = futures_ltp - ltp
+        prev_basis = history[-2]["futures_ltp"] - history[-2]["spot_ltp"] if len(history) >= 2 else basis
+        if basis > prev_basis:
+            basis_trend = "Expanding"
+        elif basis < prev_basis:
+            basis_trend = "Contracting"
+
+        # Step 3: ATM Delta Bias & Step 4: ATM LTP Divergence Checklist Gates
+        if len(history) >= 2:
+            prev_tick = history[-2]
+            curr_tick = history[-1]
+            atm_ce_oi_change = curr_tick["atm_ce_oi"] - prev_tick["atm_ce_oi"]
+            atm_pe_oi_change = curr_tick["atm_pe_oi"] - prev_tick["atm_pe_oi"]
+            atm_ce_ltp_change = curr_tick["atm_ce_ltp"] - prev_tick["atm_ce_ltp"]
+            atm_pe_ltp_change = curr_tick["atm_pe_ltp"] - prev_tick["atm_pe_ltp"]
+
+            noise_limit = 25000 if (sym in INDEX_SYMBOLS) else 2000
+            if abs(atm_ce_oi_change - atm_pe_oi_change) < (noise_limit * 0.5):
+                is_atm_consolidation = True
+            if atm_ce_oi_change > 0 and atm_ce_ltp_change < 0:
+                is_atm_ce_writers_dominating = True
+            if atm_pe_oi_change > 0 and atm_pe_ltp_change < 0:
+                is_atm_pe_writers_dominating = True
+    else:
+        history = []
+
+    return (
+        is_flat_futures,
+        futures_oi_change,
+        basis_trend,
+        is_atm_consolidation,
+        is_atm_ce_writers_dominating,
+        is_atm_pe_writers_dominating,
+        history,
+    )
+
+
+def evaluate_retail_and_h_actions(
+    sym,
+    chain,
+    expiry,
+    ltp,
+    prev_close,
+    open_gap_pct,
+    futures_oi,
+    futures_oi_prev,
+    futures_ltp,
+    errors=None,
+):
+    """Canonical NiftyOI Retail Action & H-Action classifier shared with /api/option-chain."""
+    sym = str(sym or "").upper()
+    (
+        is_flat_futures,
+        futures_oi_change,
+        basis_trend,
+        is_atm_consolidation,
+        is_atm_ce_writers_dominating,
+        is_atm_pe_writers_dominating,
+        history,
+    ) = _compute_spurt_gates(sym, chain, ltp, futures_oi, futures_oi_prev, futures_ltp)
+
+    final_retail_action = ""
+    final_h_action = ""
+    highest_conviction = 0
+    signal_source = None
+    h_action_source = None
+    _strike_actions = {}
+    out_errors = list(errors or [])
+
+    is_index_sym = sym in INDEX_SYMBOLS
+    gap_threshold = 0.5 if is_index_sym else 0.75
+    gap_detected = abs(open_gap_pct) >= gap_threshold
+    if gap_detected:
+        gap_dir = "up" if open_gap_pct > 0 else "down"
+        out_errors.append(
+            f"⚠ Gap-{gap_dir} day ({open_gap_pct:+.2f}%): "
+            f"price/IV trends suppressed — signals based on OI momentum only"
+        )
+
+    min_sig_oi = 25_000 if is_index_sym else 2_000
+
+    if chain and ltp and prev_close and expiry:
+        try:
+            exp_date = datetime.datetime.strptime(expiry, "%Y-%m-%d").date()
+            T = trading_time_to_expiry(exp_date)
+            r_rate = RISK_FREE_RATE
+
+            strike_step = 50.0
+            if len(chain) >= 2:
+                chain_sorted_all = sorted(chain, key=lambda r: r["strike"])
+                strike_step = chain_sorted_all[1]["strike"] - chain_sorted_all[0]["strike"]
+            elif ltp:
+                strike_step = ltp * 0.01
+
+            sorted_chain = sorted(chain, key=lambda x: abs(x['strike'] - ltp))
+            for r_data in sorted_chain:
+                is_above = r_data['strike'] >= ltp
+                is_below = r_data['strike'] < ltp
+
+                for opt_type in ('CE', 'PE'):
+                    prefix = opt_type.lower()
+                    opt_ltp = r_data.get(f"{prefix}_ltp", 0)
+                    opt_oi_chg = r_data.get(f"{prefix}_oi_chg", 0)
+                    opt_prev_ltp = r_data.get(f"{prefix}_prev_ltp", opt_ltp)
+                    opt_prev_oi = r_data.get(f"{prefix}_prev_oi", 0)
+                    opt_oi = r_data.get(f"{prefix}_oi", 0)
+
+                    if not opt_ltp:
+                        continue
+                    if opt_oi < min_sig_oi:
+                        continue
+
+                    iv_curr = implied_vol(opt_ltp, ltp, r_data['strike'], T, r_rate, opt_type) if opt_ltp > 0 else 0
+                    iv_prev = implied_vol(opt_prev_ltp, prev_close, r_data['strike'], T, r_rate, opt_type) if opt_prev_ltp > 0 else 0
+
+                    if opt_prev_oi == 0:
+                        oi_trend = "Increasing" if opt_oi_chg > 0 else "Flat"
+                    else:
+                        oi_trend = "Increasing" if opt_oi_chg > (opt_prev_oi * 0.02) else "Reducing" if opt_oi_chg < -(opt_prev_oi * 0.02) else "Flat"
+
+                    px_trend = "Rising" if opt_ltp > (opt_prev_ltp * 1.01) else "Falling" if opt_ltp < (opt_prev_ltp * 0.99) else "Flat"
+                    if opt_prev_ltp == 0:
+                        px_trend = "Flat"
+
+                    iv_trend = "Rising" if iv_curr > (iv_prev * 1.01) else "Falling" if iv_curr < (iv_prev * 0.99) else "Flat"
+                    if iv_prev == 0:
+                        iv_trend = "Flat"
+
+                    if gap_detected:
+                        px_trend = "Flat"
+                        iv_trend = "Flat"
+
+                    oi_velocity = "Flat"
+                    strike = r_data["strike"]
+                    if len(history) >= 3:
+                        h_st = [h["strikes"].get(strike, {}).get(f"{prefix}_oi", opt_oi) for h in history[-3:]]
+                        chg_t0 = h_st[2] - h_st[1]
+                        chg_t1 = h_st[1] - h_st[0]
+                        if chg_t0 > chg_t1 and chg_t0 > 0:
+                            oi_velocity = "Accelerating"
+                        elif chg_t0 < chg_t1 and chg_t0 > 0:
+                            oi_velocity = "Decelerating"
+                        elif chg_t1 > 0 and chg_t0 < 0:
+                            oi_velocity = "Reversing"
+                        elif chg_t0 < 0 and chg_t1 < 0:
+                            oi_velocity = "Reducing"
+
+                    dist = abs(strike - ltp)
+                    if dist <= 0.5 * strike_step:
+                        loc_str = "At Wall Zone"
+                    elif dist <= 2.5 * strike_step:
+                        loc_str = "Testing"
+                    else:
+                        loc_str = "Approaching"
+
+                    action = ""
+                    h_action = ""
+
+                    if is_flat_futures:
+                        action = "IGNORE"
+                        h_action = "❌ IGNORE — No institutional flow"
+                    elif loc_str == "At Wall Zone":
+                        action = "IGNORE"
+                        h_action = "❌ NO ENTRY — At Wall/Floor Zone"
+                    else:
+                        if opt_type == 'CE' and oi_trend == "Reducing" and px_trend == "Rising" and futures_oi_change > 0 and ltp >= strike:
+                            h_action = "★★★★★ CE BUY"
+                        elif opt_type == 'PE' and oi_trend == "Reducing" and px_trend == "Rising" and futures_oi_change > 0 and ltp <= strike:
+                            h_action = "★★★★★ PE BUY"
+                        elif opt_type == 'CE' and oi_trend == "Reducing" and px_trend in ("Rising", "Flat") and loc_str == "Testing" and is_above and futures_oi_change > 0:
+                            h_action = "★★★★★ CE BUY Preemptive"
+                        elif opt_type == 'PE' and oi_trend == "Reducing" and px_trend in ("Rising", "Flat") and loc_str == "Testing" and is_below and futures_oi_change > 0:
+                            h_action = "★★★★★ PE BUY Preemptive"
+                        elif opt_type == 'CE' and oi_trend == "Increasing" and px_trend == "Rising" and futures_oi_change > 0 and loc_str == "Testing" and is_above:
+                            h_action = "★★★★ CE BUY"
+                        elif opt_type == 'PE' and oi_trend == "Increasing" and px_trend == "Rising" and futures_oi_change > 0 and loc_str == "Testing" and is_below:
+                            h_action = "★★★★ PE BUY"
+                        elif opt_type == 'CE' and oi_trend == "Increasing" and px_trend == "Falling" and oi_velocity == "Decelerating" and loc_str == "Testing" and is_above:
+                            h_action = "⭐⭐⭐ PREPARE for CE BUY"
+                        elif opt_type == 'PE' and oi_trend == "Increasing" and px_trend == "Falling" and oi_velocity == "Decelerating" and loc_str == "Testing" and is_below:
+                            h_action = "⭐⭐⭐ PREPARE for PE BUY"
+                        elif opt_type == 'CE' and oi_trend == "Increasing" and oi_velocity == "Accelerating" and px_trend == "Falling" and loc_str == "Approaching":
+                            h_action = "⭐⭐⭐ WAIT — Floor/Wall forming"
+                        elif opt_type == 'PE' and oi_trend == "Increasing" and oi_velocity == "Accelerating" and px_trend == "Falling" and loc_str == "Approaching":
+                            h_action = "⭐⭐⭐ WAIT — Floor/Wall forming"
+
+                        if "BUY" in h_action:
+                            if is_atm_consolidation:
+                                h_action = "⚠️ CONSOLIDATION — Strike OI Bias Neutral"
+                            elif opt_type == 'CE' and is_atm_ce_writers_dominating:
+                                h_action = "⚠️ WAIT — Call Writers Dominating ATM"
+                            elif opt_type == 'PE' and is_atm_pe_writers_dominating:
+                                h_action = "⚠️ WAIT — Put Writers Dominating ATM"
+                            else:
+                                size_tag = " (Full Size)"
+                                if basis_trend == "Flat":
+                                    size_tag = " (Half Size — Flat Basis)"
+                                elif basis_trend == "Contracting":
+                                    size_tag = " (Quarter Size — Contracting Basis)"
+                                h_action += size_tag
+
+                        if opt_type == 'CE':
+                            if oi_trend == "Increasing" and px_trend == "Falling" and iv_trend == "Falling":
+                                action = "WAIT (Building wall)" if is_above else "PE BUY"
+                            elif oi_trend == "Increasing" and px_trend == "Rising" and iv_trend == "Rising":
+                                action = "CE BUY"
+                            elif oi_trend == "Reducing" and px_trend == "Rising" and iv_trend == "Rising":
+                                action = "CE BUY" if is_above else "IGNORE"
+                            elif oi_trend == "Flat" and px_trend == "Rising" and iv_trend == "Rising":
+                                action = "WAIT"
+                        elif opt_type == 'PE':
+                            if oi_trend == "Increasing" and px_trend == "Falling" and iv_trend == "Falling":
+                                action = "WAIT (Building floor)" if is_below else "CE BUY"
+                            elif oi_trend == "Increasing" and px_trend == "Rising" and iv_trend == "Rising":
+                                action = "PE BUY"
+                            elif oi_trend == "Reducing" and px_trend == "Rising" and iv_trend == "Rising":
+                                action = "PE BUY" if is_below else "IGNORE"
+                            elif oi_trend == "Flat" and px_trend == "Rising" and iv_trend == "Rising":
+                                action = "WAIT"
+
+                    conviction_score = 0
+                    if "★★★★★" in h_action: conviction_score = 5
+                    elif "★★★★" in h_action: conviction_score = 4
+                    elif "⭐⭐⭐" in h_action: conviction_score = 3
+                    elif "WAIT — " in h_action or "CONSOLIDATION" in h_action: conviction_score = 2
+                    elif "NO ENTRY" in h_action: conviction_score = 2
+                    elif "IGNORE" in h_action: conviction_score = 1
+
+                    if action and "IGNORE" not in action and not final_retail_action:
+                        final_retail_action = action
+                        signal_source = {"strike": strike, "oi": opt_oi, "side": opt_type}
+
+                    _strike_actions.setdefault(strike, {})[opt_type] = action if action and "IGNORE" not in action else ""
+
+                    if h_action and conviction_score > highest_conviction:
+                        highest_conviction = conviction_score
+                        final_h_action = h_action
+                        h_action_source = {"strike": strike, "oi": opt_oi, "side": opt_type}
+        except Exception as e:
+            out_errors.append(f"Action calc err: {e}")
+
+    return {
+        "retail_action": final_retail_action or "WAIT (No clear setup)",
+        "h_action": final_h_action,
+        "signal_source": signal_source,
+        "h_action_source": h_action_source,
+        "strike_actions": _strike_actions,
+        "gap_detected": gap_detected,
+        "is_flat_futures": is_flat_futures,
+        "errors": out_errors,
+    }
+
+
 @oi_spurt_bp.route("/symbol/<symbol>")
 def api_symbol(symbol):
     """GET /api/oi/symbol/RELIANCE  →  full detail."""
@@ -1832,102 +2155,6 @@ def api_symbol(symbol):
     # Layer 1 Futures Buildup Elapsed Time Tracking
     b_since_ts, b_since_time, b_elapsed_sec, b_elapsed_str, b_gap_info = _track_layer1_buildup(sym, futures_buildup)
 
-    # ── History & Checklist updates ──
-    is_flat_futures = False
-    futures_oi_change = 0
-    basis_trend = "Flat"
-    history = []
-    
-    if chain and ltp:
-        with _spurt_lock:
-            if sym not in _spurt_history:
-                # Issue 10 FIX: cap dict at 100 symbols to prevent unbounded growth
-                # on long-running servers where many F&O symbols get clicked over a session.
-                if len(_spurt_history) >= 100:
-                    _spurt_history.pop(next(iter(_spurt_history)))
-                _spurt_history[sym] = []
-            
-            # ATM strike CE/PE detail for checklist steps
-            atm_ce_oi = 0
-            atm_pe_oi = 0
-            atm_ce_ltp = 0
-            atm_pe_ltp = 0
-            chain_sorted = sorted(chain, key=lambda r: r["strike"])
-            atm_idx      = min(range(len(chain_sorted)), key=lambda i: abs(chain_sorted[i]["strike"] - ltp))
-            atm_row      = chain_sorted[atm_idx]
-            atm_ce_oi    = atm_row["ce_oi"]
-            atm_pe_oi    = atm_row["pe_oi"]
-            atm_ce_ltp   = atm_row["ce_ltp"]
-            atm_pe_ltp   = atm_row["pe_ltp"]
-
-            tick = {
-                "timestamp": time.time(),
-                "futures_oi": futures_oi,
-                "futures_ltp": futures_ltp,
-                "spot_ltp": ltp,
-                "atm_ce_oi": atm_ce_oi,
-                "atm_pe_oi": atm_pe_oi,
-                "atm_ce_ltp": atm_ce_ltp,
-                "atm_pe_ltp": atm_pe_ltp,
-                "strikes": {
-                    r["strike"]: {
-                        "ce_oi": r["ce_oi"], "ce_ltp": r["ce_ltp"],
-                        "pe_oi": r["pe_oi"], "pe_ltp": r["pe_ltp"]
-                    } for r in chain
-                }
-            }
-            
-            _spurt_history[sym].append(tick)
-            if len(_spurt_history[sym]) > 4:
-                _spurt_history[sym] = _spurt_history[sym][-4:]
-            history = list(_spurt_history[sym])
-
-        # Step 1: Flat Futures OI Gate
-        if len(history) >= 3:
-            fut_oi_ticks = [t["futures_oi"] for t in history[-3:]]
-            # BUG 6 FIX: Time-gate flat-futures suppression to avoid session-open false positives.
-            # First 3 ticks (≈45s) are identical simply because Kite OI hasn't moved yet.
-            # Only suppress signals after 10 minutes have elapsed since the first history tick.
-            elapsed_since_first = time.time() - history[0]["timestamp"]
-            if len(set(fut_oi_ticks)) == 1 and elapsed_since_first >= 600:
-                is_flat_futures = True
-            futures_oi_change = history[-1]["futures_oi"] - history[-2]["futures_oi"]
-        else:
-            futures_oi_change = futures_oi - (futures_oi_prev or futures_oi)
-            if futures_oi_prev and futures_oi == futures_oi_prev:
-                is_flat_futures = True
-
-        # Step 2: Basis Expansion/Contraction
-        basis = futures_ltp - ltp
-        prev_basis = history[-2]["futures_ltp"] - history[-2]["spot_ltp"] if len(history) >= 2 else basis
-        if basis > prev_basis:
-            basis_trend = "Expanding"
-        elif basis < prev_basis:
-            basis_trend = "Contracting"
-
-        # Step 3: ATM Delta Bias & Step 4: ATM LTP Divergence Checklist Gates
-        is_atm_consolidation = False
-        is_atm_ce_writers_dominating = False
-        is_atm_pe_writers_dominating = False
-        if len(history) >= 2:
-            prev_tick = history[-2]
-            curr_tick = history[-1]
-            atm_ce_oi_change = curr_tick["atm_ce_oi"] - prev_tick["atm_ce_oi"]
-            atm_pe_oi_change = curr_tick["atm_pe_oi"] - prev_tick["atm_pe_oi"]
-            atm_ce_ltp_change = curr_tick["atm_ce_ltp"] - prev_tick["atm_ce_ltp"]
-            atm_pe_ltp_change = curr_tick["atm_pe_ltp"] - prev_tick["atm_pe_ltp"]
-
-            # Step 3: Consolidation check (Threshold: difference less than noise floor)
-            noise_limit = 25000 if (sym in INDEX_SYMBOLS) else 2000
-            if abs(atm_ce_oi_change - atm_pe_oi_change) < (noise_limit * 0.5):
-                is_atm_consolidation = True
-
-            # Step 4: ATM LTP Divergence (Writers dominating CE or PE)
-            if atm_ce_oi_change > 0 and atm_ce_ltp_change < 0:
-                is_atm_ce_writers_dominating = True
-            if atm_pe_oi_change > 0 and atm_pe_ltp_change < 0:
-                is_atm_pe_writers_dominating = True
-
     max_pain = compute_max_pain_cached(sym, expiry, chain) if chain else None
     strikes  = top_strikes(chain, ltp) if chain else {"top_ce": [], "top_pe": [], "ce_wall": None, "pe_wall": None}
 
@@ -1976,220 +2203,20 @@ def api_symbol(symbol):
         if strikes is not None:
             strikes["atm_window_5"] = compute_atm_5_analysis(chain_sorted, atm_idx, ltp)
 
-    # ── Retail Action & HAction Logic ──
-    final_retail_action = ""
-    final_h_action      = ""
-    highest_conviction  = 0
-    signal_source       = None
-    h_action_source     = None
-    _strike_actions     = {}  # {strike: {"CE": action, "PE": action}} — per-strike retail actions for heatmap
-
-    errors = [e for e in [perr, cerr] if e]
-
-    # FIX 2: Gap guard — significant overnight gaps re-price ALL options at open.
-    # Comparing today's LTP to yesterday's ohlc.close is meaningless on gap days:
-    # every CE above new LTP looks "Rising" and every PE below looks "Falling"
-    # purely from the gap move, not intraday institutional action.
-    # Threshold: 0.5% for indices (noisier, tighter), 0.75% for stocks.
-    is_index_sym  = sym in INDEX_SYMBOLS
-    gap_threshold = 0.5 if is_index_sym else 0.75
-    gap_detected  = abs(open_gap_pct) >= gap_threshold
-    if gap_detected:
-        gap_dir = "up" if open_gap_pct > 0 else "down"
-        errors.append(
-            f"⚠ Gap-{gap_dir} day ({open_gap_pct:+.2f}%): "
-            f"price/IV trends suppressed — signals based on OI momentum only"
-        )
-
-    # Minimum OI to treat a strike as institutional-scale (filters retail noise)
-    min_sig_oi = 25_000 if is_index_sym else 2_000
-
-    if chain and ltp and prev_close and expiry:
-        # Parse expiry date
-        try:
-            exp_date = datetime.datetime.strptime(expiry, "%Y-%m-%d").date()
-            T = trading_time_to_expiry(exp_date)
-            r_rate = RISK_FREE_RATE
-            
-            # Calculate dynamic strike step size from option chain strikes
-            strike_step = 50.0
-            if chain and len(chain) >= 2:
-                chain_sorted_all = sorted(chain, key=lambda r: r["strike"])
-                strike_step = chain_sorted_all[1]["strike"] - chain_sorted_all[0]["strike"]
-            elif ltp:
-                strike_step = ltp * 0.01
-
-            sorted_chain = sorted(chain, key=lambda x: abs(x['strike'] - ltp))
-            for i, r_data in enumerate(sorted_chain):
-                loc_str = "Close" if i <= 8 else "Far"
-                is_above = r_data['strike'] >= ltp
-                is_below = r_data['strike'] < ltp
-                
-                for opt_type in ('CE', 'PE'):
-                    prefix = opt_type.lower()
-                    opt_ltp      = r_data.get(f"{prefix}_ltp",      0)
-                    opt_oi_chg   = r_data.get(f"{prefix}_oi_chg",   0)
-                    opt_prev_ltp = r_data.get(f"{prefix}_prev_ltp", opt_ltp)  # ohlc.close from Kite
-                    opt_prev_oi  = r_data.get(f"{prefix}_prev_oi",  0)
-                    opt_oi       = r_data.get(f"{prefix}_oi",        0)  # absolute OI for size filter
-
-                    if not opt_ltp: continue
-                    # FIX 3 (part): skip strikes with insufficient OI (retail noise)
-                    if opt_oi < min_sig_oi: continue
-
-                    # IV — compare current vs prev-close (same as FNO Trap)
-                    iv_curr = implied_vol(opt_ltp,      ltp,        r_data['strike'], T, r_rate, opt_type) if opt_ltp      > 0 else 0
-                    iv_prev = implied_vol(opt_prev_ltp, prev_close, r_data['strike'], T, r_rate, opt_type) if opt_prev_ltp > 0 else 0
-                    
-                    # OI trend: ±2% dead-zone
-                    # FIX 4: prev_oi==0 means a new/fresh strike. A large intraday OI buildup
-                    # on a 0-baseline IS "Increasing" — previously silenced as "Flat".
-                    if opt_prev_oi == 0:
-                        oi_trend = "Increasing" if opt_oi_chg > 0 else "Flat"
-                    else:
-                        oi_trend = "Increasing" if opt_oi_chg > (opt_prev_oi * 0.02) else "Reducing" if opt_oi_chg < -(opt_prev_oi * 0.02) else "Flat"
-                    
-                    # Price trend: ±1% dead-zone (same as FNO Trap)
-                    px_trend = "Rising" if opt_ltp > (opt_prev_ltp * 1.01) else "Falling" if opt_ltp < (opt_prev_ltp * 0.99) else "Flat"
-                    if opt_prev_ltp == 0: px_trend = "Flat"
-
-                    # IV trend: ±1% dead-zone
-                    iv_trend = "Rising" if iv_curr > (iv_prev * 1.01) else "Falling" if iv_curr < (iv_prev * 0.99) else "Flat"
-                    if iv_prev == 0: iv_trend = "Flat"
-
-                    # FIX 2 (apply): suppress px/iv trends on significant gap days
-                    if gap_detected:
-                        px_trend = "Flat"
-                        iv_trend = "Flat"
-                    
-                    # Calculate OI Velocity from tick history
-                    oi_velocity = "Flat"
-                    strike = r_data["strike"]
-                    if len(history) >= 3:
-                        h_st = [h["strikes"].get(strike, {}).get(f"{prefix}_oi", opt_oi) for h in history[-3:]]
-                        chg_t0 = h_st[2] - h_st[1]
-                        chg_t1 = h_st[1] - h_st[0]
-                        if chg_t0 > chg_t1 and chg_t0 > 0:
-                            oi_velocity = "Accelerating"
-                        elif chg_t0 < chg_t1 and chg_t0 > 0:
-                            oi_velocity = "Decelerating"
-                        elif chg_t1 > 0 and chg_t0 < 0:
-                            oi_velocity = "Reversing"
-                        elif chg_t0 < 0 and chg_t1 < 0:
-                            oi_velocity = "Reducing"
-
-                    # Calculate strike proximity dynamically based on dynamic strike step size
-                    dist = abs(strike - ltp)
-                    if dist <= 0.5 * strike_step:
-                        loc_str = "At Wall Zone"
-                    elif dist <= 2.5 * strike_step:
-                        loc_str = "Testing"
-                    else:
-                        loc_str = "Approaching"
-
-                    action = ""
-                    h_action = ""
-
-                    # ── Evaluate Checklist Gates & Scenario Matrix ──
-                    if is_flat_futures:
-                        action = "IGNORE"
-                        h_action = "❌ IGNORE — No institutional flow"
-                    elif loc_str == "At Wall Zone":
-                        action = "IGNORE"
-                        h_action = "❌ NO ENTRY — At Wall/Floor Zone"
-                    else:
-                        # High Conviction Institutional H-Action Logic
-                        # 1. ★★★★★ CE BUY (Breakout)
-                        if opt_type == 'CE' and oi_trend == "Reducing" and px_trend == "Rising" and futures_oi_change > 0 and ltp >= strike:
-                            h_action = "★★★★★ CE BUY"
-                        # 2. ★★★★★ PE BUY (Breakdown)
-                        elif opt_type == 'PE' and oi_trend == "Reducing" and px_trend == "Rising" and futures_oi_change > 0 and ltp <= strike:
-                            h_action = "★★★★★ PE BUY"
-                        # 3. ★★★★★ CE BUY Preemptive
-                        elif opt_type == 'CE' and oi_trend == "Reducing" and px_trend in ("Rising", "Flat") and loc_str == "Testing" and is_above and futures_oi_change > 0:
-                            h_action = "★★★★★ CE BUY Preemptive"
-                        # 4. ★★★★★ PE BUY Preemptive
-                        elif opt_type == 'PE' and oi_trend == "Reducing" and px_trend in ("Rising", "Flat") and loc_str == "Testing" and is_below and futures_oi_change > 0:
-                            h_action = "★★★★★ PE BUY Preemptive"
-                        # 5. ★★★★ CE BUY
-                        elif opt_type == 'CE' and oi_trend == "Increasing" and px_trend == "Rising" and futures_oi_change > 0 and loc_str == "Testing" and is_above:
-                            h_action = "★★★★ CE BUY"
-                        # 6. ★★★★ PE BUY
-                        elif opt_type == 'PE' and oi_trend == "Increasing" and px_trend == "Rising" and futures_oi_change > 0 and loc_str == "Testing" and is_below:
-                            h_action = "★★★★ PE BUY"
-                        # 7. ⭐⭐⭐ PREPARE for CE BUY
-                        elif opt_type == 'CE' and oi_trend == "Increasing" and px_trend == "Falling" and oi_velocity == "Decelerating" and loc_str == "Testing" and is_above:
-                            h_action = "⭐⭐⭐ PREPARE for CE BUY"
-                        # 8. ⭐⭐⭐ PREPARE for PE BUY
-                        elif opt_type == 'PE' and oi_trend == "Increasing" and px_trend == "Falling" and oi_velocity == "Decelerating" and loc_str == "Testing" and is_below:
-                            h_action = "⭐⭐⭐ PREPARE for PE BUY"
-                        # 9. ⭐⭐⭐ WAIT — Floor/Wall forming
-                        elif opt_type == 'CE' and oi_trend == "Increasing" and oi_velocity == "Accelerating" and px_trend == "Falling" and loc_str == "Approaching":
-                            h_action = "⭐⭐⭐ WAIT — Floor/Wall forming"
-                        elif opt_type == 'PE' and oi_trend == "Increasing" and oi_velocity == "Accelerating" and px_trend == "Falling" and loc_str == "Approaching":
-                            h_action = "⭐⭐⭐ WAIT — Floor/Wall forming"
-
-                        # ── Apply Advanced Checklist Step 3 & Step 4 Gates ──
-                        if "BUY" in h_action:
-                            # Step 3: ATM consolidation check
-                            if is_atm_consolidation:
-                                h_action = "⚠️ CONSOLIDATION — Strike OI Bias Neutral"
-                            # Step 4: ATM LTP divergence check (Writers dominating)
-                            elif opt_type == 'CE' and is_atm_ce_writers_dominating:
-                                h_action = "⚠️ WAIT — Call Writers Dominating ATM"
-                            elif opt_type == 'PE' and is_atm_pe_writers_dominating:
-                                h_action = "⚠️ WAIT — Put Writers Dominating ATM"
-                            else:
-                                # Step 2 (Gap 3): Apply position sizing scaling based on basis expansion
-                                size_tag = " (Full Size)"
-                                if basis_trend == "Flat":
-                                    size_tag = " (Half Size — Flat Basis)"
-                                elif basis_trend == "Contracting":
-                                    size_tag = " (Quarter Size — Contracting Basis)"
-                                h_action += size_tag
-
-                        # Retail Action Logic
-                        if opt_type == 'CE':
-                            if oi_trend == "Increasing" and px_trend == "Falling" and iv_trend == "Falling":
-                                action = "WAIT (Building wall)" if is_above else "PE BUY"
-                            elif oi_trend == "Increasing" and px_trend == "Rising" and iv_trend == "Rising":
-                                action = "CE BUY"
-                            elif oi_trend == "Reducing" and px_trend == "Rising" and iv_trend == "Rising":
-                                action = "CE BUY" if is_above else "IGNORE"
-                            elif oi_trend == "Flat" and px_trend == "Rising" and iv_trend == "Rising":
-                                action = "WAIT"
-                        elif opt_type == 'PE':
-                            if oi_trend == "Increasing" and px_trend == "Falling" and iv_trend == "Falling":
-                                action = "WAIT (Building floor)" if is_below else "CE BUY"
-                            elif oi_trend == "Increasing" and px_trend == "Rising" and iv_trend == "Rising":
-                                action = "PE BUY"
-                            elif oi_trend == "Reducing" and px_trend == "Rising" and iv_trend == "Rising":
-                                action = "PE BUY" if is_below else "IGNORE"
-                            elif oi_trend == "Flat" and px_trend == "Rising" and iv_trend == "Rising":
-                                action = "WAIT"
-
-                    # Resolve Conviction Precedence
-                    conviction_score = 0
-                    if "★★★★★" in h_action: conviction_score = 5
-                    elif "★★★★" in h_action: conviction_score = 4
-                    elif "⭐⭐⭐" in h_action: conviction_score = 3
-                    elif "WAIT — " in h_action or "CONSOLIDATION" in h_action: conviction_score = 2
-                    elif "NO ENTRY" in h_action: conviction_score = 2
-                    elif "IGNORE" in h_action: conviction_score = 1
-
-                    if action and "IGNORE" not in action and not final_retail_action:
-                        final_retail_action = action
-                        signal_source = {"strike": strike, "oi": opt_oi, "side": opt_type}
-
-                    # Store per-strike action for heatmap column
-                    _strike_actions.setdefault(strike, {})[opt_type] = action if action and "IGNORE" not in action else ""
-
-                    if h_action and conviction_score > highest_conviction:
-                        highest_conviction = conviction_score
-                        final_h_action = h_action
-                        h_action_source = {"strike": strike, "oi": opt_oi, "side": opt_type}
-        except Exception as e:
-            errors.append(f"Action calc err: {e}")
+    # ── Retail Action & HAction Logic (shared helper) ──
+    _act = evaluate_retail_and_h_actions(
+        sym, chain, expiry, ltp, prev_close, open_gap_pct,
+        futures_oi, futures_oi_prev, futures_ltp,
+        errors=[e for e in [perr, cerr] if e],
+    )
+    final_retail_action = _act["retail_action"]
+    final_h_action      = _act["h_action"]
+    signal_source       = _act["signal_source"]
+    h_action_source     = _act["h_action_source"]
+    _strike_actions     = _act["strike_actions"]
+    gap_detected        = _act["gap_detected"]
+    is_flat_futures     = _act["is_flat_futures"]
+    errors              = _act["errors"]
 
     # BUG 2 FIX: Resolve wall buildup from the full chain, not just the top-5 list.
     def _wall_buildup(row, side):

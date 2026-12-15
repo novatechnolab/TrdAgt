@@ -26,6 +26,7 @@ from orderflow_db import (
     get_conn,
     get_data_version,
     get_status_map,
+    get_token_tail_sig,
     list_recorded_dates,
     load_1m_bars,
     load_backfill_bars,
@@ -71,6 +72,7 @@ _hist_lock = threading.Lock()
 _last_hist_call = 0.0
 _live_bf_attempt: dict[tuple[int, str], float] = {}
 _analysis_cache: dict[tuple[Any, ...], dict[str, Any]] = {}
+_meta_ttl_cache: dict[tuple[Any, ...], tuple[float, Any]] = {}
 _cache_lock = threading.Lock()
 
 
@@ -164,6 +166,10 @@ def _default_fno_watch_tokens(cat: Any) -> list[int]:
     tokens: list[int] = []
     seen: set[int] = set()
     idx_names = {"NIFTY 50", "NIFTY BANK", "NIFTY FIN SERVICE", "NIFTY MID SELECT", "SENSEX"}
+    record_all_fno = (
+        os.environ.get("TRADESIGNAL_MOBILE_APK") != "1"
+        or os.environ.get("ORDERFLOW_MOBILE_ALL_FNO") == "1"
+    )
     for it in items:
         tok = int(it.get("token") or 0)
         if tok <= 0:
@@ -180,7 +186,7 @@ def _default_fno_watch_tokens(cat: Any) -> list[int]:
                 lt = int(linked["token"])
                 seen.add(lt)
                 tokens.append(lt)
-        elif ex == "NSE" and subcat == "EQ" and it.get("fno"):
+        elif record_all_fno and ex == "NSE" and subcat == "EQ" and it.get("fno"):
             if tok not in seen:
                 seen.add(tok)
                 tokens.append(tok)
@@ -278,12 +284,27 @@ def _compute_ema(closes: list[float], period: int) -> list[float]:
     return out
 
 
+def _get_token_stream_sig(conn: sqlite3.Connection, token: int, of_token: int) -> tuple[Any, ...]:
+    """Fast O(log N) per-token change signature so unrelated F&O flushes never wake this token's stream."""
+    mem_rev = _writer.get_flushed_rev(token, of_token) if _writer else 0
+    t1 = get_token_tail_sig(conn, token)
+    t2 = t1 if of_token == token else get_token_tail_sig(conn, of_token)
+    return (mem_rev, t1, t2)
+
+
 def _get_prev_day_levels(token: int, meta: dict[str, Any], candles_display: list[dict[str, Any]], session_date: str | None = None) -> dict[str, float]:
     """
     Resolve PDH, PDL, PDC, PIV, TC, BC strictly from prior recorded session or cached/fetched Kite daily bars.
     Returns zeroed dict if unavailable (never fabricated).
     """
     ref_day_str = session_date or today_ist()
+    ttl_key = ("prev_day", int(token), ref_day_str)
+    now_mono = time.monotonic()
+    with _cache_lock:
+        hit = _meta_ttl_cache.get(ttl_key)
+        if hit and (now_mono - hit[0]) < 60.0:
+            return dict(hit[1])
+
     ref_date = datetime.strptime(ref_day_str, "%Y-%m-%d").date()
     ref_open_ts = int(datetime(ref_date.year, ref_date.month, ref_date.day, 0, 0, tzinfo=IST).timestamp())
 
@@ -326,7 +347,7 @@ def _get_prev_day_levels(token: int, meta: dict[str, Any], candles_display: list
     piv = (pdh + pdl + pdc) / 3.0
     bc = (pdh + pdl) / 2.0
     tc = 2.0 * piv - bc
-    return {
+    res_levels = {
         "pdh": round(pdh, 2),
         "pdl": round(pdl, 2),
         "pdc": round(pdc, 2),
@@ -334,6 +355,11 @@ def _get_prev_day_levels(token: int, meta: dict[str, Any], candles_display: list
         "tc": round(tc, 2),
         "bc": round(bc, 2),
     }
+    with _cache_lock:
+        if len(_meta_ttl_cache) > 512:
+            _meta_ttl_cache.clear()
+        _meta_ttl_cache[ttl_key] = (now_mono, res_levels)
+    return dict(res_levels)
 
 
 def _kite_interval_for(tf: str) -> str:
@@ -341,17 +367,29 @@ def _kite_interval_for(tf: str) -> str:
 
 
 def _load_360_ohlcv_ro(token: int, interval: str, since_ts: int | None = None, until_ts: int | None = None) -> list[dict[str, Any]]:
-    """Read-only lookup from existing tradesignal_cache.db ohlcv table (0 Kite API calls)."""
+    """Read-only indexed lookup from existing tradesignal_cache.db ohlcv table (0 Kite API calls)."""
     if not os.path.exists(TRADESIGNAL_DB_PATH):
         return []
     try:
         uri = f"file:{TRADESIGNAL_DB_PATH}?mode=ro"
         conn = sqlite3.connect(uri, uri=True, timeout=3.0)
         conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT date, open, high, low, close, volume FROM ohlcv WHERE instrument_token = ? AND interval = ? ORDER BY date ASC",
-            (int(token), str(interval)),
-        ).fetchall()
+        q = "SELECT date, open, high, low, close, volume FROM ohlcv WHERE instrument_token = ? AND interval = ?"
+        params: list[Any] = [int(token), str(interval)]
+        if since_ts is not None:
+            since_iso = datetime.fromtimestamp(max(0, int(since_ts) - 86400), tz=IST).strftime("%Y-%m-%d")
+            q += " AND date >= ?"
+            params.append(since_iso)
+        if until_ts is not None:
+            until_iso = datetime.fromtimestamp(int(until_ts) + 86400, tz=IST).strftime("%Y-%m-%d") + "T23:59:59"
+            q += " AND date <= ?"
+            params.append(until_iso)
+        if since_ts is None and until_ts is None:
+            q += " ORDER BY date DESC LIMIT 120"
+            rows = list(reversed(conn.execute(q, params).fetchall()))
+        else:
+            q += " ORDER BY date ASC"
+            rows = conn.execute(q, params).fetchall()
         conn.close()
     except Exception:
         return []
@@ -451,13 +489,14 @@ def _load_candles_for_session(
         until_ts = int(datetime(d_obj.year, d_obj.month, d_obj.day, 23, 59, 59, tzinfo=IST).timestamp())
         since_ts = int(datetime(d_obj.year, d_obj.month, d_obj.day, 0, 0, tzinfo=IST).timestamp()) - 7 * 86400
 
-    # 1. Load tick-recorded 1m bars for price token and OF token
-    raw_px = load_1m_bars(token, since_ts=since_ts, until_ts=until_ts, db_path=ORDERFLOW_DB_PATH)
+    # 1. Load tick-recorded 1m bars for price token and OF token (restrict cell hydration in live intraday mode)
+    cells_floor = None if (target_date_str or tf == "D") else max(since_ts, until_ts - 2 * 86400)
+    raw_px = load_1m_bars(token, since_ts=since_ts, until_ts=until_ts, db_path=ORDERFLOW_DB_PATH, cells_since_ts=cells_floor)
     if tf != "D" and raw_px:
         raw_px = [b for b in raw_px if in_exchange_session(int(b["ts"]), meta["exchange"])]
     candles_px = resample_bars(raw_px, tf, exchange=meta["exchange"], tick_size=meta["tick"]) if raw_px else []
 
-    raw_of = raw_px if of_token == token else load_1m_bars(of_token, since_ts=since_ts, until_ts=until_ts, db_path=ORDERFLOW_DB_PATH)
+    raw_of = raw_px if of_token == token else load_1m_bars(of_token, since_ts=since_ts, until_ts=until_ts, db_path=ORDERFLOW_DB_PATH, cells_since_ts=cells_floor)
     if tf != "D" and of_token != token and raw_of:
         of_exch = linked_fut["exchange"] if linked_fut else meta["exchange"]
         raw_of = [b for b in raw_of if in_exchange_session(int(b["ts"]), of_exch)]
@@ -631,6 +670,7 @@ def _build_full_payload(
     replay_upto: int | None = None,
     upto_ts: int | None = None,
     allow_historical_fetch: bool = True,
+    compact_update: bool = False,
 ) -> dict[str, Any]:
     cat = get_catalog()
     meta = cat.get_by_token(token)
@@ -707,10 +747,30 @@ def _build_full_payload(
     if not eff_session_date and kept:
         eff_session_date = datetime.fromtimestamp(int(kept[-1]["ts"]), tz=IST).strftime("%Y-%m-%d")
     prev_day = _get_prev_day_levels(token, meta, kept, session_date=eff_session_date)
-    recorded_dates = list_recorded_dates(source_info.get("linked_token") or token, db_path=ORDERFLOW_DB_PATH)
-    available_dates = _list_available_dates(token, source_info.get("linked_token"))
 
-    return {
+    linked_tok = source_info.get("linked_token")
+    if compact_update:
+        recorded_dates = None
+        available_dates = None
+        if len(kept) > 3:
+            kept = [{**c, "cells": []} if idx < len(kept) - 3 else c for idx, c in enumerate(kept)]
+    else:
+        dates_key = ("dates", int(token), int(linked_tok or 0))
+        now_m = time.monotonic()
+        cached_dates = None
+        with _cache_lock:
+            hit_d = _meta_ttl_cache.get(dates_key)
+            if hit_d and (now_m - hit_d[0]) < 60.0:
+                cached_dates = hit_d[1]
+        if cached_dates is not None:
+            recorded_dates, available_dates = cached_dates
+        else:
+            recorded_dates = list_recorded_dates(linked_tok or token, db_path=ORDERFLOW_DB_PATH)
+            available_dates = _list_available_dates(token, linked_tok)
+            with _cache_lock:
+                _meta_ttl_cache[dates_key] = (now_m, (recorded_dates, available_dates))
+
+    res = {
         "token": token,
         "symbol": meta["symbol"],
         "label": meta["label"],
@@ -727,8 +787,7 @@ def _build_full_payload(
         "order_flow_available": of_available,
         "replay_mode": bool(replay_date),
         "replay_date": replay_date,
-        "recorded_dates": recorded_dates,
-        "available_dates": available_dates,
+        "compact": bool(compact_update),
         "candles": kept,
         "show_from": show_from,
         "prev_day": prev_day,
@@ -740,6 +799,10 @@ def _build_full_payload(
         },
         "analysis": analysis,
     }
+    if not compact_update:
+        res["recorded_dates"] = recorded_dates
+        res["available_dates"] = available_dates
+    return res
 
 
 def _badge_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
@@ -959,25 +1022,30 @@ def api_summary():
         if p.isdigit():
             tokens.append(int(p))
     out = []
+    cat = get_catalog()
     conn = get_conn(ORDERFLOW_DB_PATH)
     try:
-        d_ver = get_data_version(conn)
+        for tok in tokens[:MAX_TABS]:
+            meta = cat.get_by_token(tok)
+            linked = cat.get_linked_future(tok) if (meta and meta.get("category") == "IDX") else None
+            of_tok = int(linked["token"]) if linked else tok
+            sig = _get_token_stream_sig(conn, tok, of_tok)
+            ck = ("summary", tok, "5m", sig)
+            with _cache_lock:
+                cached = _analysis_cache.get(ck)
+            if cached:
+                out.append(cached)
+                continue
+            payload = _build_full_payload(tok, tf="5m", display_n=60, allow_historical_fetch=False)
+            if "error" not in payload:
+                badge = _badge_from_payload(payload)
+                with _cache_lock:
+                    if len(_analysis_cache) > 256:
+                        _analysis_cache.clear()
+                    _analysis_cache[ck] = badge
+                out.append(badge)
     finally:
         conn.close()
-
-    for tok in tokens[:MAX_TABS]:
-        ck = ("summary", tok, "5m", d_ver)
-        with _cache_lock:
-            cached = _analysis_cache.get(ck)
-        if cached:
-            out.append(cached)
-            continue
-        payload = _build_full_payload(tok, tf="5m", display_n=60, allow_historical_fetch=False)
-        if "error" not in payload:
-            badge = _badge_from_payload(payload)
-            with _cache_lock:
-                _analysis_cache[ck] = badge
-            out.append(badge)
     return jsonify({"items": out})
 
 
@@ -989,28 +1057,42 @@ def api_stream():
     except Exception:
         return jsonify({"error": "Invalid token"}), 400
     tf = request.args.get("tf", "5m")
+    skip_initial = request.args.get("skip_initial") == "1"
+    compact = request.args.get("compact") == "1"
     if token <= 0:
         return jsonify({"error": "token is required"}), 400
 
+    cat = get_catalog()
+    meta = cat.get_by_token(token)
+    linked = cat.get_linked_future(token) if (meta and meta.get("category") == "IDX") else None
+    of_token = int(linked["token"]) if linked else token
+
     def generate():
-        last_ver = -1
+        last_sig: tuple[Any, ...] | None = None
+        last_emit = 0.0
         last_beat = 0.0
         last_conn_state = None
         first_emit = True
-        # Keep ONE read connection open across loop iterations so SQLite PRAGMA data_version
-        # increments whenever OrderFlowWriter commits from its separate connection.
         conn = get_conn(ORDERFLOW_DB_PATH)
         try:
+            if skip_initial:
+                try:
+                    last_sig = _get_token_stream_sig(conn, token, of_token)
+                except sqlite3.Error:
+                    last_sig = None
+                first_emit = False
+                last_beat = time.monotonic()
+
             while True:
                 try:
-                    ver = get_data_version(conn)
+                    sig = _get_token_stream_sig(conn, token, of_token)
                 except sqlite3.Error:
                     try:
                         conn.close()
                     except Exception:
                         pass
                     conn = get_conn(ORDERFLOW_DB_PATH)
-                    ver = get_data_version(conn)
+                    sig = _get_token_stream_sig(conn, token, of_token)
 
                 now = time.monotonic()
                 gtm = _get_gtm_safe()
@@ -1019,10 +1101,17 @@ def api_stream():
                     last_conn_state = conn_state
                     yield f"event: status\ndata: {json.dumps({'connected': conn_state, 'ts': int(time.time())})}\n\n"
 
-                if ver != last_ver:
-                    last_ver = ver
+                should_emit = first_emit or (sig != last_sig and (now - last_emit) >= 1.0)
+                if should_emit:
+                    last_sig = sig
+                    last_emit = now
+                    use_compact = bool(compact and not first_emit)
                     payload = _build_full_payload(
-                        token, tf=tf, display_n=60, allow_historical_fetch=(first_emit or is_market_hours())
+                        token,
+                        tf=tf,
+                        display_n=60,
+                        allow_historical_fetch=(first_emit or is_market_hours()),
+                        compact_update=use_compact,
                     )
                     first_emit = False
                     yield f"event: analysis\ndata: {json.dumps(payload)}\n\n"

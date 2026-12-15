@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import queue
 import threading
 import time
@@ -284,6 +285,13 @@ class OrderFlowWriter:
         self._connected: bool = False
         self._subscribed_count: int = 0
         self._login_needed: bool = False
+        self._rev_lock = threading.Lock()
+        self._flushed_rev: dict[int, int] = {}
+        self.flush_sec: float = 2.5 if os.environ.get("TRADESIGNAL_MOBILE_APK") == "1" else float(WRITER_FLUSH_SEC)
+
+    def get_flushed_rev(self, *tokens: int) -> int:
+        with self._rev_lock:
+            return sum(self._flushed_rev.get(int(t), 0) for t in tokens if t)
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -332,7 +340,12 @@ class OrderFlowWriter:
 
         if self._pending_bars or self._pending_cells:
             try:
+                touched = {int(b[0]) for b in self._pending_bars} | {int(c[0]) for c in self._pending_cells}
                 upsert_batch(self._pending_bars, self._pending_cells, db_path=self.db_path)
+                if touched:
+                    with self._rev_lock:
+                        for tok in touched:
+                            self._flushed_rev[tok] = self._flushed_rev.get(tok, 0) + 1
                 self._pending_bars.clear()
                 self._pending_cells.clear()
             except Exception as e:
@@ -360,7 +373,7 @@ class OrderFlowWriter:
                 self._publish_status()
                 last_status = t0
             elapsed = time.monotonic() - t0
-            wait = max(0.05, WRITER_FLUSH_SEC - elapsed)
+            wait = max(0.05, self.flush_sec - elapsed)
             self._stop_evt.wait(wait)
         # Final flush on shutdown
         try:

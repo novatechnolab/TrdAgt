@@ -5647,8 +5647,8 @@
       position: relative;
       width: 100%;
       height: auto;
-      min-height: 310px;
-      max-height: 405px;
+      min-height: 344px;
+      max-height: 445px;
       background: #ffffff !important;
       color: #0f172a;
       border: 1px solid #d8dee9;
@@ -5712,7 +5712,7 @@
       }
 
       .ichart-canvas-container {
-        min-height: 320px;
+        min-height: 356px;
       }
 
       .ichart-tf-btn {
@@ -5742,22 +5742,20 @@
     }
 
     .ichart-crosshair-hud {
-      position: absolute;
-      top: 5px;
-      left: 6px;
-      font-size: 9.5px;
-      line-height: 1.45;
+      flex: 0 0 auto;
+      margin: 2px 64px 0 6px;
+      font-size: 9px;
+      line-height: 1.32;
       font-family: var(--mono);
       color: #0f172a;
-      background: rgba(255, 255, 255, 0.94);
-      padding: 3px 8px;
+      background: rgba(248, 250, 252, 0.96);
+      padding: 2px 7px;
       border-radius: 4px;
       border: 1px solid #d8dee9;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
       pointer-events: none;
       display: none;
-      z-index: 20;
-      white-space: nowrap;
+      white-space: normal;
     }
 
     /* RIGHT PANEL */
@@ -6038,7 +6036,8 @@
         flex-shrink: 0;
       }
 
-      #counts-pill {
+      #counts-pill,
+      #theme-picker-wrap {
         display: none !important;
       }
 
@@ -6255,30 +6254,47 @@
         padding: 2px 0 !important;
       }
 
-      /* PremGain Expanded Split on Mobile (Stack vertically, clamp inner divs to viewport) */
-      .premgain-expanded-wrap {
+      /* PremGain Expanded Split on Mobile (Stack vertically, clamp contracts height snugly with 0px gap) */
+      .premgain-expanded-wrap,
+      #board-body.focus-active .premgain-expanded-wrap {
         flex-direction: column !important;
-        min-height: auto !important;
+        min-height: 0 !important;
+        height: auto !important;
+        flex: 0 0 auto !important;
         width: calc(100vw - 16px) !important;
         max-width: calc(100vw - 16px) !important;
         overflow-x: hidden !important;
         box-sizing: border-box !important;
       }
-      .premgain-contracts-pane {
+      .premgain-contracts-pane,
+      #board-body.focus-active .premgain-contracts-pane {
         width: calc(100vw - 16px) !important;
         max-width: calc(100vw - 16px) !important;
-        flex: 1 0 auto !important;
+        flex: 0 0 auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: 185px !important;
         border-right: none !important;
         border-top: none !important;
         border-bottom: 1px solid var(--b) !important;
-        max-height: 220px !important;
+        overflow: hidden !important;
         box-sizing: border-box !important;
       }
-      .premgain-chart-pane {
+      .premgain-contracts-pane .contracts-container {
+        flex: 0 1 auto !important;
+        max-height: 150px !important;
+      }
+      .premgain-chart-pane > .inline-chart-box {
+        padding: 4px 2px 6px !important;
+      }
+      .premgain-chart-pane,
+      #board-body.focus-active .premgain-chart-pane {
         width: calc(100vw - 16px) !important;
         max-width: calc(100vw - 16px) !important;
         min-width: 0 !important;
-        min-height: 320px !important;
+        flex: 0 0 auto !important;
+        height: auto !important;
+        min-height: 0 !important;
         box-sizing: border-box !important;
       }
 
@@ -6326,8 +6342,9 @@
 
       .ichart-canvas-container,
       .focus-stage .ichart-canvas-container {
-        min-height: 320px !important;
-        height: 340px !important;
+        min-height: 356px !important;
+        height: auto !important;
+        max-height: 460px !important;
         flex: 0 0 auto !important;
         width: 100% !important;
         box-sizing: border-box !important;
@@ -6483,26 +6500,50 @@
       }
 
       /* ══ Mobile PremGain (Responsive Vertical Split) ══ */
-      #board-body.premgain-split-active {
+      #board-body.premgain-split-active:not(.focus-active) {
         flex-direction: column !important;
-        overflow-y: auto !important;
+        overflow: hidden !important;
+        height: 100% !important;
       }
 
-      #board-body.premgain-split-active #board-table-pane {
+      #board-body.premgain-split-active:not(.focus-active) #board-table-pane {
         width: 100% !important;
         max-width: 100% !important;
-        flex: 1 0 auto !important;
-        min-height: 52vh !important;
+        flex: 1 1 55% !important;
+        height: 55% !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: auto !important;
         border-right: none !important;
         border-bottom: 1px solid var(--b) !important;
       }
 
-      #board-body.premgain-split-active #premgain-hot-panel.hot-panel-wrap {
+      #board-body.premgain-split-active:not(.focus-active) #premgain-hot-panel.hot-panel-wrap {
         width: 100% !important;
         max-width: 100% !important;
-        flex: 1 0 auto !important;
-        min-height: 40vh !important;
+        flex: 0 0 45% !important;
+        height: 45% !important;
+        min-height: 0 !important;
+        max-height: 45% !important;
+        overflow: hidden !important;
         border-left: none !important;
+        border-top: 1px solid var(--b) !important;
+      }
+
+      #board-body.premgain-split-active.focus-active {
+        flex-direction: column !important;
+        overflow: hidden !important;
+        height: 100% !important;
+      }
+
+      #board-body.premgain-split-active.focus-active #board-table-pane {
+        width: 100% !important;
+        max-width: 100% !important;
+        flex: 1 1 100% !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        border-right: none !important;
+        border-bottom: none !important;
       }
 
       /* ══ Mobile OI Scanner (Responsive Vertical Split) ══ */
@@ -6709,7 +6750,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/luxon/3.4.4/luxon.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-adapter-luxon/1.3.1/chartjs-adapter-luxon.umd.min.js"></script>
   <script src="js/apex-indicators.js?v=20261214j"></script>
-  <script src="js/apex-master-chart.js?v=20261214m"></script>
+  <script src="js/apex-master-chart.js?v=20261215k"></script>
 </head>
 
 <body>
@@ -6722,6 +6763,17 @@
     </div>
     <div class="pill eod" id="status-pill"><span class="sdot" id="status-dot"></span><span
         id="status-text">INITIALIZING...</span></div>
+    <button id="apk-kite-settings-btn" type="button" class="fbtn"
+      style="display:none;align-items:center;gap:4px;font-size:10px;padding:3px 8px;border-radius:14px;cursor:pointer;flex-shrink:0;min-height:24px;border:1px solid rgba(56,189,248,0.45);background:rgba(15,23,42,0.85);color:#e2e8f0;"
+      onclick="openApkKiteSettingsModal()" title="Kite API Settings &amp; Server Control (APK)">
+      <span id="apk-kite-dot" style="width:6px;height:6px;border-radius:50%;background:#f59e0b;display:inline-block;"></span>
+      <span>⚙️ Kite</span>
+    </button>
+    <button id="apk-server-toggle-btn" type="button" class="fbtn"
+      style="display:none;align-items:center;gap:4px;font-size:10px;padding:3px 8px;border-radius:14px;cursor:pointer;flex-shrink:0;min-height:24px;border:1px solid rgba(239,68,68,0.5);background:rgba(127,29,29,0.35);color:#fecaca;font-weight:700;"
+      onclick="toggleApkServerState()" title="Stop or Start Local Mobile Server">
+      <span>⏹ Stop</span>
+    </button>
     <div class="mkt">
       <div class="mi">
         <div class="lbl" id="mkt-nifty-lbl">NIFTY</div>
@@ -8859,7 +8911,10 @@
         if (typeof window.ofStopAll === 'function') window.ofStopAll();
       }
       if (activeFilter !== 'apex' && _apexPanel) {
-        _apexPanel.style.display = 'none';
+        if (_apexPanel.style.display !== 'none') {
+          _apexPanel.style.display = 'none';
+          try { document.getElementById('apex-embed-frame')?.contentWindow?.postMessage({ type: 'ts_embed_visibility', visible: false }, '*'); } catch (_) {}
+        }
       }
 
       if (activeFilter === 'apex') {
@@ -8870,6 +8925,7 @@
         const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
         const _tbl = document.getElementById('board-tbl'); if (_tbl) _tbl.style.display = 'none';
         if (_apexPanel) _apexPanel.style.display = 'flex';
+        try { document.getElementById('apex-embed-frame')?.contentWindow?.postMessage({ type: 'ts_embed_visibility', visible: true }, '*'); } catch (_) {}
         return;
       }
 
@@ -9778,8 +9834,36 @@
       });
     }
 
+    let _inlineOptionIntelTimer = null;
+    const _OPTION_INTEL_REFRESH_MS = 45000;
+    function _isChartMarketOpen() {
+      return (_serverMarketOpen !== null ? !!_serverMarketOpen : isMarketOpen());
+    }
+    function _stopInlineOptionRefreshTimer() {
+      if (_inlineOptionIntelTimer) {
+        clearInterval(_inlineOptionIntelTimer);
+        _inlineOptionIntelTimer = null;
+      }
+    }
+    function _startInlineOptionRefreshTimer() {
+      _stopInlineOptionRefreshTimer();
+      _inlineOptionIntelTimer = setInterval(() => {
+        if (document.hidden || !_isChartMarketOpen()) return;
+        const sym = _activeChartStock;
+        if (!sym || _inlineChartTf === 'day' || _INLINE_MASTER_SETTINGS.pcr === false) return;
+        const cEl = document.getElementById(`ichart-canvas-${sym}`);
+        if (!cEl) { _stopInlineOptionRefreshTimer(); return; }
+        _fetchStrikeIvMapCached(String(sym).trim().toUpperCase()).then(fetchedMap => {
+          if (_activeChartStock !== sym || !fetchedMap) return;
+          const curCanvas = document.getElementById(`ichart-canvas-${sym}`);
+          if (curCanvas) _renderInlineWithMaster(sym, curCanvas);
+        });
+      }, _OPTION_INTEL_REFRESH_MS);
+    }
+
     function startInlineChartTickFeed(sym) {
-      // Only start if market is open (or unknown — will be validated by server)
+      _startInlineOptionRefreshTimer();
+      // Only start tick socket if market is open (or unknown — will be validated by server)
       if (_serverMarketOpen === false) return;
       if (_chartSocket) {
         _chartSocket.emit('chart_subscribe', { sym });
@@ -9793,6 +9877,7 @@
     }
 
     function stopInlineChartTickFeed() {
+      _stopInlineOptionRefreshTimer();
       if (typeof _destroyInlineMaster === 'function') _destroyInlineMaster();
       if (_chartSocket && _activeChartStock) {
         _chartSocket.emit('chart_unsubscribe', { sym: _activeChartStock });
@@ -9800,11 +9885,74 @@
     }
 
     const _INLINE_IND_KEY = 'ts_inline_apex_ind_v1';
+    window._strikeIvMapCache = window._strikeIvMapCache || {};
+    window._strikeIvMapPending = window._strikeIvMapPending || {};
+    async function _fetchStrikeIvMapCached(sym, force = false) {
+      const key = String(sym || '').trim().toUpperCase();
+      if (!key) return null;
+      const now = Date.now();
+      const cached = window._strikeIvMapCache[key];
+      if (!force && cached && (now - cached.fetchedAt) < 45000) {
+        return cached.ivMap;
+      }
+      if (window._strikeIvMapPending[key]) {
+        return window._strikeIvMapPending[key];
+      }
+      const apiSym = (window.ApexIndicators && typeof window.ApexIndicators.optionSymbolForApi === 'function')
+        ? window.ApexIndicators.optionSymbolForApi(key)
+        : (key === 'NIFTY50' || key === 'NIFTY 50' ? 'NIFTY' : key);
+      const req = fetch(`/api/option-chain?symbol=${encodeURIComponent(apiSym)}`, { credentials: 'include' })
+        .then(r => r.ok ? r.json() : null)
+        .then(json => {
+          let ivMap = null;
+          if (json && Array.isArray(json.chain) && json.chain.length > 0) {
+            ivMap = {};
+            const step = Number(json.strike_step);
+            if (Number.isFinite(step) && step > 0) {
+              Object.defineProperty(ivMap, '_strikeStep', { value: step, enumerable: false, configurable: true });
+            }
+            for (const row of json.chain) {
+              const strike = Number(row?.strike);
+              if (!Number.isFinite(strike) || strike <= 0) continue;
+              ivMap[strike] = {
+                ceIv: row.ce?.iv ?? 0,
+                peIv: row.pe?.iv ?? 0,
+                ceOi: row.ce?.oi ?? 0,
+                peOi: row.pe?.oi ?? 0,
+                ceDelta: row.ce?.oiChange ?? 0,
+                peDelta: row.pe?.oiChange ?? 0,
+              };
+            }
+          }
+          const retailAction = (json && json.retail_action) ? String(json.retail_action) : '';
+          const hAction = (json && json.h_action) ? String(json.h_action) : '';
+          window._strikeIvMapCache[key] = {
+            ivMap,
+            retailAction,
+            hAction,
+            totalCeOi: json?.total_ce_oi ?? 0,
+            totalPeOi: json?.total_pe_oi ?? 0,
+            overallPcr: json?.overall_pcr ?? null,
+            fetchedAt: Date.now()
+          };
+          return ivMap;
+        })
+        .catch(() => {
+          window._strikeIvMapCache[key] = { ivMap: null, retailAction: '', hAction: '', totalCeOi: 0, totalPeOi: 0, overallPcr: null, fetchedAt: Date.now() };
+          return null;
+        })
+        .finally(() => {
+          delete window._strikeIvMapPending[key];
+        });
+      window._strikeIvMapPending[key] = req;
+      return req;
+    }
+
     function _loadInlineIndSettings() {
       const defaults = {
         ema9: true, ema21: true, ema50: false, vwap: true, bb: false, macd: false,
         adx7: false, di: false, pdh: true, pdl: true, cpr: true,
-        ob: true, fvg: true, structure: true, preBrk: true, flow: true
+        ob: true, fvg: true, structure: true, preBrk: true, pcr: true, flow: true
       };
       try {
         const parsed = JSON.parse(localStorage.getItem(_INLINE_IND_KEY) || 'null');
@@ -9853,20 +10001,51 @@
       const deltaTxt = (d.d != null && !isNaN(d.d))
         ? ` <span style="color:#cbd5e1;">|</span> <span style="color:#475569;">Δ</span> <strong style="color:${d.d >= 0 ? '#047857' : '#dc2626'};">${d.d >= 0 ? '+' : ''}${Math.round(d.d).toLocaleString('en-IN')}</strong>`
         : '';
-      hud.style.display = 'block';
+      if (d.plotLeft != null && d.plotRightOffset != null) {
+        hud.style.marginLeft = d.plotLeft + 'px';
+        hud.style.marginRight = d.plotRightOffset + 'px';
+      }
+      const symUpper = String(sym || '').trim().toUpperCase();
+      const cMeta = window._strikeIvMapCache?.[symUpper];
+      const actClr = (t) => !t ? '#64748b' : (/CE BUY/i.test(t) ? '#047857' : (/PE BUY|NO ENTRY|IGNORE/i.test(t) ? '#dc2626' : '#b45309'));
+      const esc = (x) => String(x || '—').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const actPart = (cMeta && (cMeta.retailAction || cMeta.hAction))
+        ? `<span style="color:#475569;">RETA</span> <strong style="color:${actClr(cMeta.retailAction)};margin-left:3px;">${esc(cMeta.retailAction || '—')}</strong>`
+          + `<span style="color:#cbd5e1;margin:0 4px;">|</span>`
+          + `<span style="color:#475569;">H-ACT</span> <strong style="color:${actClr(cMeta.hAction)};margin-left:3px;">${esc(cMeta.hAction || '—')}</strong>`
+        : '';
+      const sp = d.hoverStrikePcr;
+      const spCol = (sp && sp.pcr != null) ? (sp.pcr >= 1.25 ? '#047857' : sp.pcr <= 0.80 ? '#be123c' : '#475569') : '#475569';
+      const pcrPart = (sp && sp.strike != null)
+        ? `<span style="color:#475569;">STRIKE</span> <strong style="margin-left:3px;">${Number(sp.strike).toLocaleString('en-IN')}</strong>: `
+          + `<strong style="color:#be123c;margin-left:2px;">CE ${fmtV(sp.ceOi)}</strong>`
+          + `<span style="color:#cbd5e1;margin:0 3px;">/</span>`
+          + `<strong style="color:#047857;">PE ${fmtV(sp.peOi)}</strong>`
+          + `<span style="color:#cbd5e1;margin:0 4px;">·</span>`
+          + `<strong style="color:${spCol};">PCR ${Math.min(99.9, sp.pcr).toFixed(2)}</strong>`
+        : '';
+      const metaRowHtml = (actPart || pcrPart)
+        ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:0;max-width:100%;">`
+          + actPart
+          + (actPart && pcrPart ? `<span style="color:#cbd5e1;margin:0 5px;">|</span>` : '')
+          + pcrPart
+          + `</div>`
+        : '';
+      hud.style.display = 'flex';
+      hud.style.flexDirection = 'column';
       hud.innerHTML =
-        `<div>`
-        + `<span style="color:#475569;">O</span> <strong>${fmt(d.o)}</strong> `
-        + `<span style="color:#cbd5e1;">|</span> <span style="color:#475569;">H</span> <strong>${fmt(d.h)}</strong> `
-        + `<span style="color:#cbd5e1;">|</span> <span style="color:#475569;">L</span> <strong>${fmt(d.l)}</strong> `
-        + `<span style="color:#cbd5e1;">|</span> <span style="color:#475569;">C</span> <strong style="color:${clsColor};">${fmt(d.c)}</strong> `
-        + `<span style="color:#cbd5e1;">|</span> <span style="color:#475569;">Vol</span> <strong>${fmtV(d.v)}</strong>${deltaTxt}${scrollTxt}`
+        `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:0;max-width:100%;">`
+        + `<span style="color:#475569;">O</span> <strong>${fmt(d.o)}</strong>`
+        + `<span style="color:#cbd5e1;margin:0 3px;">|</span><span style="color:#475569;">H</span> <strong>${fmt(d.h)}</strong>`
+        + `<span style="color:#cbd5e1;margin:0 3px;">|</span><span style="color:#475569;">L</span> <strong>${fmt(d.l)}</strong>`
+        + `<span style="color:#cbd5e1;margin:0 3px;">|</span><span style="color:#475569;">C</span> <strong style="color:${clsColor};">${fmt(d.c)}</strong>`
+        + `<span style="color:#cbd5e1;margin:0 3px;">|</span><span style="color:#475569;">Vol</span> <strong>${fmtV(d.v)}</strong>${deltaTxt}`
+        + `<span style="color:#cbd5e1;margin:0 4px;">|</span><span style="color:#475569;">EMA9</span> <strong style="color:#1d4ed8;margin-left:2px;">${fmt(d.ema9)}</strong>`
+        + `<span style="color:#cbd5e1;margin:0 3px;">|</span><span style="color:#475569;">EMA21</span> <strong style="color:#b91c1c;margin-left:2px;">${fmt(d.ema21)}</strong>`
+        + (d.vwap != null ? `<span style="color:#cbd5e1;margin:0 3px;">|</span><span style="color:#475569;">VWAP</span> <strong style="color:#15803d;margin-left:2px;">${fmt(d.vwap)}</strong>` : '')
+        + scrollTxt
         + `</div>`
-        + `<div>`
-        + `<span style="color:#475569;">EMA9</span> <strong style="color:#1d4ed8;">${fmt(d.ema9)}</strong> `
-        + `<span style="color:#cbd5e1;">|</span> <span style="color:#475569;">EMA21</span> <strong style="color:#b91c1c;">${fmt(d.ema21)}</strong>`
-        + (d.vwap != null ? ` <span style="color:#cbd5e1;">|</span> <span style="color:#475569;">VWAP</span> <strong style="color:#15803d;">${fmt(d.vwap)}</strong>` : '')
-        + `</div>`;
+        + metaRowHtml;
     }
 
     function applyLiveTickToInlineChart(sym, ltp, volume, timestamp) {
@@ -9941,16 +10120,18 @@
         + `  <button type="button" class="ichart-apex-pill" data-ind="cpr">CPR</button>`
         + `  <button type="button" class="ichart-apex-pill" data-ind="smc">SMC</button>`
         + `  <button type="button" class="ichart-apex-pill" data-ind="preBrk">Pre-Brk</button>`
+        + `  <button type="button" class="ichart-apex-pill" data-ind="pcr" title="Toggle Strike-wise Option PCR Levels">PCR</button>`
         + `  <button type="button" class="ichart-apex-pill" data-ind="flow">Flow Δ</button>`
         + `  <span style="width:1px;height:14px;background:#cbd5e1;flex-shrink:0;margin:0 2px;"></span>`
-        + `  <button type="button" class="ichart-apex-pill" data-tool="cursor">🖱 Cursor</button>`
-        + `  <button type="button" class="ichart-apex-pill" data-tool="trendline">✏ Line</button>`
+        + `  <button type="button" class="ichart-apex-pill" data-tool="cursor" title="Drag to Pan / Tap Candle">🖱 Cursor</button>`
+        + `  <button type="button" class="ichart-apex-pill" data-tool="crosshair" title="Touch/Mobile Crosshair Scrub Mode">✢ Cross</button>`
+        + `  <button type="button" class="ichart-apex-pill" data-tool="trendline" title="Draw Trendline">✏ Line</button>`
         + `  <button type="button" class="ichart-apex-pill" id="ichart-clear-${sym}">🗑</button>`
         + `</div>`
+        + `<div class="ichart-crosshair-hud" id="ichart-hud-${sym}"></div>`
         + `<div style="position:relative;flex:1 1 220px;min-height:215px;background:#ffffff;">`
         + `  <div class="ichart-loading" id="ichart-loading-${sym}" style="display:none;"></div>`
         + `  <canvas id="ichart-canvas-${sym}" class="ichart-canvas" style="background:#ffffff;"></canvas>`
-        + `  <div class="ichart-crosshair-hud" id="ichart-hud-${sym}"></div>`
         + `</div>`
         + `<div id="ichart-macd-div-${sym}" style="display:none;height:1px;background:#d8dee9;flex-shrink:0;"></div>`
         + `<div id="ichart-macd-wrap-${sym}" style="display:none;position:relative;flex:0 0 76px;min-height:76px;max-height:76px;background:#ffffff;">`
@@ -10060,19 +10241,44 @@
         });
       }
 
+      const st = _INLINE_MASTER_SETTINGS || {};
+      const needSmc = !!(st.ob || st.fvg || st.structure);
+      const prevBar = candles.length >= 2 ? candles[candles.length - 2] : candles[0];
+      const smcKey = `${sym}:${tf}:${candles.length}:${candles[0].timestamp}:${prevBar ? prevBar.close : 0}`;
+      if (!window._inlineSmcCache) window._inlineSmcCache = {};
       const closes = candles.map(c => c.close);
       const ema9 = Ind.calcEMA(closes, 9);
       const ema21 = Ind.calcEMA(closes, 21);
-      const ema50 = Ind.calcEMA(closes, 50);
+      const ema50 = st.ema50 ? Ind.calcEMA(closes, 50) : [];
       const vwap = isDaily ? [] : Ind.calcVWAP(candles);
-      const bb = Ind.calcBollingerBands(closes, 20, 2);
-      const macd = Ind.calcMACD(closes, 12, 26, 9);
-      const obs = Ind.detectOrderBlocks(candles);
-      const fvgs = Ind.detectFVGs(candles);
-      const chochEvents = Ind.detectCHoCHEvents(candles);
-      const bosEvents = Ind.detectBOSEvents(candles);
-      const preBreakout = Ind.detectPreBreakout(candles, ema21);
+      const bb = st.bb ? Ind.calcBollingerBands(closes, 20, 2) : null;
+      const macd = st.macd ? Ind.calcMACD(closes, 12, 26, 9) : null;
+      let obs = [], fvgs = [], chochEvents = [], bosEvents = [];
+      if (needSmc) {
+        const hit = window._inlineSmcCache[sym];
+        if (hit && hit.key === smcKey) {
+          obs = hit.obs; fvgs = hit.fvgs; chochEvents = hit.chochEvents; bosEvents = hit.bosEvents;
+        } else {
+          obs = Ind.detectOrderBlocks(candles);
+          fvgs = Ind.detectFVGs(candles);
+          chochEvents = Ind.detectCHoCHEvents(candles);
+          bosEvents = Ind.detectBOSEvents(candles);
+          window._inlineSmcCache[sym] = { key: smcKey, obs, fvgs, chochEvents, bosEvents };
+        }
+      }
+      const preBreakout = st.preBrk !== false ? Ind.detectPreBreakout(candles, ema21) : null;
       const lv = data.levels || {};
+      const symUpper = String(sym || '').trim().toUpperCase();
+      const ivEntry = !isDaily && st.pcr !== false ? window._strikeIvMapCache?.[symUpper] : null;
+      const ivMap = ivEntry ? ivEntry.ivMap : null;
+      if (!isDaily && st.pcr !== false && (!ivEntry || (Date.now() - ivEntry.fetchedAt) >= 45000)) {
+        _fetchStrikeIvMapCached(symUpper).then(fetchedMap => {
+          if (fetchedMap && _activeChartStock === sym) {
+            const cEl = document.getElementById(`ichart-canvas-${sym}`);
+            if (cEl) _renderInlineWithMaster(sym, cEl);
+          }
+        });
+      }
 
       _inlineMaster.render({
         symbol: sym,
@@ -10095,6 +10301,7 @@
         tc: lv.tc ?? null,
         piv: lv.piv ?? null,
         bc: lv.bc ?? null,
+        ivMap,
         indicatorSettings: _INLINE_MASTER_SETTINGS
       });
 
@@ -10189,7 +10396,11 @@
         : (_inlineChartTf === 1 ? 'minute' : (_inlineChartTf === 15 ? '15minute' : '5minute'));
       const nowIST = new Date(Date.now() + 5.5 * 3600000);
       const toDate = nowIST.toISOString().split('T')[0];
-      const lookbackDays = _inlineChartTf === 'day' ? 365 : (_inlineChartTf === 1 ? 7 : 90);
+      const isMobOrSave = (typeof window !== 'undefined' && window.innerWidth <= 767)
+        || !!(typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData);
+      const lookbackDays = isMobOrSave
+        ? (_inlineChartTf === 'day' ? 180 : (_inlineChartTf === 1 ? 3 : 20))
+        : (_inlineChartTf === 'day' ? 365 : (_inlineChartTf === 1 ? 7 : 90));
       const fromDate = new Date(nowIST.getTime() - lookbackDays * 86400000).toISOString().split('T')[0];
 
       let candles = [];
@@ -10237,7 +10448,11 @@
       if (!_visibilityListenerAdded) {
         _visibilityListenerAdded = true;
         document.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible' && _activeChartStock) {
+          if (document.hidden) {
+            if (_chartSocket && _activeChartStock) {
+              try { _chartSocket.emit('chart_unsubscribe', { sym: _activeChartStock }); } catch (_) {}
+            }
+          } else if (_activeChartStock && !window._tdgenPausedByUser) {
             startInlineChartTickFeed(_activeChartStock);
             const lvls = (_chartCandlesCache[_activeChartStock] || {}).levels || {};
             initInlineChart(_activeChartStock, lvls);
@@ -19657,10 +19872,10 @@
 
     #orderflow-panel .of-chart-head {
       background: #0B1A3A;
-      padding: 7px 10px;
+      padding: 4px 10px;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 3px;
       flex-shrink: 0;
     }
 
@@ -19706,33 +19921,31 @@
       background: #FFFFFF;
       display: flex;
       flex-direction: column;
-      padding: 0 6px 4px 6px;
-      gap: 2px;
+      padding: 0 6px 2px 6px;
+      gap: 1px;
       overflow: hidden;
       position: relative;
     }
 
     #orderflow-panel .of-mc-legend {
-      position: absolute;
-      top: 5px;
-      left: 6px;
-      z-index: 20;
+      flex: 0 0 auto;
+      margin: 2px 64px 0 6px;
       display: flex;
       flex-direction: column;
-      gap: 1px;
+      gap: 0;
       pointer-events: none;
-      background: rgba(255, 255, 255, 0.94);
-      padding: 3px 8px;
+      background: rgba(248, 250, 252, 0.96);
+      padding: 2px 7px;
       border-radius: 4px;
       border: 1px solid #D8DEE9;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
       font-family: 'JetBrains Mono', monospace;
-      font-size: 9.5px;
-      line-height: 1.45;
+      font-size: 9px;
+      line-height: 1.32;
       color: #0F172A;
     }
 
-    #orderflow-panel .of-mc-lrow { display: flex; align-items: center; white-space: nowrap; }
+    #orderflow-panel .of-mc-lrow { display: flex; align-items: center; flex-wrap: wrap; white-space: normal; }
     #orderflow-panel .of-mc-llbl { color: #475569; font-weight: 500; margin-right: 3px; }
     #orderflow-panel .of-mc-lval { color: #0F172A; font-weight: 700; }
     #orderflow-panel .of-mc-lval.bull { color: #047857; }
@@ -19811,15 +20024,71 @@
     #orderflow-panel .of-mono { font-family: 'JetBrains Mono', monospace; }
 
     @media (max-width:1180px) {
-      #orderflow-panel { overflow-y: auto !important; }
-      #orderflow-panel .of-wrap { height: auto; overflow: visible; }
-      #orderflow-panel .of-split { grid-template-columns: 1fr; }
-      #orderflow-panel .of-left-pane { overflow: visible; }
+      #orderflow-panel { overflow-y: auto !important; -webkit-overflow-scrolling: touch; }
+      #orderflow-panel .of-wrap { height: auto; min-height: 100%; overflow: visible; }
+      #orderflow-panel #of-body { flex: 0 0 auto !important; min-height: auto !important; }
+      #orderflow-panel .of-split { flex: 0 0 auto !important; min-height: auto !important; display: flex !important; flex-direction: column !important; }
+      #orderflow-panel .of-right-pane { order: -1; flex: 0 0 auto !important; min-height: auto !important; width: 100%; }
+      #orderflow-panel .of-left-pane { flex: 0 0 auto !important; min-height: auto !important; overflow: visible; padding-right: 0; }
+      #orderflow-panel .of-chart-card { flex: 0 0 auto !important; min-height: 446px !important; }
+      #orderflow-panel .of-mc-stage { flex: 0 0 auto !important; min-height: 344px !important; }
+      #orderflow-panel .of-mc-main-wrap { flex: 0 0 280px !important; height: 280px !important; min-height: 280px !important; }
+      #orderflow-panel #of-osc-container { flex: 0 0 104px !important; min-height: 104px !important; max-height: 104px !important; }
       #orderflow-panel .of-cards-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
     }
-    @media (max-width:720px) {
+    #orderflow-panel .of-mob-sec-bar { display: none; }
+    #orderflow-panel .of-head-chips { display: contents; }
+
+    @media (max-width:767px) {
+      #orderflow-panel .of-wrap { padding: 2px 2px; gap: 3px; }
+      #orderflow-panel .of-mc-stage { padding: 0 2px 2px 2px; }
+      #orderflow-panel .of-title { display: none; }
+      #orderflow-panel .of-topbar { gap: 5px; }
+      #orderflow-panel .of-search-wrap { flex: 1 1 170px; min-width: 130px; }
+      #orderflow-panel .of-search-input { font-size: 16px; min-height: 34px; padding: 4px 9px; }
+      #orderflow-panel .of-dropdown { min-width: 0; width: min(92vw, 340px); max-width: calc(100vw - 14px); }
+      #orderflow-panel .of-status-chip { padding: 4px 8px; font-size: 10px; }
+      #orderflow-panel .of-tabs { flex: 1 1 100%; order: 3; gap: 5px; padding-bottom: 1px; }
+      #orderflow-panel .of-tab-btn { min-height: 30px; padding: 4px 9px; font-size: 11px; }
+      #orderflow-panel .of-tab-x { min-height: 30px; padding: 4px 8px; font-size: 14px; }
+      #orderflow-panel .of-chart-head { padding: 5px 7px; gap: 4px; }
+      #orderflow-panel .of-head-chips {
+        display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+        gap: 4px; width: 100%; order: 3; padding-bottom: 1px; -webkit-overflow-scrolling: touch;
+      }
+      #orderflow-panel .of-head-chips::-webkit-scrollbar { display: none; }
+      #orderflow-panel .of-head-chips > span { flex-shrink: 0; white-space: nowrap; }
+      #orderflow-panel .of-tf-btn { min-height: 30px; padding: 4px 9px; font-size: 11px; }
+      #orderflow-panel .of-mc-toolbar { min-height: 32px; padding: 3px 6px; gap: 5px; }
+      #orderflow-panel .of-mc-pill { height: 27px; padding: 0 8px; font-size: 10.5px; }
+      #orderflow-panel .of-mc-legend { max-width: none; padding: 2px 6px; font-size: 8.5px; }
+      #orderflow-panel .of-mc-lrow { flex-wrap: wrap; row-gap: 1px; }
       #orderflow-panel .of-top-pair,
-      #orderflow-panel .of-bot-pair { grid-template-columns: 1fr; }
+      #orderflow-panel .of-bot-pair { grid-template-columns: 1fr; min-height: 0; }
+      #orderflow-panel .of-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #orderflow-panel .of-mob-sec-bar {
+        display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
+        padding: 3px 2px; position: sticky; top: 0; z-index: 25; background: #0A1220;
+      }
+      #orderflow-panel .of-mob-sec-bar::-webkit-scrollbar { display: none; }
+      #orderflow-panel .of-mob-sec-btn {
+        flex: 1 0 auto; min-height: 31px; padding: 5px 10px; border-radius: 6px;
+        border: 1px solid #1E3A5F; background: #10203B; color: #CBD5E1;
+        font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      }
+      #orderflow-panel .of-mob-sec-btn.active { background: #0284C7; border-color: #38BDF8; color: #FFFFFF; }
+      #orderflow-panel[data-mob-sec="plan"] .of-sec-cards,
+      #orderflow-panel[data-mob-sec="plan"] .of-sec-fp,
+      #orderflow-panel[data-mob-sec="plan"] .of-sec-why { display: none !important; }
+      #orderflow-panel[data-mob-sec="cards"] .of-sec-plan,
+      #orderflow-panel[data-mob-sec="cards"] .of-sec-fp,
+      #orderflow-panel[data-mob-sec="cards"] .of-sec-why { display: none !important; }
+      #orderflow-panel[data-mob-sec="fp"] .of-sec-plan,
+      #orderflow-panel[data-mob-sec="fp"] .of-sec-cards,
+      #orderflow-panel[data-mob-sec="fp"] .of-sec-why { display: none !important; }
+      #orderflow-panel[data-mob-sec="why"] .of-sec-plan,
+      #orderflow-panel[data-mob-sec="why"] .of-sec-cards,
+      #orderflow-panel[data-mob-sec="why"] .of-sec-fp { display: none !important; }
     }
   </style>
   <script>
@@ -19846,7 +20115,7 @@
         const defaults = {
           ema9: true, ema21: true, ema50: false, vwap: true, bb: false, macd: false,
           pdh: true, pdl: true, cpr: true, ob: true, fvg: true, structure: true,
-          preBrk: true, flow: true, plan: true
+          preBrk: true, pcr: true, flow: true, plan: true
         };
         try {
           const parsed = JSON.parse(localStorage.getItem(IND_KEY) || 'null');
@@ -19863,9 +20132,9 @@
         indSettings: loadOfIndSettings(), drawings: loadOfDrawings(), activeTool: 'cursor',
         masterChart: null, histCache: {}, histPending: {}, _wsSubscribedSym: null, _wsVolAtOpen: {},
         selCandleTs: null, payload: null, health: null, lastTickClientTs: 0, stale: false, es: null,
-        summaryTimer: null, clockTimer: null, searchQuery: '', searchGroups: [], searchNone: false,
+        summaryTimer: null, clockTimer: null, optionTimer: null, searchQuery: '', searchGroups: [], searchNone: false,
         searchOpen: false, searchHi: 0, searchMsg: '', searchAbort: null, searchDebounce: null,
-        viewDate: '', viewUpto: null
+        viewDate: '', viewUpto: null, mobSec: 'plan', _tabsSig: '', _indCache: null, _lastRenderSig: ''
       };
 
       function esc(v) {
@@ -19911,7 +20180,14 @@
       function saveOfDrawings() { try { localStorage.setItem(DRAW_KEY, JSON.stringify(S.drawings)); } catch (_) {} }
       function _toMasterTf(tf) { return tf === 'D' ? 'day' : (tf === '1m' ? 1 : (tf === '15m' ? 15 : 5)); }
       function _toKiteInterval(tf) { return tf === 'D' ? 'day' : (tf === '1m' ? 'minute' : (tf === '15m' ? '15minute' : '5minute')); }
-      function _lookbackDays(tf) { return tf === 'D' ? 365 : (tf === '1m' ? 7 : 90); }
+      function _isMobileOrSaveData() {
+        return (typeof window !== 'undefined' && window.innerWidth <= 767)
+          || !!(typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData);
+      }
+      function _lookbackDays(tf) {
+        if (_isMobileOrSaveData()) return tf === 'D' ? 180 : (tf === '1m' ? 3 : 20);
+        return tf === 'D' ? 365 : (tf === '1m' ? 7 : 90);
+      }
       function _syncWsSubscription(sym) {
         if (typeof _chartSocket === 'undefined' || !_chartSocket) return;
         const cleanSym = (sym || '').trim().toUpperCase();
@@ -19976,7 +20252,26 @@
 
       function stopStream() { if (S.es) { try { S.es.close(); } catch (_) {} S.es = null; } }
       async function fetchHealth() { try { const r = await fetch('/api/orderflow/health'); if (r.ok) S.health = await r.json(); } catch (_) {} }
+      function _mergeIncomingPayload(nextP) {
+        if (!nextP || !S.payload || S.payload.token !== nextP.token || S.payload.tf !== nextP.tf) return nextP;
+        if (!nextP.recorded_dates && S.payload.recorded_dates) nextP.recorded_dates = S.payload.recorded_dates;
+        if (!nextP.available_dates && S.payload.available_dates) nextP.available_dates = S.payload.available_dates;
+        if (nextP.compact && Array.isArray(S.payload.candles) && Array.isArray(nextP.candles)) {
+          const prevCells = new Map();
+          S.payload.candles.forEach(c => {
+            if (c && c.ts && Array.isArray(c.cells) && c.cells.length) prevCells.set(Number(c.ts), c.cells);
+          });
+          nextP.candles.forEach(c => {
+            if (c && (!Array.isArray(c.cells) || !c.cells.length) && prevCells.has(Number(c.ts))) {
+              c.cells = prevCells.get(Number(c.ts));
+            }
+          });
+        }
+        return nextP;
+      }
+
       async function refreshSummaries() {
+        if (!S.visible || document.hidden || window._tdgenPausedByUser) return;
         const inactive = S.tabs.filter(t => t.token !== S.activeToken).map(t => t.token);
         if (!inactive.length) return;
         try {
@@ -19993,7 +20288,7 @@
 
       function connectActiveStream() {
         stopStream();
-        if (!S.visible || !S.activeToken) return;
+        if (!S.visible || !S.activeToken || document.hidden || window._tdgenPausedByUser) return;
         const tok = S.activeToken, tf = S.tf;
         const activeTab = S.tabs.find(t => t.token === tok);
         if (activeTab && activeTab.symbol) _syncWsSubscription(activeTab.symbol);
@@ -20010,21 +20305,21 @@
               S.lastTickClientTs = Date.now();
               S.stale = !!p.stale;
               updateActiveTabBadgeFromPayload(p);
-              renderAll();
+              renderAll(false);
             }
           }).catch(() => {});
         if (S.viewDate || S.viewUpto) return;
-        const es = new EventSource('/api/orderflow/stream?token=' + tok + '&tf=' + encodeURIComponent(tf));
+        const es = new EventSource('/api/orderflow/stream?token=' + tok + '&tf=' + encodeURIComponent(tf) + '&skip_initial=1&compact=1');
         S.es = es;
         es.addEventListener('analysis', ev => {
-          if (!S.visible || S.viewDate || S.viewUpto) return;
+          if (!S.visible || document.hidden || S.viewDate || S.viewUpto) return;
           try {
-            const p = JSON.parse(ev.data);
+            const p = _mergeIncomingPayload(JSON.parse(ev.data));
             S.payload = p;
             S.lastTickClientTs = Date.now();
             S.stale = !!p.stale;
             updateActiveTabBadgeFromPayload(p);
-            renderAll();
+            renderAll(true);
           } catch (_) {}
         });
         es.addEventListener('beat', () => { S.lastTickClientTs = Date.now(); S.stale = false; renderStatusChip(); });
@@ -20135,10 +20430,20 @@
           const wrap = document.querySelector('#orderflow-panel .of-search-wrap');
           if (wrap && !wrap.contains(e.target)) { S.searchOpen = false; renderDropdown(); }
         });
+        root.setAttribute('data-mob-sec', S.mobSec || 'plan');
         document.addEventListener('keydown', e => {
           if (!S.visible) return;
           if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
             e.preventDefault(); inp.focus();
+          }
+        });
+        document.addEventListener('visibilitychange', () => {
+          if (!S.visible) return;
+          if (document.hidden) {
+            stopStream();
+          } else if (!window._tdgenPausedByUser) {
+            connectActiveStream();
+            refreshSummaries();
           }
         });
       }
@@ -20187,6 +20492,9 @@
 
       function renderTabs() {
         const el = document.getElementById('of-tabs'); if (!el) return;
+        const sig = S.tabs.map(t => [t.token, t.symbol, t.badge || '', t.tone || '', t.token === S.activeToken ? 1 : 0].join(':')).join('|');
+        if (sig === S._tabsSig && el.childElementCount > 0) return;
+        S._tabsSig = sig;
         if (!S.tabs.length) { el.innerHTML = '<div style="font-size:13px;color:#A7B0BE;padding:6px 0">No open instrument tabs. Press <kbd>/</kbd> or search above.</div>'; return; }
         el.innerHTML = S.tabs.map(t => {
           const active = t.token === S.activeToken, tn = TONES[t.tone || 'plain'] || TONES.plain, bc = t.tone === 'plain' ? '#A7B0BE' : tn.fg;
@@ -20202,10 +20510,26 @@
 
       function destroyMasterChart() { if (S.masterChart) { try { S.masterChart.destroy(); } catch (_) {} S.masterChart = null; } }
 
+      function _syncOfMetaRowVisibility() {
+        const meta = document.getElementById('ofClMetaRow');
+        const act = document.getElementById('ofClActionRow');
+        const sep = document.getElementById('ofClStrikeSep');
+        const pcr = document.getElementById('ofClStrikePcrRow');
+        const hasAct = !!(act && act.style.display !== 'none');
+        const hasPcr = !!(pcr && pcr.style.display !== 'none');
+        if (sep) sep.style.display = (hasAct && hasPcr) ? 'inline' : 'none';
+        if (meta) meta.style.display = (hasAct || hasPcr) ? 'flex' : 'none';
+      }
+
       function _handleOfLegendUpdate(d) {
         const fmt = v => (v != null && !isNaN(v)) ? Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—';
         const fmtV = v => { const n = Number(v || 0); return n >= 1e7 ? (n / 1e7).toFixed(2) + 'Cr' : n >= 1e5 ? (n / 1e5).toFixed(1) + 'L' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(Math.round(n)); };
         const el = id => document.getElementById(id), cls = d.c >= d.o ? 'bull' : 'bear';
+        const leg = el('of-chart-legend');
+        if (leg && d.plotLeft != null && d.plotRightOffset != null) {
+          leg.style.marginLeft = d.plotLeft + 'px';
+          leg.style.marginRight = d.plotRightOffset + 'px';
+        }
         if (el('ofClO')) el('ofClO').textContent = fmt(d.o);
         if (el('ofClH')) el('ofClH').textContent = fmt(d.h);
         if (el('ofClL')) el('ofClL').textContent = fmt(d.l);
@@ -20220,6 +20544,24 @@
         if (el('ofClEma21')) el('ofClEma21').textContent = fmt(d.ema21);
         if (el('ofClVwap')) el('ofClVwap').textContent = d.vwap != null ? fmt(d.vwap) : '—';
         if (el('ofClScroll')) el('ofClScroll').textContent = d.scrolledBars > 0 ? '(scrolled -' + d.scrolledBars + ')' : '';
+        const pcrRow = el('ofClStrikePcrRow');
+        if (pcrRow) {
+          const sp = d.hoverStrikePcr;
+          if (sp && sp.strike != null) {
+            pcrRow.style.display = 'inline-flex';
+            if (el('ofClPcrStrike')) el('ofClPcrStrike').textContent = Number(sp.strike).toLocaleString('en-IN');
+            if (el('ofClPcrCe')) el('ofClPcrCe').textContent = 'CE ' + fmtV(sp.ceOi);
+            if (el('ofClPcrPe')) el('ofClPcrPe').textContent = 'PE ' + fmtV(sp.peOi);
+            const pv = el('ofClPcrVal');
+            if (pv) {
+              pv.textContent = 'PCR ' + Math.min(99.9, sp.pcr).toFixed(2);
+              pv.style.color = sp.pcr >= 1.25 ? '#047857' : sp.pcr <= 0.80 ? '#be123c' : '#475569';
+            }
+          } else {
+            pcrRow.style.display = 'none';
+          }
+        }
+        _syncOfMetaRowVisibility();
       }
 
       function _handleOfMacdUpdate(evt) {
@@ -20283,21 +20625,74 @@
         return merged;
       }
 
-      function renderMasterChart(p) {
+      function renderMasterChart(p, isLiveUpdate = false) {
         if (!p || !S.masterChart || !window.ApexIndicators) return;
         const Ind = window.ApexIndicators;
         const candles = buildMergedMasterCandles(p);
-        if (!candles.length) return;
-        const closes = candles.map(c => c.close);
-        const ema9 = Ind.calcEMA(closes, 9), ema21 = Ind.calcEMA(closes, 21), ema50 = Ind.calcEMA(closes, 50);
-        const mTf = _toMasterTf(S.tf);
-        const vwap = mTf === 'day' ? [] : Ind.calcVWAP(candles);
-        const bb = Ind.calcBollingerBands(closes, 20, 2), macd = Ind.calcMACD(closes, 12, 26, 9);
-        const obs = Ind.detectOrderBlocks(candles), fvgs = Ind.detectFVGs(candles);
-        const chochEvents = Ind.detectCHoCHEvents(candles), bosEvents = Ind.detectBOSEvents(candles);
-        const preBreakout = Ind.detectPreBreakout(candles, ema21) || { markers: [], swings: [], comp: null, brk: null };
+        const emptyMsg = document.getElementById('of-empty-chart-msg');
+        if (!candles.length) {
+          if (emptyMsg) emptyMsg.style.display = 'flex';
+          return;
+        }
+        if (emptyMsg) emptyMsg.style.display = 'none';
 
+        const mTf = _toMasterTf(S.tf);
         const an = p.analysis || {};
+        const dcnCheck = (!an.collecting && an.decision && an.decision.entry != null) ? an.decision : null;
+        const calloutSig = Array.isArray(an.callouts) ? an.callouts.map(c => `${c.ts || c.i}:${c.code}`).join(',') : '';
+        const planSig = dcnCheck ? `${dcnCheck.action}:${dcnCheck.entry}:${dcnCheck.sl}` : '';
+        const st = S.indSettings || {};
+        const indFlags = `${+!!st.ema9}${+!!st.ema21}${+!!st.ema50}${+!!st.vwap}${+!!st.bb}${+!!st.macd}${+!!st.pdh}${+!!st.pdl}${+!!st.cpr}${+!!st.ob}${+!!st.fvg}${+!!st.structure}${+!!st.preBrk}${+!!st.pcr}${+!!st.flow}${+!!st.plan}`;
+        const lastBar = candles[candles.length - 1];
+        const prevLastBar = candles.length >= 2 ? candles[candles.length - 2] : null;
+        const structSig = `${S.activeToken}:${mTf}:${S.viewDate}:${S.viewUpto}:${candles.length}:${candles[0].timestamp}:${prevLastBar ? prevLastBar.timestamp : 0}:${lastBar.timestamp}:${S.selCandleTs || ''}:${indFlags}:${calloutSig}:${planSig}`;
+
+        // Fast O(1) intra-bar path: when only the forming bar's OHLCV/Delta/Cum changed, update in <1ms!
+        if (isLiveUpdate && structSig === S._lastRenderSig && typeof S.masterChart.updateFormingBar === 'function') {
+          if (S.masterChart.updateFormingBar(lastBar)) return;
+        }
+        S._lastRenderSig = structSig;
+
+        const needSmc = !!(st.ob || st.fvg || st.structure);
+        const cacheKey = `${S.activeToken}:${mTf}:${candles.length}:${candles[0].timestamp}:${prevLastBar ? prevLastBar.close : 0}:${+!!st.ema50}:${+!!st.bb}:${+!!st.macd}:${+needSmc}:${+!!st.preBrk}`;
+        let ema9, ema21, ema50, vwap, bb, macd, obs, fvgs, chochEvents, bosEvents, basePb;
+
+        if (S._indCache && S._indCache.key === cacheKey && candles.length >= 2) {
+          // Reuse cached prefix and only recompute fast linear series (skipping expensive SMC/BB when closed bars unchanged)
+          const closes = candles.map(c => c.close);
+          ema9 = Ind.calcEMA(closes, 9);
+          ema21 = Ind.calcEMA(closes, 21);
+          ema50 = st.ema50 ? Ind.calcEMA(closes, 50) : [];
+          vwap = mTf === 'day' ? [] : Ind.calcVWAP(candles);
+          bb = st.bb ? Ind.calcBollingerBands(closes, 20, 2) : null;
+          macd = st.macd ? Ind.calcMACD(closes, 12, 26, 9) : null;
+          obs = S._indCache.obs;
+          fvgs = S._indCache.fvgs;
+          chochEvents = S._indCache.chochEvents;
+          bosEvents = S._indCache.bosEvents;
+          basePb = st.preBrk !== false ? (Ind.detectPreBreakout(candles, ema21) || { markers: [], swings: [], comp: null, brk: null }) : { markers: [], swings: [], comp: null, brk: null };
+        } else {
+          const closes = candles.map(c => c.close);
+          ema9 = Ind.calcEMA(closes, 9);
+          ema21 = Ind.calcEMA(closes, 21);
+          ema50 = st.ema50 ? Ind.calcEMA(closes, 50) : [];
+          vwap = mTf === 'day' ? [] : Ind.calcVWAP(candles);
+          bb = st.bb ? Ind.calcBollingerBands(closes, 20, 2) : null;
+          macd = st.macd ? Ind.calcMACD(closes, 12, 26, 9) : null;
+          obs = needSmc ? Ind.detectOrderBlocks(candles) : [];
+          fvgs = needSmc ? Ind.detectFVGs(candles) : [];
+          chochEvents = needSmc ? Ind.detectCHoCHEvents(candles) : [];
+          bosEvents = needSmc ? Ind.detectBOSEvents(candles) : [];
+          basePb = st.preBrk !== false ? (Ind.detectPreBreakout(candles, ema21) || { markers: [], swings: [], comp: null, brk: null }) : { markers: [], swings: [], comp: null, brk: null };
+          S._indCache = { key: cacheKey, obs, fvgs, chochEvents, bosEvents };
+        }
+        const preBreakout = {
+          markers: (basePb.markers || []).slice(),
+          swings: basePb.swings || [],
+          comp: basePb.comp ? { ...basePb.comp } : null,
+          brk: basePb.brk ? { ...basePb.brk } : null
+        };
+
         if (!an.collecting) {
           const idxBySec = new Map();
           candles.forEach((c, i) => idxBySec.set(Math.floor(c.timestamp / 1000), i));
@@ -20342,12 +20737,51 @@
         }
         const symKey = (p.symbol || 'NIFTY50').toUpperCase().replace(/\s+/g, '');
         const viewSuffix = (S.viewDate || 'live') + ':' + (S.viewUpto || 'all');
+        const isLiveView = !S.viewDate && !S.viewUpto && mTf !== 'day';
+        const ofIvEntry = isLiveView ? window._strikeIvMapCache?.[symKey] : null;
+        const ofIvMap = (isLiveView && st.pcr !== false && ofIvEntry) ? ofIvEntry.ivMap : null;
+        const _syncOfActionHud = (entry) => {
+          const row = document.getElementById('ofClActionRow');
+          const rEl = document.getElementById('ofClReta');
+          const hEl = document.getElementById('ofClHAct');
+          if (!row || !rEl || !hEl) return;
+          if (!isLiveView || !entry || (!entry.retailAction && !entry.hAction)) {
+            row.style.display = 'none';
+            rEl.textContent = '—';
+            hEl.textContent = '—';
+            _syncOfMetaRowVisibility();
+            return;
+          }
+          const cls = (t) => !t ? '' : (/CE BUY/i.test(t) ? 'bull' : (/PE BUY|NO ENTRY|IGNORE/i.test(t) ? 'bear' : ''));
+          row.style.display = 'inline-flex';
+          rEl.textContent = entry.retailAction || '—';
+          rEl.className = 'of-mc-lval ' + cls(entry.retailAction);
+          rEl.style.color = cls(entry.retailAction) ? '' : '#b45309';
+          hEl.textContent = entry.hAction || '—';
+          hEl.className = 'of-mc-lval ' + cls(entry.hAction);
+          hEl.style.color = cls(entry.hAction) ? '' : (entry.hAction ? '#b45309' : '#64748b');
+          _syncOfMetaRowVisibility();
+        };
+        _syncOfActionHud(ofIvEntry);
+        if (isLiveView && (!ofIvEntry || (Date.now() - ofIvEntry.fetchedAt) >= 45000)) {
+          _fetchStrikeIvMapCached(symKey).then(fetchedMap => {
+            const latestEntry = window._strikeIvMapCache?.[symKey];
+            if (S.visible && S.payload && S.payload.token === p.token && !S.viewDate && !S.viewUpto) {
+              _syncOfActionHud(latestEntry);
+              if (fetchedMap) {
+                S._lastRenderSig = '';
+                renderMasterChart(S.payload, false);
+              }
+            }
+          });
+        }
         S.masterChart.render({
           symbol: symKey + (S.viewDate || S.viewUpto ? '_' + viewSuffix : ''), tf: mTf, candles,
           ema9, ema21, ema50, vwap, bb, macd, obs, fvgs, chochEvents: chochEvents || [], bosEvents: bosEvents || [],
           preBreakout, prevClose: pd.pdc ?? null, pdh: pd.pdh ?? null, pdl: pd.pdl ?? null, tc: pd.tc ?? null, piv: pd.piv ?? null, bc: pd.bc ?? null,
-          selectedTimestamp: selTsSec != null ? Number(selTsSec) * 1000 : null, tradePlan, indicatorSettings: S.indSettings
+          selectedTimestamp: selTsSec != null ? Number(selTsSec) * 1000 : null, tradePlan, ivMap: ofIvMap, indicatorSettings: S.indSettings
         });
+        requestAnimationFrame(() => { if (S.masterChart) { S.masterChart.chart?.resize(); S.masterChart._syncOscillatorViewport?.(); } });
       }
 
       function syncToolbarPills() {
@@ -20381,10 +20815,12 @@
           + '        <button type="button" class="of-mc-pill" data-of-ind="cpr">CPR</button>'
           + '        <button type="button" class="of-mc-pill" data-of-ind="smc" title="SMC Order Blocks, FVGs & Structure">SMC</button>'
           + '        <button type="button" class="of-mc-pill" data-of-ind="preBrk">Pre-Brk</button>'
+          + '        <button type="button" class="of-mc-pill" data-of-ind="pcr" title="Toggle Strike-wise Option PCR Levels">PCR</button>'
           + '        <button type="button" class="of-mc-pill" data-of-ind="flow" title="Toggle Delta & Cum. Delta Sub-Pane">Flow Δ</button>'
           + '        <button type="button" class="of-mc-pill" data-of-ind="plan" title="Toggle Trade Plan Lines">Plan</button>'
           + '        <div class="of-mc-sep"></div>'
-          + '        <button type="button" class="of-mc-pill active" data-of-tool="cursor" title="Drag to Pan / Click Candle for Footprint">🖱 Cursor</button>'
+          + '        <button type="button" class="of-mc-pill active" data-of-tool="cursor" title="Drag to Pan / Tap Candle for Crosshair & Footprint">🖱 Cursor</button>'
+          + '        <button type="button" class="of-mc-pill" data-of-tool="crosshair" title="Touch/Mobile Crosshair Scrub Mode">✢ Cross</button>'
           + '        <button type="button" class="of-mc-pill" data-of-tool="trendline" title="Draw Trendline">✏ Line</button>'
           + '        <button type="button" class="of-mc-pill" id="of-tool-clear" title="Clear Drawings">🗑</button>'
           + '        <div style="margin-left:auto;display:flex;align-items:center;gap:3px;flex-shrink:0;">'
@@ -20395,32 +20831,44 @@
           + '        </div>'
           + '      </div>'
           + '      <div id="of-chart-stage" class="of-mc-stage">'
-          + '        <div style="flex:3;position:relative;min-height:0;">'
-          + '          <canvas id="of-main-chart"></canvas>'
-          + '          <div id="of-chart-legend" class="of-mc-legend">'
-          + '            <div class="of-mc-lrow">'
-          + '              <span class="of-mc-llbl">O</span><span class="of-mc-lval" id="ofClO">—</span><span class="of-mc-lsep">|</span>'
-          + '              <span class="of-mc-llbl">H</span><span class="of-mc-lval" id="ofClH">—</span><span class="of-mc-lsep">|</span>'
-          + '              <span class="of-mc-llbl">L</span><span class="of-mc-lval" id="ofClL">—</span><span class="of-mc-lsep">|</span>'
-          + '              <span class="of-mc-llbl">C</span><span class="of-mc-lval" id="ofClC">—</span><span class="of-mc-lsep">|</span>'
-          + '              <span class="of-mc-llbl">Vol</span><span class="of-mc-lval" id="ofClVol">—</span>'
-          + '              <span id="ofClDeltaWrap" style="display:none;"><span class="of-mc-lsep">|</span><span class="of-mc-llbl">Δ</span><span class="of-mc-lval" id="ofClDelta">—</span></span>'
-          + '              <span id="ofClScroll" style="color:#1D4ED8;font-weight:700;margin-left:6px;"></span>'
-          + '            </div>'
-          + '            <div class="of-mc-lrow">'
-          + '              <span class="of-mc-llbl">EMA9</span><span class="of-mc-lval" id="ofClEma9" style="color:#1D4ED8;">—</span><span class="of-mc-lsep">|</span>'
-          + '              <span class="of-mc-llbl">EMA21</span><span class="of-mc-lval" id="ofClEma21" style="color:#B91C1C;">—</span><span class="of-mc-lsep">|</span>'
-          + '              <span class="of-mc-llbl">VWAP</span><span class="of-mc-lval" id="ofClVwap" style="color:#15803D;">—</span>'
-          + '            </div>'
+          + '        <div id="of-chart-legend" class="of-mc-legend">'
+          + '          <div class="of-mc-lrow">'
+          + '            <span class="of-mc-llbl">O</span><span class="of-mc-lval" id="ofClO">—</span><span class="of-mc-lsep">|</span>'
+          + '            <span class="of-mc-llbl">H</span><span class="of-mc-lval" id="ofClH">—</span><span class="of-mc-lsep">|</span>'
+          + '            <span class="of-mc-llbl">L</span><span class="of-mc-lval" id="ofClL">—</span><span class="of-mc-lsep">|</span>'
+          + '            <span class="of-mc-llbl">C</span><span class="of-mc-lval" id="ofClC">—</span><span class="of-mc-lsep">|</span>'
+          + '            <span class="of-mc-llbl">Vol</span><span class="of-mc-lval" id="ofClVol">—</span>'
+          + '            <span id="ofClDeltaWrap" style="display:none;"><span class="of-mc-lsep">|</span><span class="of-mc-llbl">Δ</span><span class="of-mc-lval" id="ofClDelta">—</span></span><span class="of-mc-lsep">|</span>'
+          + '            <span class="of-mc-llbl">EMA9</span><span class="of-mc-lval" id="ofClEma9" style="color:#1D4ED8;">—</span><span class="of-mc-lsep">|</span>'
+          + '            <span class="of-mc-llbl">EMA21</span><span class="of-mc-lval" id="ofClEma21" style="color:#B91C1C;">—</span><span class="of-mc-lsep">|</span>'
+          + '            <span class="of-mc-llbl">VWAP</span><span class="of-mc-lval" id="ofClVwap" style="color:#15803D;">—</span>'
+          + '            <span id="ofClScroll" style="color:#1D4ED8;font-weight:700;margin-left:6px;"></span>'
+          + '          </div>'
+          + '          <div class="of-mc-lrow" id="ofClMetaRow" style="display:none;flex-wrap:wrap;white-space:normal;row-gap:1px;">'
+          + '            <span id="ofClActionRow" style="display:none;align-items:center;flex-wrap:wrap;">'
+          + '              <span class="of-mc-llbl" style="width:auto;margin-right:3px;">RETA</span><span class="of-mc-lval" id="ofClReta">—</span><span class="of-mc-lsep">|</span>'
+          + '              <span class="of-mc-llbl" style="width:auto;margin-right:3px;">H-ACT</span><span class="of-mc-lval" id="ofClHAct">—</span>'
+          + '            </span>'
+          + '            <span class="of-mc-lsep" id="ofClStrikeSep" style="display:none;">|</span>'
+          + '            <span id="ofClStrikePcrRow" style="display:none;align-items:center;flex-wrap:wrap;">'
+          + '              <span class="of-mc-llbl" style="width:auto;margin-right:3px;">STRIKE</span><span class="of-mc-lval" id="ofClPcrStrike">—</span><span class="of-mc-lsep">:</span>'
+          + '              <span class="of-mc-lval" id="ofClPcrCe" style="color:#be123c;">—</span><span class="of-mc-lsep">/</span>'
+          + '              <span class="of-mc-lval" id="ofClPcrPe" style="color:#047857;">—</span><span class="of-mc-lsep">·</span>'
+          + '              <span class="of-mc-lval" id="ofClPcrVal">—</span>'
+          + '            </span>'
           + '          </div>'
           + '        </div>'
-          + '        <div id="of-macd-divider" style="display:none;height:1px;background:#D8DEE9;margin:2px 0;"></div>'
-          + '        <div id="of-macd-container" style="display:none;flex:0 0 88px;position:relative;min-height:88px;max-height:88px;">'
+          + '        <div class="of-mc-main-wrap" style="flex:3;position:relative;min-height:0;">'
+          + '          <canvas id="of-main-chart"></canvas>'
+          + '          <div id="of-empty-chart-msg" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;text-align:center;padding:16px;color:#475569;font-size:12px;font-weight:600;background:rgba(255,255,255,0.9);z-index:15;">No candles loaded yet — connect Kite in Settings to load chart data.</div>'
+          + '        </div>'
+          + '        <div id="of-macd-divider" style="display:none;height:1px;background:#D8DEE9;margin:1px 0;"></div>'
+          + '        <div id="of-macd-container" style="display:none;flex:0 0 78px;position:relative;min-height:78px;max-height:78px;">'
           + '          <div style="position:absolute;top:3px;left:6px;font-family:\'JetBrains Mono\',monospace;font-size:9.5px;color:#0F172A;background:rgba(255,255,255,0.90);padding:1px 6px;border-radius:3px;z-index:10;font-weight:700;pointer-events:none;">MACD (12,26,9) <span id="ofMacdValue" style="margin-left:6px;">—</span></div>'
           + '          <canvas id="of-macd-chart"></canvas>'
           + '        </div>'
-          + '        <div id="of-osc-divider" style="display:none;height:1px;background:#D8DEE9;margin:2px 0;"></div>'
-          + '        <div id="of-osc-container" style="display:none;flex:0 0 136px;position:relative;min-height:136px;max-height:136px;">'
+          + '        <div id="of-osc-divider" style="display:none;height:1px;background:#D8DEE9;margin:1px 0;"></div>'
+          + '        <div id="of-osc-container" style="display:none;flex:0 0 116px;position:relative;min-height:116px;max-height:116px;">'
           + '          <div style="position:absolute;top:3px;left:6px;font-family:\'JetBrains Mono\',monospace;font-size:10px;color:#0F172A;background:rgba(255,255,255,0.90);padding:1px 6px;border-radius:3px;z-index:10;font-weight:700;pointer-events:none;">Delta (est.) &amp; Cum. Δ <span id="ofOscValue" style="margin-left:6px;">—</span></div>'
           + '          <div id="ofOscCrosshair" style="position:absolute;top:0;bottom:0;width:1px;background:rgba(15,23,42,0.30);pointer-events:none;display:none;z-index:5;"></div>'
           + '          <div id="ofOscBadge" style="position:absolute;bottom:2px;transform:translateX(-50%);background:#1D4ED8;color:#fff;font-family:\'JetBrains Mono\',monospace;font-size:8px;padding:1px 6px;border-radius:3px;pointer-events:none;white-space:nowrap;display:none;z-index:6;"></div>'
@@ -20482,7 +20930,7 @@
         syncToolbarPills();
       }
 
-      function renderAll() {
+      function renderAll(isLiveUpdate = false) {
         renderStatusChip(); renderTabs();
         const body = document.getElementById('of-body'); if (!body) return;
         const p = S.payload;
@@ -20535,7 +20983,7 @@
           const tn = TONES[r.tone || 'plain'] || TONES.plain, pad = (r.tone || 'plain') === 'plain' ? '0' : '1px 6px';
           return '<div style="display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:20px"><span style="font-size:10.5px;color:#94A3B8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(r.label) + '</span><span style="padding:' + pad + ';border-radius:5px;background:' + tn.bg + ';color:' + tn.fg + ';font-size:10.5px;font-weight:700;text-align:right;white-space:nowrap">' + esc(r.value) + '</span></div>';
         }).join('');
-        const cardsHtml = '<div class="of-cards-grid">'
+        const cardsHtml = '<div class="of-cards-grid of-sec-cards">'
           + '<div class="of-card"><div style="padding-bottom:3px;border-bottom:1px solid #1E3A5F;font-size:11px;font-weight:700;color:#4ADE80">📈 Price-Volume</div>' + renderCardRows(cData.pv) + '</div>'
           + '<div class="of-card"><div style="padding-bottom:3px;border-bottom:1px solid #1E3A5F;font-size:11px;font-weight:700;color:#60A5FA">📊 Flow (est.)</div>' + renderCardRows(cData.of) + '</div>'
           + '<div class="of-card"><div style="padding-bottom:3px;border-bottom:1px solid #1E3A5F;font-size:11px;font-weight:700;color:#93C5FD">🧭 Structure</div>' + renderCardRows(cData.ms) + '</div>'
@@ -20563,7 +21011,7 @@
           + (metersHtml ? '<div style="display:flex;flex-direction:column;gap:3px;padding-top:4px;border-top:1px solid #1E3350">' + metersHtml + '</div>' : '')
           + '</div>';
 
-        const layerCardsHtml = '<div class="of-bot-box"><div style="font-size:11.5px;font-weight:700;color:#F1F5F9;border-bottom:1px solid #1E3350;padding-bottom:4px">Why the engines say this</div>'
+        const layerCardsHtml = '<div class="of-bot-box of-sec-why"><div style="font-size:11.5px;font-weight:700;color:#F1F5F9;border-bottom:1px solid #1E3350;padding-bottom:4px">Why the engines say this</div>'
           + (an.layers || []).map(ly => {
             const col = ly.score >= 1 ? '#4ADE80' : (ly.score <= -1 ? '#F87171' : '#A7B0BE');
             const factsHtml = (ly.facts || []).map(f => { const ft = FACT_TONE[f.tone] || FACT_TONE.info; return '<div style="display:grid;grid-template-columns:12px minmax(0,1fr);gap:5px"><span style="font-size:10.5px;font-weight:700;color:' + ft.c + '">' + ft.i + '</span><span style="font-size:10.5px;line-height:1.3"><strong style="color:#E6EAF0">' + esc(f.title) + ':</strong> <span style="color:#A7B0BE">' + esc(f.text) + '</span></span></div>'; }).join('');
@@ -20582,56 +21030,332 @@
             const note = imb ? ((c.buy > c.sell ? 'Buy ' : 'Sell ') + (hiV / loV).toFixed(1) + '×') : '';
             return '<tr><td style="text-align:right;background:' + bg + '">' + esc(f2(c.price, p.tick)) + '</td><td style="text-align:right;background:' + bg + '">' + Number(c.sell).toLocaleString('en-US') + '</td><td style="text-align:right;background:' + bg + '">' + Number(c.buy).toLocaleString('en-US') + '</td><td style="text-align:left;background:' + bg + ';font-family:Inter,sans-serif;font-weight:600">' + esc(note) + '</td></tr>';
           }).join('') : '<tr><td colspan="4" style="text-align:center;color:#94A3B8;padding:12px">No footprint cells for this candle (OHLCV backfill or no volume).</td></tr>';
-          ladderHtml = '<div class="of-bot-box"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><span style="font-size:11.5px;font-weight:700">Footprint <span style="font-size:10px;color:#94A3B8">(est.)</span></span><div style="display:flex;align-items:center;gap:4px"><button type="button" id="of-eval-here" class="of-tf-btn" style="border:1px solid #2C4A86;color:#38BDF8" title="Evaluate all engines as of this candle">Eval @ ' + esc(lk.label) + '</button><button type="button" id="of-lad-prev" aria-label="Previous candle" class="of-tf-btn">‹</button><span class="of-mono" style="min-width:44px;text-align:center;font-size:11.5px;font-weight:700">' + esc(lk.label) + '</span><button type="button" id="of-lad-next" aria-label="Next candle" class="of-tf-btn">›</button></div></div><div class="of-mono" style="font-size:10.5px;color:#A7B0BE">O ' + f2(lk.o, p.tick) + ' H ' + f2(lk.h, p.tick) + ' L ' + f2(lk.l, p.tick) + ' C ' + f2(lk.c, p.tick) + ' · V ' + Number(Math.round(lk.v)).toLocaleString('en-US') + ' · Δ ' + sg(lk.d) + '</div><div style="overflow-y:auto;flex:1;min-height:0"><table class="of-ladder"><thead><tr><th scope="col" style="text-align:right">Price</th><th scope="col" style="text-align:right">Sell</th><th scope="col" style="text-align:right">Buy</th><th scope="col" style="text-align:left">Read</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div></div>';
+          ladderHtml = '<div class="of-bot-box of-sec-fp"><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap"><span style="font-size:11.5px;font-weight:700">Footprint</span><div style="display:flex;align-items:center;gap:4px"><button type="button" id="of-eval-here" class="of-tf-btn" style="border:1px solid #2C4A86;color:#38BDF8" title="Evaluate all engines as of this candle">Eval @ ' + esc(lk.label) + '</button><button type="button" id="of-lad-prev" aria-label="Previous candle" class="of-tf-btn">‹</button><span class="of-mono" style="min-width:44px;text-align:center;font-size:11.5px;font-weight:700">' + esc(lk.label) + '</span><button type="button" id="of-lad-next" aria-label="Next candle" class="of-tf-btn">›</button></div></div><div class="of-mono" style="font-size:10.5px;color:#A7B0BE">O ' + f2(lk.o, p.tick) + ' H ' + f2(lk.h, p.tick) + ' L ' + f2(lk.l, p.tick) + ' C ' + f2(lk.c, p.tick) + ' · V ' + Number(Math.round(lk.v)).toLocaleString('en-US') + ' · Δ ' + sg(lk.d) + '</div><div id="of-ladder-scroll" style="overflow-y:auto;flex:1;min-height:0"><table class="of-ladder"><thead><tr><th scope="col" style="text-align:right">Price</th><th scope="col" style="text-align:right">Sell</th><th scope="col" style="text-align:right">Buy</th><th scope="col" style="text-align:left">Read</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div></div>';
         }
 
         ensureSplitDOM(body);
         const leftPane = document.getElementById('of-left-pane'), chartHead = document.getElementById('of-chart-head');
-        if (leftPane) leftPane.innerHTML = '<div class="of-top-pair">' + decHtml + intelHtml + '</div>' + cardsHtml + '<div class="of-bot-pair">' + layerCardsHtml + ladderHtml + '</div>';
-        if (chartHead) {
-          chartHead.innerHTML = '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px 7px"><span style="font-size:15px;font-weight:700;color:#38BDF8;margin-right:2px">' + esc(p.symbol) + '</span><span class="of-mono" style="padding:2px 7px;border-radius:5px;background:#12264F;border:1px solid #2C4A86;color:#E2E8F0;font-size:11px;font-weight:700">LTP · ' + (lastK ? '₹' + f2(lastK.c, p.tick) + ' (' + pctTxt(chgPct) + ')' : '—') + '</span>' + chips + '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-left:auto">' + tfBtns + '</div></div>';
-          chartHead.querySelectorAll('[data-of-tf]').forEach(btn => btn.addEventListener('click', () => {
-            S.tf = btn.getAttribute('data-of-tf'); S.viewUpto = null; saveState(); connectActiveStream();
+        const prevLadScroll = document.getElementById('of-ladder-scroll')?.scrollTop || 0;
+        const mobBarHtml = '<div class="of-mob-sec-bar" role="tablist" aria-label="Mobile analysis sections">'
+          + [['plan', '🧠 Decision & Plan'], ['cards', '📊 5-Layer Cards'], ['fp', '👣 Footprint'], ['why', '📋 Why']].map(([k, lbl]) =>
+              '<button type="button" class="of-mob-sec-btn' + (S.mobSec === k ? ' active' : '') + '" data-of-mobsec="' + k + '">' + lbl + '</button>'
+            ).join('')
+          + '</div>';
+        if (leftPane) {
+          leftPane.innerHTML = mobBarHtml + '<div class="of-top-pair of-sec-plan">' + decHtml + intelHtml + '</div>' + cardsHtml + '<div class="of-bot-pair">' + layerCardsHtml + ladderHtml + '</div>';
+          leftPane.querySelectorAll('[data-of-mobsec]').forEach(btn => btn.addEventListener('click', () => {
+            S.mobSec = btn.getAttribute('data-of-mobsec') || 'plan';
+            const root = document.getElementById('orderflow-panel');
+            if (root) root.setAttribute('data-mob-sec', S.mobSec);
+            leftPane.querySelectorAll('[data-of-mobsec]').forEach(b => b.classList.toggle('active', b.getAttribute('data-of-mobsec') === S.mobSec));
           }));
+          if (prevLadScroll > 0) {
+            const newLad = document.getElementById('of-ladder-scroll');
+            if (newLad) newLad.scrollTop = prevLadScroll;
+          }
+        }
+        const ltpTxt = 'LTP · ' + (lastK ? '₹' + f2(lastK.c, p.tick) + ' (' + pctTxt(chgPct) + ')' : '—');
+        const dateSelFocused = document.activeElement && document.activeElement.id === 'of-date-sel';
+        if (chartHead) {
+          if (isLiveUpdate && dateSelFocused && document.getElementById('of-head-ltp')) {
+            document.getElementById('of-head-ltp').textContent = ltpTxt;
+            const chipsWrap = document.getElementById('of-head-chips');
+            if (chipsWrap) chipsWrap.innerHTML = chips;
+          } else {
+            chartHead.innerHTML = '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px 7px"><span style="font-size:15px;font-weight:700;color:#38BDF8;margin-right:2px">' + esc(p.symbol) + '</span><span id="of-head-ltp" class="of-mono" style="padding:2px 7px;border-radius:5px;background:#12264F;border:1px solid #2C4A86;color:#E2E8F0;font-size:11px;font-weight:700">' + ltpTxt + '</span><div id="of-head-chips" class="of-head-chips">' + chips + '</div><div style="display:flex;flex-wrap:wrap;gap:4px;margin-left:auto">' + tfBtns + '</div></div>';
+            chartHead.querySelectorAll('[data-of-tf]').forEach(btn => btn.addEventListener('click', () => {
+              S.tf = btn.getAttribute('data-of-tf'); S.viewUpto = null; S._lastRenderSig = ''; saveState(); connectActiveStream();
+            }));
+            document.getElementById('of-date-sel')?.addEventListener('change', e => { S.viewDate = e.target.value || ''; S.viewUpto = null; S.selCandleTs = null; S._lastRenderSig = ''; connectActiveStream(); });
+            document.getElementById('of-reset-upto')?.addEventListener('click', () => { S.viewUpto = null; S.selCandleTs = null; S._lastRenderSig = ''; connectActiveStream(); });
+          }
         }
         const popLink = document.getElementById('of-popout-apex');
         if (popLink) popLink.href = 'apex-dashboard.html?symbol=' + encodeURIComponent((p.symbol || 'NIFTY50').toUpperCase().replace(/\s+/g, '')) + '&embed=1';
         syncToolbarPills();
-        renderMasterChart(p);
+        renderMasterChart(p, isLiveUpdate);
 
-        document.getElementById('of-date-sel')?.addEventListener('change', e => { S.viewDate = e.target.value || ''; S.viewUpto = null; S.selCandleTs = null; connectActiveStream(); });
-        document.getElementById('of-reset-upto')?.addEventListener('click', () => { S.viewUpto = null; S.selCandleTs = null; connectActiveStream(); });
-        if (lk) document.getElementById('of-eval-here')?.addEventListener('click', () => { S.viewUpto = lk.ts; S.selCandleTs = lk.ts; connectActiveStream(); });
-        document.getElementById('of-lad-prev')?.addEventListener('click', () => { if (selIdxL > 0) { S.selCandleTs = cs[selIdxL - 1].ts; renderAll(); } });
-        document.getElementById('of-lad-next')?.addEventListener('click', () => { if (selIdxL < cs.length - 1) { S.selCandleTs = cs[selIdxL + 1].ts; renderAll(); } });
+        if (lk) document.getElementById('of-eval-here')?.addEventListener('click', () => { S.viewUpto = lk.ts; S.selCandleTs = lk.ts; S._lastRenderSig = ''; connectActiveStream(); });
+        document.getElementById('of-lad-prev')?.addEventListener('click', () => { if (selIdxL > 0) { S.selCandleTs = cs[selIdxL - 1].ts; renderAll(false); } });
+        document.getElementById('of-lad-next')?.addEventListener('click', () => { if (selIdxL < cs.length - 1) { S.selCandleTs = cs[selIdxL + 1].ts; renderAll(false); } });
       }
 
       async function ofShow() {
         S.visible = true; mountShell(); loadState(); await fetchHealth();
+        let openedFresh = false;
         if (!S.tabs.length) {
           try {
             const res = await fetch('/api/orderflow/search?q=nifty&limit=5').then(r => r.json());
             const first = res && res.groups && res.groups[0] && res.groups[0].items && res.groups[0].items[0];
-            if (first) await openInstrument(first);
+            if (first) { await openInstrument(first); openedFresh = true; }
           } catch (_) {}
         }
-        renderAll();
+        renderAll(false);
         requestAnimationFrame(() => { if (S.masterChart) { S.masterChart.chart?.resize(); S.masterChart._syncOscillatorViewport?.(); } });
-        connectActiveStream();
-        if (!S.summaryTimer) S.summaryTimer = setInterval(() => { if (S.visible) refreshSummaries(); }, 5000);
-        if (!S.clockTimer) S.clockTimer = setInterval(() => { if (S.visible) renderStatusChip(); }, 1000);
+        if (!openedFresh) connectActiveStream();
+        const sumMs = _isMobileOrSaveData() ? 15000 : 5000;
+        if (!S.summaryTimer) S.summaryTimer = setInterval(() => { if (S.visible && !document.hidden) refreshSummaries(); }, sumMs);
+        if (!S.clockTimer) S.clockTimer = setInterval(() => { if (S.visible && !document.hidden) renderStatusChip(); }, 3000);
+        if (!S.optionTimer) S.optionTimer = setInterval(() => {
+          if (!S.visible || document.hidden || S.viewDate || S.viewUpto || S.tf === 'D') return;
+          if (S.indSettings?.pcr === false || !S.payload || !S.payload.token) return;
+          const mktOpen = (typeof _serverMarketOpen !== 'undefined' && _serverMarketOpen !== null)
+            ? !!_serverMarketOpen
+            : (typeof isMarketOpen === 'function' ? isMarketOpen() : false);
+          if (!mktOpen) return;
+          const symKey = (S.payload.symbol || 'NIFTY50').toUpperCase().replace(/\s+/g, '');
+          _fetchStrikeIvMapCached(symKey).then(fetchedMap => {
+            if (!S.visible || !S.payload || S.viewDate || S.viewUpto) return;
+            const curSym = (S.payload.symbol || 'NIFTY50').toUpperCase().replace(/\s+/g, '');
+            if (curSym !== symKey) return;
+            if (fetchedMap || window._strikeIvMapCache?.[symKey]) {
+              S._lastRenderSig = '';
+              renderMasterChart(S.payload, false);
+            }
+          });
+        }, 45000);
       }
 
       function ofStopAll() {
         S.visible = false; stopStream(); _syncWsSubscription('');
         if (S.summaryTimer) { clearInterval(S.summaryTimer); S.summaryTimer = null; }
         if (S.clockTimer) { clearInterval(S.clockTimer); S.clockTimer = null; }
+        if (S.optionTimer) { clearInterval(S.optionTimer); S.optionTimer = null; }
       }
       window.ofShow = ofShow;
       window.ofStopAll = ofStopAll;
     })();
   </script>
   <div id="prem-greeks-popover"></div>
+
+  <!-- APK-ONLY Kite Connect Settings Modal (hidden on web/laptop; visible only when TdGenBridge.isAndroidApk() is true) -->
+  <div id="apk-kite-modal" style="display:none;position:fixed;inset:0;z-index:10050;background:rgba(2,6,23,0.78);align-items:center;justify-content:center;padding:12px;">
+    <div style="width:min(94vw,420px);background:#0f172a;border:1px solid #1e3a5f;border-radius:12px;padding:14px 16px;color:#e2e8f0;box-shadow:0 18px 42px rgba(0,0,0,0.55);font-family:'Inter',sans-serif;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid #1e293b;padding-bottom:8px;">
+        <div style="font-size:14px;font-weight:700;color:#38bdf8;">⚙️ Kite Connect Settings</div>
+        <button type="button" onclick="closeApkKiteSettingsModal()" style="background:transparent;border:1px solid #334155;color:#cbd5e1;border-radius:6px;padding:4px 9px;font-size:12px;cursor:pointer;">✕</button>
+      </div>
+      <div id="apk-kite-status-line" style="font-size:11px;padding:7px 9px;border-radius:7px;background:#0b1120;border:1px solid #1e293b;margin-bottom:10px;color:#cbd5e1;">Checking connection…</div>
+      <form onsubmit="return false;" style="display:flex;flex-direction:column;gap:8px;margin:0;">
+        <label style="font-size:11px;color:#94a3b8;">Kite API Key
+          <input id="apk-kite-key" type="password" autocomplete="off" placeholder="Enter Kite API Key"
+            style="width:100%;margin-top:3px;padding:8px 10px;border-radius:7px;border:1px solid #334155;background:#0b1120;color:#f8fafc;font-size:13px;box-sizing:border-box;" />
+        </label>
+        <label style="font-size:11px;color:#94a3b8;">Kite API Secret
+          <input id="apk-kite-secret" type="password" autocomplete="off" placeholder="Enter Kite API Secret"
+            style="width:100%;margin-top:3px;padding:8px 10px;border-radius:7px;border:1px solid #334155;background:#0b1120;color:#f8fafc;font-size:13px;box-sizing:border-box;" />
+        </label>
+        <div id="apk-kite-redirect-hint" style="font-size:10px;color:#64748b;word-break:break-all;"></div>
+      </form>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
+        <button type="button" onclick="saveApkKiteCreds()" style="flex:1 1 120px;padding:9px 10px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#f8fafc;font-size:12px;font-weight:700;cursor:pointer;">💾 Save Keys</button>
+        <button type="button" onclick="startApkKiteLogin()" style="flex:1 1 150px;padding:9px 10px;border-radius:8px;border:0;background:#0284c7;color:#ffffff;font-size:12px;font-weight:700;cursor:pointer;">🔗 Connect Kite Login</button>
+      </div>
+      <div style="margin-top:12px;padding-top:10px;border-top:1px solid #1e293b;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <span style="font-size:11px;font-weight:700;color:#cbd5e1;">📱 Mobile Local Server</span>
+          <span id="apk-srv-state-lbl" style="font-size:10.5px;font-weight:700;color:#4ade80;">● Running</span>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" id="apk-modal-srv-btn" onclick="toggleApkServerState()" style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid rgba(239,68,68,0.55);background:rgba(127,29,29,0.4);color:#fecaca;font-size:12px;font-weight:700;cursor:pointer;">⏹ Stop Server</button>
+          <button type="button" onclick="restartApkServer()" style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid rgba(56,189,248,0.5);background:rgba(14,116,144,0.35);color:#bae6fd;font-size:12px;font-weight:700;cursor:pointer;">🔄 Restart Server</button>
+        </div>
+      </div>
+      <div id="apk-kite-msg" style="margin-top:8px;font-size:11px;min-height:16px;color:#94a3b8;"></div>
+    </div>
+  </div>
+
+  <script>
+    (function initApkSettingsController() {
+      const bridge = window.TdGenBridge;
+      const isApk = !!(bridge && typeof bridge.isAndroidApk === 'function' && bridge.isAndroidApk());
+      if (!isApk) return;
+      const topBtn = document.getElementById('apk-kite-settings-btn');
+      const srvBtn = document.getElementById('apk-server-toggle-btn');
+      if (topBtn) topBtn.style.display = 'inline-flex';
+      if (srvBtn) srvBtn.style.display = 'inline-flex';
+
+      function _applyServerUiState(stateStr, port) {
+        const stopped = stateStr === 'stopped';
+        const booting = stateStr === 'starting';
+        window._tdgenPausedByUser = stopped;
+        if (srvBtn) {
+          if (booting) {
+            srvBtn.innerHTML = '<span>⏳ Starting</span>';
+            srvBtn.style.borderColor = 'rgba(245,158,11,0.55)';
+            srvBtn.style.background = 'rgba(120,53,15,0.4)';
+            srvBtn.style.color = '#fde68a';
+          } else if (stopped) {
+            srvBtn.innerHTML = '<span>▶ Start</span>';
+            srvBtn.style.borderColor = 'rgba(34,197,94,0.55)';
+            srvBtn.style.background = 'rgba(20,83,45,0.45)';
+            srvBtn.style.color = '#bbf7d0';
+          } else {
+            srvBtn.innerHTML = '<span>⏹ Stop</span>';
+            srvBtn.style.borderColor = 'rgba(239,68,68,0.5)';
+            srvBtn.style.background = 'rgba(127,29,29,0.35)';
+            srvBtn.style.color = '#fecaca';
+          }
+        }
+        const mLbl = document.getElementById('apk-srv-state-lbl');
+        const mBtn = document.getElementById('apk-modal-srv-btn');
+        if (mLbl) {
+          mLbl.style.color = booting ? '#fbbf24' : (stopped ? '#f87171' : '#4ade80');
+          mLbl.textContent = booting
+            ? '● Starting engine…'
+            : (stopped ? '● Stopped (battery/data paused)' : ('● Running' + (port ? ' (port ' + port + ')' : '')));
+        }
+        if (mBtn) {
+          if (stopped) {
+            mBtn.textContent = '▶ Start Server';
+            mBtn.style.borderColor = 'rgba(34,197,94,0.55)';
+            mBtn.style.background = 'rgba(20,83,45,0.45)';
+            mBtn.style.color = '#bbf7d0';
+          } else {
+            mBtn.textContent = '⏹ Stop Server';
+            mBtn.style.borderColor = 'rgba(239,68,68,0.55)';
+            mBtn.style.background = 'rgba(127,29,29,0.4)';
+            mBtn.style.color = '#fecaca';
+          }
+        }
+      }
+
+      window.onTdGenServerState = function (stateStr, port) {
+        _applyServerUiState(stateStr, port);
+        if (stateStr === 'stopped') {
+          try { if (typeof stopInlineChartTickFeed === 'function') stopInlineChartTickFeed(); } catch (_) {}
+          try { if (typeof window.ofStopAll === 'function') window.ofStopAll(); } catch (_) {}
+        } else if (stateStr === 'running') {
+          _refreshStatusUi(false);
+          try { if (typeof fetchBoard === 'function') fetchBoard(); } catch (_) {}
+        }
+      };
+
+      window.toggleApkServerState = function () {
+        const running = (typeof bridge.isServerRunning === 'function') ? bridge.isServerRunning() : !window._tdgenPausedByUser;
+        const msg = document.getElementById('apk-kite-msg');
+        if (running) {
+          window._tdgenPausedByUser = true;
+          _applyServerUiState('stopped', 0);
+          if (msg) { msg.style.color = '#fbbf24'; msg.textContent = 'Stopping local mobile server…'; }
+          try { bridge.stopServer(); } catch (e) { if (msg) msg.textContent = 'Stop error: ' + e.message; }
+        } else {
+          window._tdgenPausedByUser = false;
+          _applyServerUiState('starting', 0);
+          if (msg) { msg.style.color = '#38bdf8'; msg.textContent = 'Starting local mobile server…'; }
+          try { bridge.startServer(); } catch (e) { if (msg) msg.textContent = 'Start error: ' + e.message; }
+        }
+      };
+
+      window.restartApkServer = function () {
+        const msg = document.getElementById('apk-kite-msg');
+        window._tdgenPausedByUser = true;
+        _applyServerUiState('starting', 0);
+        if (msg) { msg.style.color = '#38bdf8'; msg.textContent = 'Restarting local mobile server…'; }
+        try { bridge.stopServer(); } catch (_) {}
+        setTimeout(() => {
+          window._tdgenPausedByUser = false;
+          try { bridge.startServer(); } catch (e) { if (msg) msg.textContent = 'Restart error: ' + e.message; }
+        }, 450);
+      };
+
+      const initiallyRunning = (typeof bridge.isServerRunning === 'function') ? bridge.isServerRunning() : true;
+      _applyServerUiState(initiallyRunning ? 'running' : 'stopped', 5000);
+
+      async function _refreshStatusUi(fillPlaceholders) {
+        const dot = document.getElementById('apk-kite-dot');
+        const statusEl = document.getElementById('apk-kite-status-line');
+        const redirEl = document.getElementById('apk-kite-redirect-hint');
+        try {
+          const d = await fetch('/api/mobile/settings', { credentials: 'include' }).then(r => r.json());
+          const conn = !!d.kite_connected;
+          if (dot) dot.style.background = conn ? '#22c55e' : '#f59e0b';
+          if (statusEl) {
+            statusEl.innerHTML = conn
+              ? '<span style="color:#4ade80;font-weight:700;">● Connected to Kite API</span>'
+              : '<span style="color:#fbbf24;font-weight:700;">● Kite session needed — Save Keys &amp; tap Connect Kite Login</span>';
+          }
+          if (redirEl && d.redirect_url) {
+            redirEl.textContent = 'Redirect URL: ' + d.redirect_url;
+          }
+          if (fillPlaceholders) {
+            const kIn = document.getElementById('apk-kite-key');
+            const sIn = document.getElementById('apk-kite-secret');
+            if (kIn && !kIn.value && d.api_key_loaded) kIn.value = '••••••••';
+            if (sIn && !sIn.value && d.api_secret_loaded) sIn.value = '••••••••';
+          }
+        } catch (err) {
+          if (statusEl) statusEl.textContent = 'Could not read Kite settings status.';
+        }
+      }
+
+      window.openApkKiteSettingsModal = function () {
+        const m = document.getElementById('apk-kite-modal');
+        const msg = document.getElementById('apk-kite-msg');
+        if (msg) msg.textContent = '';
+        if (m) m.style.display = 'flex';
+        _refreshStatusUi(true);
+      };
+
+      window.closeApkKiteSettingsModal = function () {
+        const m = document.getElementById('apk-kite-modal');
+        if (m) m.style.display = 'none';
+      };
+
+      window.saveApkKiteCreds = async function () {
+        const kIn = document.getElementById('apk-kite-key');
+        const sIn = document.getElementById('apk-kite-secret');
+        const msg = document.getElementById('apk-kite-msg');
+        if (msg) { msg.style.color = '#94a3b8'; msg.textContent = 'Saving encrypted credentials…'; }
+        try {
+          const res = await fetch('/api/mobile/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ api_key: kIn ? kIn.value : '', api_secret: sIn ? sIn.value : '' })
+          });
+          const d = await res.json();
+          if (d && d.ok) {
+            if (msg) { msg.style.color = '#4ade80'; msg.textContent = 'Saved cleanly. Tap Connect Kite Login to authenticate.'; }
+            await _refreshStatusUi(false);
+          } else {
+            if (msg) { msg.style.color = '#f87171'; msg.textContent = (d && d.error) || 'Failed to save credentials.'; }
+          }
+        } catch (err) {
+          if (msg) { msg.style.color = '#f87171'; msg.textContent = 'Save error: ' + err.message; }
+        }
+      };
+
+      window.startApkKiteLogin = async function () {
+        const msg = document.getElementById('apk-kite-msg');
+        const kIn = document.getElementById('apk-kite-key');
+        const sIn = document.getElementById('apk-kite-secret');
+        if (msg) { msg.style.color = '#94a3b8'; msg.textContent = 'Opening Zerodha Kite login…'; }
+        try {
+          // Persist any newly typed credentials before requesting login URL
+          if ((kIn && kIn.value && !/^[•*]+$/.test(kIn.value)) || (sIn && sIn.value && !/^[•*]+$/.test(sIn.value))) {
+            await fetch('/api/mobile/settings', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify({ api_key: kIn ? kIn.value : '', api_secret: sIn ? sIn.value : '' })
+            });
+          }
+          const res = await fetch('/kite/login-url', { credentials: 'include' });
+          const d = await res.json();
+          if (res.ok && d && d.url) {
+            window.location.href = d.url;
+          } else {
+            if (msg) { msg.style.color = '#f87171'; msg.textContent = (d && d.error) || 'Save Kite API Key first.'; }
+          }
+        } catch (err) {
+          if (msg) { msg.style.color = '#f87171'; msg.textContent = 'Login error: ' + err.message; }
+        }
+      };
+
+      _refreshStatusUi(false);
+    })();
+  </script>
 </body>
 
 </html>

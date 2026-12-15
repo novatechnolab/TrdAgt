@@ -12,7 +12,7 @@
   <script
     src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-adapter-luxon/1.3.1/chartjs-adapter-luxon.umd.min.js"></script>
   <script src="js/apex-indicators.js?v=20261214j"></script>
-  <script src="js/apex-master-chart.js?v=20261214m"></script>
+  <script src="js/apex-master-chart.js?v=20261215k"></script>
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Syne:wght@600;800&display=swap"
     rel="stylesheet" />
@@ -667,31 +667,30 @@
       transition: color .25s;
     }
 
-    /* Chart OHLC static legend overlay — crisp white style */
+    /* Chart OHLC docked strip — aligned to plot box [xl .. xr], 0px candle overlap */
     #chartLegend {
-      position: absolute;
-      top: 5px;
-      left: 6px;
-      z-index: 20;
+      flex: 0 0 auto;
+      margin: 2px 64px 0 6px;
       display: flex;
       flex-direction: column;
-      gap: 1px;
+      gap: 0;
       pointer-events: none;
-      background: rgba(255, 255, 255, 0.94);
-      padding: 3px 8px;
+      background: rgba(248, 250, 252, 0.96);
+      padding: 2px 7px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--border);
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     }
 
     .cl-row {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 0;
       font-family: 'JetBrains Mono', monospace;
-      font-size: 9.5px;
-      line-height: 1.45;
-      white-space: nowrap;
+      font-size: 9px;
+      line-height: 1.32;
+      white-space: normal;
     }
 
     .cl-lbl {
@@ -1930,12 +1929,14 @@
           <button class="toggle-pill" id="togglePHL">PHL</button>
           <button class="toggle-pill" id="toggleCPR">CPR</button>
           <button class="toggle-pill" id="togglePreBrk">Pre-Brk</button>
+          <button class="toggle-pill" id="togglePCR" title="Toggle Strike-wise Option PCR Levels">PCR</button>
         </div>
         <!-- Separator -->
         <div style="width:1px;height:14px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
         <!-- Manual Drawing Tools -->
         <div class="drawing-tools-panel" style="display:flex;gap:4px;align-items:center;">
-          <button class="toggle-pill" id="toolCursor" title="Select Pointer Tool">🖱 CURSOR</button>
+          <button class="toggle-pill" id="toolCursor" title="Select Pointer / Pan Tool">🖱 CURSOR</button>
+          <button class="toggle-pill" id="toolCrosshair" title="Mobile/Touch Crosshair Scrub Mode">✢ CROSS</button>
           <button class="toggle-pill" id="toolTrendline" title="Draw Manual Trendline (Drag on chart)">✏ LINE</button>
           <button class="toggle-pill" id="toolClearDrawings" title="Clear All Manual Drawings">🗑 CLEAR</button>
         </div>
@@ -1948,30 +1949,43 @@
       </div>
       <!-- PREMIUM MULTI-TAB CHART BAR -->
       <div class="chart-wrap"
-        style="display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; gap: 4px;">
+        style="display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; gap: 2px;">
+        <!-- TradingView-style OHLC + Indicator strip — docked above plot box [xl .. xr], 0px candle overlap -->
+        <div id="chartLegend">
+          <div class="cl-row">
+            <span class="cl-lbl">O</span><span class="cl-val" id="clO">—</span><span
+              class="cl-sep">|</span><span class="cl-lbl">H</span><span class="cl-val" id="clH">—</span><span
+              class="cl-sep">|</span><span class="cl-lbl">L</span><span class="cl-val" id="clL">—</span><span
+              class="cl-sep">|</span><span class="cl-lbl">C</span><span class="cl-val" id="clC">—</span><span
+              class="cl-sep">|</span><span class="cl-lbl">Vol</span><span class="cl-val" id="clVol">—</span><span id="clDeltaWrap" style="display:none;"><span class="cl-sep">|</span><span class="cl-lbl">Δ</span><span class="cl-val" id="clDelta">—</span></span><span
+              class="cl-sep">|</span><span class="cl-lbl" style="width:auto;margin-right:3px;">EMA9</span><span class="cl-val" id="clEma9" style="color:#1d4ed8;">—</span><span
+              class="cl-sep">|</span><span class="cl-lbl" style="width:auto;margin-right:3px;">EMA21</span><span class="cl-val" id="clEma21" style="color:#b91c1c;">—</span><span
+              class="cl-sep">|</span><span class="cl-lbl" style="width:auto;margin-right:3px;">VWAP</span><span class="cl-val" id="clVwap" style="color:#15803d;">—</span>
+            <span id="clScrollHint" style="color:#2962ff;font-weight:700;margin-left:6px;"></span>
+          </div>
+          <div class="cl-row" id="clMetaRow" style="display:none;flex-wrap:wrap;white-space:normal;row-gap:1px;">
+            <span id="clActionRow" style="display:none;align-items:center;flex-wrap:wrap;">
+              <span class="cl-lbl" style="width:auto;margin-right:3px;">RETA</span><span class="cl-val" id="clReta">—</span><span class="cl-sep">|</span>
+              <span class="cl-lbl" style="width:auto;margin-right:3px;">H-ACT</span><span class="cl-val" id="clHAct">—</span>
+            </span>
+            <span class="cl-sep" id="clStrikeSep" style="display:none;">|</span>
+            <span id="clStrikePcrRow" style="display:none;align-items:center;flex-wrap:wrap;">
+              <span class="cl-lbl" style="width:auto;margin-right:3px;">STRIKE</span><span class="cl-val" id="clPcrStrike">—</span><span class="cl-sep">:</span>
+              <span class="cl-val" id="clPcrCe" style="color:#be123c;">—</span><span class="cl-sep">/</span>
+              <span class="cl-val" id="clPcrPe" style="color:#047857;">—</span><span class="cl-sep">·</span>
+              <span class="cl-val" id="clPcrVal">—</span>
+            </span>
+          </div>
+        </div>
         <!-- Main Price Chart Pane (75% height) -->
         <div style="flex: 3; position: relative; min-height: 0;">
           <canvas id="mainChart"></canvas>
-          <!-- TradingView-style OHLC + Indicator legend — top-left, updated on hover -->
-          <div id="chartLegend">
-            <div class="cl-row"><span class="cl-lbl">O</span><span class="cl-val" id="clO">—</span><span
-                class="cl-sep">|</span><span class="cl-lbl">H</span><span class="cl-val" id="clH">—</span><span
-                class="cl-sep">|</span><span class="cl-lbl">L</span><span class="cl-val" id="clL">—</span><span
-                class="cl-sep">|</span><span class="cl-lbl">C</span><span class="cl-val" id="clC">—</span><span
-                class="cl-sep">|</span><span class="cl-lbl">Vol</span><span class="cl-val" id="clVol">—</span><span id="clDeltaWrap" style="display:none;"><span class="cl-sep">|</span><span class="cl-lbl">Δ</span><span class="cl-val" id="clDelta">—</span></span>
-              <span id="clScrollHint" style="color:#2962ff;font-weight:700;margin-left:6px;"></span></div>
-            <div class="cl-row">
-              <span class="cl-lbl" style="width:auto;margin-right:3px;">EMA9</span><span class="cl-val" id="clEma9" style="color:#1d4ed8;">—</span><span class="cl-sep">|</span>
-              <span class="cl-lbl" style="width:auto;margin-right:3px;">EMA21</span><span class="cl-val" id="clEma21" style="color:#b91c1c;">—</span><span class="cl-sep">|</span>
-              <span class="cl-lbl" style="width:auto;margin-right:3px;">VWAP</span><span class="cl-val" id="clVwap" style="color:#15803d;">—</span>
-            </div>
-          </div>
           <div class="crosshair-time" id="crosshairTime"></div>
           <div class="crosshair-price" id="crosshairPrice"></div>
         </div>
         <!-- MACD (12, 26, 9) Collapsible Sub-Pane (Default OFF) -->
-        <div id="macdDivider" style="display: none; height: 1px; background: var(--border); margin: 2px 0;"></div>
-        <div id="macdContainer" style="display: none; flex: 0 0 88px; position: relative; min-height: 88px; max-height: 88px;">
+        <div id="macdDivider" style="display: none; height: 1px; background: var(--border); margin: 1px 0;"></div>
+        <div id="macdContainer" style="display: none; flex: 0 0 78px; position: relative; min-height: 78px; max-height: 78px;">
           <div id="macdLegend"
             style="position: absolute; top: 3px; left: 6px; font-family: 'JetBrains Mono', monospace; font-size: 9.5px; color: #0f172a; background: rgba(255,255,255,0.90); padding: 1px 6px; border-radius: 3px; z-index: 10; font-weight: 700; pointer-events: none;">
             MACD (12,26,9) <span id="macdCurrentValue" style="margin-left:6px;">—</span>
@@ -1979,9 +1993,9 @@
           <canvas id="macdChart"></canvas>
         </div>
         <!-- Horizontal Divider -->
-        <div id="oscillatorDivider" style="display: none; height: 1px; background: var(--border); margin: 2px 0;"></div>
+        <div id="oscillatorDivider" style="display: none; height: 1px; background: var(--border); margin: 1px 0;"></div>
         <!-- Delta & Cumulative Delta Pane -->
-        <div id="oscillatorContainer" style="display: none; flex: 0 0 136px; position: relative; min-height: 136px; max-height: 136px;">
+        <div id="oscillatorContainer" style="display: none; flex: 0 0 116px; position: relative; min-height: 116px; max-height: 116px;">
           <div id="oscillatorLegend"
             style="position: absolute; top: 3px; left: 6px; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #0f172a; background: rgba(255,255,255,0.90); padding: 1px 6px; border-radius: 3px; z-index: 10; font-weight: 700; pointer-events: none;">
             Delta (est.) &amp; Cum. Δ <span id="oscCurrentValue" style="margin-left:6px;">—</span>
@@ -2198,11 +2212,11 @@
         const parsed = saved ? JSON.parse(saved) : null;
         return {
           ema9: true, ema21: true, ema50: true, vwap: true, bb: true, macd: false,
-          adx7: false, di: false, pdh: true, pdl: true, cpr: true, preBrk: true,
+          adx7: false, di: false, pdh: true, pdl: true, cpr: true, preBrk: true, pcr: true,
           ...(parsed || {})
         };
       } catch {
-        return { ema9: true, ema21: true, ema50: true, vwap: true, bb: true, macd: false, adx7: false, di: false, pdh: true, pdl: true, cpr: true, preBrk: true };
+        return { ema9: true, ema21: true, ema50: true, vwap: true, bb: true, macd: false, adx7: false, di: false, pdh: true, pdl: true, cpr: true, preBrk: true, pcr: true };
       }
     }
 
@@ -2223,7 +2237,8 @@
         togglePDH: 'pdh',
         togglePHL: 'pdl',
         toggleCPR: 'cpr',
-        togglePreBrk: 'preBrk'
+        togglePreBrk: 'preBrk',
+        togglePCR: 'pcr'
       };
       Object.entries(toggleMap).forEach(([id, key]) => {
         const el = document.getElementById(id);
@@ -2251,9 +2266,15 @@
       // Set initial cursor active state
       toolCursor.classList.add('active');
 
+      const toolCrosshair = document.getElementById('toolCrosshair');
       toolCursor.addEventListener('click', () => {
         setDrawingTool('cursor');
       });
+      if (toolCrosshair) {
+        toolCrosshair.addEventListener('click', () => {
+          setDrawingTool('crosshair');
+        });
+      }
 
       toolTrendline.addEventListener('click', () => {
         setDrawingTool('trendline');
@@ -2271,8 +2292,10 @@
     function setDrawingTool(toolName) {
       state.activeTool = toolName;
       const toolCursor = document.getElementById('toolCursor');
+      const toolCrosshair = document.getElementById('toolCrosshair');
       const toolTrendline = document.getElementById('toolTrendline');
       if (toolCursor) toolCursor.classList.toggle('active', toolName === 'cursor');
+      if (toolCrosshair) toolCrosshair.classList.toggle('active', toolName === 'crosshair');
       if (toolTrendline) toolTrendline.classList.toggle('active', toolName === 'trendline');
       if (masterChart) masterChart.setTool(toolName);
     }
@@ -2323,7 +2346,7 @@
       }
       state.refreshTimeLeft = state.refreshInterval;
       state.refreshTimer = setInterval(() => {
-        if (state.refreshActive || document.hidden || !isMarketOpen()) return;
+        if (state.refreshActive || _isApexPageHidden() || !isMarketOpen()) return;
 
         state.refreshTimeLeft -= 1000;
         if (state.refreshTimeLeft <= 0) {
@@ -2409,8 +2432,10 @@
         const intelFresh = cachedIntel && (Date.now() - (cachedIntel.fetchedAt || 0) < 60000);
         if (intelFresh) {
           renderHeaderInsights(cachedIntel.mtf, cachedIntel.chainData);
+          _renderOhlcvActionHud(cachedIntel.chainData);
         } else {
           renderHeaderInsights(null, null);
+          _renderOhlcvActionHud(null);
         }
       } else {
         state.candles = [];
@@ -2439,6 +2464,7 @@
         const pbPill = document.getElementById('preBrkScorePill');
         if (pbPill) { pbPill.textContent = '—'; pbPill.className = 'prebrk-score-pill'; }
         renderHeaderInsights(null, null);
+        _renderOhlcvActionHud(null);
       }
 
       // Reset progress countdown on manual tab switch to prevent immediate double-refresh
@@ -2457,6 +2483,7 @@
       const newId = 'tab-' + Date.now();
       state.tabs.push({ id: newId, symbol, tf });
       state.tabData[newId] = { candles: [], candles15: [] };
+      if (state.connected && !_isApexPageHidden()) startTickFeed();
       selectTab(newId);
     }
 
@@ -2795,6 +2822,11 @@
       const fmtVol = v => (!v || v <= 0) ? '—' : v >= 1e7 ? (v / 1e7).toFixed(2) + 'Cr' : v >= 1e5 ? (v / 1e5).toFixed(1) + 'L' : Math.round(v).toLocaleString();
       const cls = d.c >= d.o ? 'bull' : 'bear';
       const el = id => document.getElementById(id);
+      const leg = el('chartLegend');
+      if (leg && d.plotLeft != null && d.plotRightOffset != null) {
+        leg.style.marginLeft = d.plotLeft + 'px';
+        leg.style.marginRight = d.plotRightOffset + 'px';
+      }
       if (el('clO')) el('clO').textContent = fmt(d.o);
       if (el('clH')) { el('clH').textContent = fmt(d.h); el('clH').className = 'cl-val bull'; }
       if (el('clL')) { el('clL').textContent = fmt(d.l); el('clL').className = 'cl-val bear'; }
@@ -2814,6 +2846,66 @@
       if (el('clEma21')) el('clEma21').textContent = fmt(d.ema21);
       if (el('clVwap')) el('clVwap').textContent = d.vwap != null ? fmt(d.vwap) : '—';
       if (el('clScrollHint')) el('clScrollHint').textContent = d.scrolledBars > 0 ? `(scrolled -${d.scrolledBars})` : '';
+
+      const pcrRow = el('clStrikePcrRow');
+      if (pcrRow) {
+        const sp = d.hoverStrikePcr;
+        if (sp && sp.strike != null) {
+          pcrRow.style.display = 'inline-flex';
+          if (el('clPcrStrike')) el('clPcrStrike').textContent = Number(sp.strike).toLocaleString('en-IN');
+          if (el('clPcrCe')) el('clPcrCe').textContent = `CE ${fmtVol(sp.ceOi)}`;
+          if (el('clPcrPe')) el('clPcrPe').textContent = `PE ${fmtVol(sp.peOi)}`;
+          const pv = el('clPcrVal');
+          if (pv) {
+            pv.textContent = `PCR ${Math.min(99.9, sp.pcr).toFixed(2)}`;
+            pv.style.color = sp.pcr >= 1.25 ? '#047857' : sp.pcr <= 0.80 ? '#be123c' : '#475569';
+          }
+        } else {
+          pcrRow.style.display = 'none';
+        }
+      }
+      _syncChartLegendMetaRow();
+    }
+
+    function _syncChartLegendMetaRow() {
+      const meta = document.getElementById('clMetaRow');
+      const act = document.getElementById('clActionRow');
+      const sep = document.getElementById('clStrikeSep');
+      const pcr = document.getElementById('clStrikePcrRow');
+      const hasAct = !!(act && act.style.display !== 'none');
+      const hasPcr = !!(pcr && pcr.style.display !== 'none');
+      if (sep) sep.style.display = (hasAct && hasPcr) ? 'inline' : 'none';
+      if (meta) meta.style.display = (hasAct || hasPcr) ? 'flex' : 'none';
+    }
+
+    function _renderOhlcvActionHud(chainData) {
+      const row = document.getElementById('clActionRow');
+      const retaEl = document.getElementById('clReta');
+      const hActEl = document.getElementById('clHAct');
+      if (!row || !retaEl || !hActEl) return;
+      const reta = (chainData && chainData.retail_action) ? String(chainData.retail_action) : '';
+      const hAct = (chainData && chainData.h_action) ? String(chainData.h_action) : '';
+      if (!reta && !hAct) {
+        row.style.display = 'none';
+        retaEl.textContent = '—';
+        hActEl.textContent = '—';
+        _syncChartLegendMetaRow();
+        return;
+      }
+      const actionCls = (txt) => {
+        if (!txt) return '';
+        if (/CE BUY/i.test(txt)) return 'bull';
+        if (/PE BUY/i.test(txt) || /NO ENTRY|IGNORE/i.test(txt)) return 'bear';
+        return '';
+      };
+      row.style.display = 'inline-flex';
+      retaEl.textContent = reta || '—';
+      retaEl.className = `cl-val ${actionCls(reta)}`;
+      if (!actionCls(reta)) retaEl.style.color = '#b45309'; else retaEl.style.color = '';
+      hActEl.textContent = hAct || '—';
+      hActEl.className = `cl-val ${actionCls(hAct)}`;
+      if (!actionCls(hAct)) hActEl.style.color = hAct ? '#b45309' : '#64748b'; else hActEl.style.color = '';
+      _syncChartLegendMetaRow();
     }
 
     function _handleMacdUpdate({ macd, sig, hist, hasMacd }) {
@@ -3227,9 +3319,12 @@
       }
     }
 
-    async function refreshOptionIntelligence(symbol) {
+    async function refreshOptionIntelligence(symbol, opts = {}) {
       const strip = document.getElementById('headerInsightStrip');
       const cached = state.optionIntelCache[symbol];
+      if (!opts.force && cached?.chainData && (Date.now() - (cached.fetchedAt || 0) < 45000)) {
+        return cached;
+      }
       if (strip && !cached) {
         strip.innerHTML = '<span class="header-chip neutral">MTF <strong>…</strong></span><span class="header-chip neutral">OI FLOW <strong>…</strong></span>';
       }
@@ -3295,6 +3390,7 @@
         state.maxPain = maxPainData;
         state.optionIntelCache[symbol] = { mtf, chainData, maxPainData, fetchedAt: Date.now() };
         renderHeaderInsights(mtf, chainData);
+        _renderOhlcvActionHud(chainData);
 
         // Refresh active chart walls, futures volume, delta & Pre-Breakout once live chain/flow lands
         if (state.chartInputs?.candles?.length) {
@@ -3600,8 +3696,17 @@
         return null;
       }
 
+      const session = getSessionDateRange(symbol, tf);
       if (existingPrefix?.length && !isMarketOpen()) {
-        return existingPrefix;
+        if (isDaily) return existingPrefix;
+        const lastPrefixTs = existingPrefix[existingPrefix.length - 1]?.timestamp || 0;
+        const activeKey = Ind.toIstDateKey(session.sessionDate.getTime());
+        const lastPrefixKey = Ind.toIstDateKey(lastPrefixTs);
+        const istDt = new Date(lastPrefixTs + 5.5 * 3600000);
+        const lastIstMin = istDt.getUTCHours() * 60 + istDt.getUTCMinutes();
+        if (lastPrefixKey > activeKey || (lastPrefixKey === activeKey && lastIstMin >= 15 * 60 + 15)) {
+          return existingPrefix;
+        }
       }
 
       const base = state.proxyUrl.replace(/\/$/, '');
@@ -3635,14 +3740,14 @@
         return existingPrefix;
       }
 
-      const session = getSessionDateRange(symbol, tf);
-      const lookbackDays = opts.lookbackDays || (isDaily ? 180 : (tf === 1 ? 7 : 90));
+      const mobSave = _isApexMobileOrSaveData();
+      const lookbackDays = opts.lookbackDays || (isDaily ? 180 : (tf === 1 ? (mobSave ? 3 : 7) : (mobSave ? 20 : 90)));
       const to = (isMarketOpen() && state.sessionDayOffset === 0) ? new Date() : session.to;
       const from = new Date(to.getTime() - lookbackDays * 24 * 3600000);
       const fmt = d => d.toISOString();
       const dateOnly = d => Ind.toIstDateKey(d.getTime());
       const minCandles = isDaily ? 10 : Math.max(5, Math.floor(375 / tf) - 5);
-      const targetMinSpanDays = opts.lookbackDays ? opts.lookbackDays * 0.4 : (isDaily ? 60 : (tf === 1 ? 3 : 25));
+      const targetMinSpanDays = opts.lookbackDays ? opts.lookbackDays * 0.4 : (isDaily ? 60 : (tf === 1 ? (mobSave ? 1.5 : 3) : (mobSave ? 8 : 25)));
 
       let cachedFallback = null;
       if (!isMarketOpen() || isDaily) {
@@ -3768,6 +3873,17 @@
       }
     }
 
+    const _apexSmcCache = {};
+    const _isEmbedMode = new URLSearchParams(window.location.search).get('embed') === '1';
+    let _embedHidden = false;
+    function _isApexMobileOrSaveData() {
+      return (typeof window !== 'undefined' && window.innerWidth <= 767)
+        || !!(typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData);
+    }
+    function _isApexPageHidden() {
+      return document.hidden || _embedHidden;
+    }
+
     async function _computeEvalSnapshot(symbol, tf, candles, candles15, ivMap = null, detector = null) {
       if (!candles || !candles.length) return null;
       const isDaily = tf === 'day';
@@ -3776,9 +3892,20 @@
       const rsi = calcRSI(closes, 14), macd = calcMACD(closes), adxDi = calcADXDI(candles, 7);
       const bb = calcBollingerBands(closes, 20, 2);
 
-      const obs = detectOrderBlocks(candles), fvgs = detectFVGs(candles);
-      const choch = detectCHoCH(candles), bos = detectBOS(candles);
-      const chochEvts = detectCHoCHEvents(candles), bosEvts = detectBOSEvents(candles);
+      // Reuse heavy full-history SMC scan when closed bars (0 .. N-2) have not changed
+      const prevBar = candles.length >= 2 ? candles[candles.length - 2] : candles[0];
+      const smcKey = `${symbol}:${tf}:${candles.length}:${candles[0].timestamp}:${prevBar ? prevBar.close : 0}`;
+      const hit = _apexSmcCache[`${symbol}:${tf}`];
+      let obs, fvgs, choch, bos, chochEvts, bosEvts;
+      if (hit && hit.key === smcKey && candles.length >= 2) {
+        obs = hit.obs; fvgs = hit.fvgs; choch = hit.choch; bos = hit.bos;
+        chochEvts = hit.chochEvts; bosEvts = hit.bosEvts;
+      } else {
+        obs = detectOrderBlocks(candles); fvgs = detectFVGs(candles);
+        choch = detectCHoCH(candles); bos = detectBOS(candles);
+        chochEvts = detectCHoCHEvents(candles); bosEvts = detectBOSEvents(candles);
+        _apexSmcCache[`${symbol}:${tf}`] = { key: smcKey, obs, fvgs, choch, bos, chochEvts, bosEvts };
+      }
       const volSpike = isVolSpike(candles);
       const htf = ((tf === 1 || tf === 5) && candles15?.length) ? htfBias(candles15) : 'neutral';
       const bias = scoreSignal(candles, ema21, ema50, vwap, rsi, macd, bos, choch, htf, volSpike, {
@@ -3926,11 +4053,12 @@
     const backgroundSignalTimers = {};
 
     function scheduleBackgroundSignalCheck(tab) {
-      if (!tab || tab.id === state.activeTabId) return;
+      if (!tab || tab.id === state.activeTabId || _isEmbedMode || _isApexPageHidden() || _isApexMobileOrSaveData()) return;
       clearTimeout(backgroundSignalTimers[tab.id]);
       backgroundSignalTimers[tab.id] = setTimeout(() => {
+        if (_isApexPageHidden()) return;
         evaluateBackgroundTabSignal(tab).catch(e => console.warn('[BG SIGNAL] Failed:', e.message));
-      }, 1500);
+      }, 6000);
     }
 
     async function evaluateBackgroundTabSignal(tab) {
@@ -3951,10 +4079,10 @@
 
     let _activeTickTimer = null;
     function scheduleActiveTickRecompute() {
-      if (_activeTickTimer) return;
+      if (_activeTickTimer || _isApexPageHidden()) return;
       _activeTickTimer = setTimeout(async () => {
         _activeTickTimer = null;
-        if (!state.candles?.length) return;
+        if (!state.candles?.length || _isApexPageHidden()) return;
         const evalRes = await _recomputeActivePanels(
           state.symbol, state.tf, state.candles, state.candles15, state.liveQuote, { skipChartRender: true }
         );
@@ -3962,7 +4090,7 @@
           fireAlert(state.symbol, evalRes.bias.direction);
           fireOptionSignalAlert(state.symbol, state.candles, evalRes.optSignals);
         }
-      }, 1000);
+      }, 2500);
     }
 
     // ============================================================
@@ -3971,10 +4099,50 @@
     let sseSource = null;
     let sseReconnectTimer = null;
     let sseReconnectDelay = 5000;
+    let _activeSseTokenKey = '';
+
+    function stopTickFeed() {
+      if (sseReconnectTimer) {
+        clearTimeout(sseReconnectTimer);
+        sseReconnectTimer = null;
+      }
+      if (sseSource) {
+        try { sseSource.close(); } catch (_) {}
+        sseSource = null;
+      }
+      _activeSseTokenKey = '';
+      if (_activeTickTimer) {
+        clearTimeout(_activeTickTimer);
+        _activeTickTimer = null;
+      }
+      Object.keys(backgroundSignalTimers).forEach(k => {
+        clearTimeout(backgroundSignalTimers[k]);
+        delete backgroundSignalTimers[k];
+      });
+    }
+
+    function _getOpenTabTokens() {
+      const syms = new Set((state.tabs || []).map(t => t.symbol).filter(Boolean));
+      if (state.symbol) syms.add(state.symbol);
+      const out = [];
+      syms.forEach(s => {
+        const tok = parseInt(INSTRUMENTS[s]?.token, 10);
+        if (tok > 0 && !out.includes(tok)) out.push(tok);
+      });
+      return out;
+    }
 
     function startTickFeed() {
+      if (_isApexPageHidden()) {
+        stopTickFeed();
+        return;
+      }
+      const tokens = _getOpenTabTokens();
+      if (!tokens.length) return;
+      const nextKey = tokens.slice().sort((a, b) => a - b).join(',');
+      if (sseSource && _activeSseTokenKey === nextKey) return;
       if (sseSource) sseSource.close();
-      const tokens = Object.values(INSTRUMENTS).map(i => parseInt(i.token));
+      _activeSseTokenKey = nextKey;
       fetch(`${state.proxyUrl}/kite/ws/start`, {
         method: 'POST', credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -4057,12 +4225,29 @@
         }
         if (sseReconnectTimer) clearTimeout(sseReconnectTimer);
         sseReconnectTimer = setTimeout(() => {
+          if (_isApexPageHidden()) return;
           console.warn(`[SSE] Connection dropped. Reconnecting in ${sseReconnectDelay}ms (exponential backoff)...`);
+          _activeSseTokenKey = '';
           startTickFeed();
           sseReconnectDelay = Math.min(60000, sseReconnectDelay * 2);
         }, sseReconnectDelay);
       };
     }
+
+    function _syncApexPageVisibility() {
+      if (_isApexPageHidden()) {
+        stopTickFeed();
+      } else if (state.connected) {
+        startTickFeed();
+      }
+    }
+    document.addEventListener('visibilitychange', _syncApexPageVisibility);
+    window.addEventListener('message', (e) => {
+      if (e?.data?.type === 'ts_embed_visibility') {
+        _embedHidden = !e.data.visible;
+        _syncApexPageVisibility();
+      }
+    });
 
     // ============================================================
     // INSTRUMENT MANAGEMENT
@@ -4210,7 +4395,7 @@
       if (state.macroUpdateTimer) clearInterval(state.macroUpdateTimer);
       fetchGlobalQuotes();
       state.macroUpdateTimer = setInterval(() => {
-        if (isMarketOpen() && !document.hidden) fetchGlobalQuotes();
+        if (isMarketOpen() && !_isApexPageHidden()) fetchGlobalQuotes();
       }, 30000);
     }
 

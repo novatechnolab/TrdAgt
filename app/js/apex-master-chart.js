@@ -20,6 +20,51 @@
     return typeof ts === 'number' ? ts : (typeof ts === 'string' ? Date.parse(ts) : 0);
   }
 
+  function _calcStrikePcr(entry) {
+    if (!entry) return null;
+    const pe = Number(entry.peOi ?? entry.pe?.oi ?? 0);
+    const ce = Number(entry.ceOi ?? entry.ce?.oi ?? 0);
+    if (!Number.isFinite(pe) || !Number.isFinite(ce) || ce <= 0) return null;
+    return pe / ce;
+  }
+
+  function _formatStrikeLabel(strike) {
+    return Number.isInteger(strike) ? String(strike) : String(Number(strike.toFixed(2)));
+  }
+
+  function _formatOiCompact(n) {
+    const v = Number(n || 0);
+    if (!Number.isFinite(v) || v <= 0) return '0';
+    if (v >= 1e7) return `${Number((v / 1e7).toFixed(2))}Cr`;
+    if (v >= 1e5) return `${Number((v / 1e5).toFixed(1))}L`;
+    if (v >= 1e3) return `${Number((v / 1e3).toFixed(1))}K`;
+    return String(Math.round(v));
+  }
+
+  function _findNearestStrikeInfo(ivMap, targetPrice) {
+    if (!ivMap || !Number.isFinite(targetPrice)) return null;
+    let best = null;
+    let bestDist = Infinity;
+    for (const rawKey of Object.keys(ivMap)) {
+      const strikeNum = Number(rawKey);
+      if (!Number.isFinite(strikeNum) || strikeNum <= 0) continue;
+      const entry = ivMap[rawKey];
+      const pcr = _calcStrikePcr(entry);
+      if (pcr == null) continue;
+      const dist = Math.abs(strikeNum - targetPrice);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = {
+          strike: strikeNum,
+          ceOi: Number(entry.ceOi ?? entry.ce?.oi ?? 0),
+          peOi: Number(entry.peOi ?? entry.pe?.oi ?? 0),
+          pcr,
+        };
+      }
+    }
+    return best;
+  }
+
   function _computeNiceStep(minVal, maxVal, targetTicks = 8) {
     const rawRange = Math.max((maxVal || 0) - (minVal || 0), 0.01);
     const roughStep = rawRange / Math.max(targetTicks, 2);
@@ -81,11 +126,12 @@
       ctx.setLineDash([]);
 
       const price = y.getValueForPixel(py);
+      const isCompactAxis = chart.width <= 540 || (typeof window !== 'undefined' && window.innerWidth <= 767);
       if (price != null && Number.isFinite(price)) {
         const yStep = chart.options?.scales?.y?.ticks?.stepSize || 1;
         const tag = _formatAxisPrice(price, yStep < 1 ? 0.5 : 0.5);
-        ctx.font = 'bold 9px JetBrains Mono';
-        const tw = Math.max((y.right - xr) - 2, ctx.measureText(tag).width + 10);
+        ctx.font = isCompactAxis ? 'bold 8px JetBrains Mono' : 'bold 9px JetBrains Mono';
+        const tw = Math.min(Math.max((y.right - xr) - 2, ctx.measureText(tag).width + (isCompactAxis ? 6 : 10)), Math.max(24, chart.width - xr - 2));
         const th = 16;
         ctx.fillStyle = '#2962ff';
         ctx.beginPath();
@@ -95,7 +141,7 @@
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText(tag, xr + 6, py);
+        ctx.fillText(tag, xr + (isCompactAxis ? 4 : 6), py);
       }
 
       const rawIdx = x.getValueForPixel(px);
@@ -231,7 +277,9 @@
 
         if (!wall.isOI) return;
 
-        const labelText = `${side} WALL ${strike}`;
+        const pcrVal = (st.pcr !== false && ivMap) ? _calcStrikePcr(ivMap[strike] || ivMap[String(strike)]) : null;
+        const pcrSuffix = pcrVal != null ? ` · PCR ${Math.min(99.9, pcrVal).toFixed(2)}` : '';
+        const labelText = `${side} WALL ${strike}${pcrSuffix}`;
         ctx.fillStyle = isCE ? 'rgba(255, 61, 87, 0.70)' : 'rgba(0, 180, 95, 0.75)';
         ctx.font = 'bold 10px JetBrains Mono';
         ctx.textAlign = 'left';
@@ -305,7 +353,11 @@
             ctx.font = 'bold 10px JetBrains Mono';
             ctx.textAlign = 'right';
             ctx.fillText(
-              fw.type === 'ce_flip' ? `FLIPPED SUPPORT ← CE ${fw.strike}` : `FLIPPED RESISTANCE ← PE ${fw.strike}`,
+              (() => {
+                const fPcr = (st.pcr !== false && ivMap) ? _calcStrikePcr(ivMap[fw.strike] || ivMap[String(fw.strike)]) : null;
+                const sfx = fPcr != null ? ` · PCR ${Math.min(99.9, fPcr).toFixed(2)}` : '';
+                return (fw.type === 'ce_flip' ? `FLIPPED SUPPORT ← CE ${fw.strike}` : `FLIPPED RESISTANCE ← PE ${fw.strike}`) + sfx;
+              })(),
               xr - 10, yFw - 4
             );
           }
@@ -468,16 +520,66 @@
           }
         }
       }
+
+      if (st.pcr !== false && !isDaily && ivMap) {
+        const strikeItems = [];
+        let maxSingleOi = 1;
+        for (const rawKey of Object.keys(ivMap)) {
+          const strikeNum = Number(rawKey);
+          if (!Number.isFinite(strikeNum) || strikeNum <= 0) continue;
+          const pcr = _calcStrikePcr(ivMap[rawKey]);
+          if (pcr == null) continue;
+          const ceOi = Number(ivMap[rawKey].ceOi || ivMap[rawKey].ce?.oi || 0);
+          const peOi = Number(ivMap[rawKey].peOi || ivMap[rawKey].pe?.oi || 0);
+          if (ceOi > maxSingleOi) maxSingleOi = ceOi;
+          if (peOi > maxSingleOi) maxSingleOi = peOi;
+          const py = y.getPixelForValue(strikeNum);
+          if (py < yt + 8 || py > yb - 8) continue;
+          strikeItems.push({ strike: strikeNum, pcr, ceOi, peOi, py });
+        }
+        if (strikeItems.length) {
+          const ch = master._crosshair;
+          const refPrice = (ch?.visible && ch.py >= yt && ch.py <= yb) ? y.getValueForPixel(ch.py) : lastClose;
+          const hotStrike = Number.isFinite(refPrice)
+            ? (_findNearestStrikeInfo(ivMap, refPrice)?.strike ?? null)
+            : null;
+          const maxBarLen = Math.min(68, Math.max(24, (xr - xl) * 0.13));
+          const barH = 4;
+          strikeItems.forEach(item => {
+            const isHot = hotStrike != null && item.strike === hotStrike;
+            const ceLen = Math.max(4, (item.ceOi / maxSingleOi) * maxBarLen);
+            const peLen = Math.max(4, (item.peOi / maxSingleOi) * maxBarLen);
+
+            ctx.strokeStyle = isHot ? 'rgba(37, 99, 235, 0.30)' : 'rgba(148, 163, 184, 0.14)';
+            ctx.lineWidth = isHot ? 1 : 0.7;
+            ctx.setLineDash([2, 5]);
+            ctx.beginPath();
+            ctx.moveTo(xl, item.py);
+            ctx.lineTo(xr, item.py);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // CE depth bar just above strike line (4px tall, translucent rose)
+            ctx.fillStyle = isHot ? 'rgba(244, 63, 94, 0.58)' : 'rgba(244, 63, 94, 0.32)';
+            ctx.fillRect(xr - ceLen, item.py - barH - 0.5, ceLen, barH);
+
+            // PE depth bar just below strike line (4px tall, translucent emerald)
+            ctx.fillStyle = isHot ? 'rgba(16, 185, 129, 0.62)' : 'rgba(16, 185, 129, 0.34)';
+            ctx.fillRect(xr - peLen, item.py + 0.5, peLen, barH);
+          });
+        }
+      }
       ctx.restore();
 
+      const isCompactAxis = chart.width <= 540 || (typeof window !== 'undefined' && window.innerWidth <= 767);
       // Current LTP Pill on right price column (unclipped)
       if (lastClose != null && Number.isFinite(lastClose)) {
         const ltpY = y.getPixelForValue(lastClose);
         if (ltpY >= yt && ltpY <= yb) {
           ctx.save();
           const ltpText = _formatAxisPrice(lastClose, 0.5);
-          ctx.font = 'bold 9px JetBrains Mono';
-          const pillW = Math.max((y.right - xr) - 2, ctx.measureText(ltpText).width + 10);
+          ctx.font = isCompactAxis ? 'bold 8px JetBrains Mono' : 'bold 9px JetBrains Mono';
+          const pillW = Math.min(Math.max((y.right - xr) - 2, ctx.measureText(ltpText).width + (isCompactAxis ? 6 : 10)), Math.max(24, chart.width - xr - 2));
           const pillH = 16;
           ctx.fillStyle = (lastOpen != null && lastClose < lastOpen) ? '#f23645' : '#089981';
           ctx.beginPath();
@@ -487,18 +589,18 @@
           ctx.fillStyle = '#ffffff';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
-          ctx.fillText(ltpText, xr + 6, ltpY);
+          ctx.fillText(ltpText, xr + (isCompactAxis ? 4 : 6), ltpY);
           ctx.restore();
         }
       }
 
       // Phase 2: Right-Margin Level Badges beside the equal-step price column (name-only, collision-resolved)
       ctx.save();
-      ctx.font = 'bold 8.5px JetBrains Mono';
+      ctx.font = isCompactAxis ? 'bold 7.5px JetBrains Mono' : 'bold 8px JetBrains Mono';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      const LH = 16;
-      const axisX = y.right + 6;
+      const LH = isCompactAxis ? 14 : 15;
+      const axisX = y.right + (isCompactAxis ? 2 : 3);
       const labels = [];
 
       const pushBadge = (val, text, fillColor, strokeColor, pinIfOutside = false) => {
@@ -574,9 +676,10 @@
 
       labels.forEach(lb => {
         if (lb.y < yt || lb.y > yb) return;
-        const tw = ctx.measureText(lb.text).width + 8;
-        const lx = Math.min(axisX, chart.width - tw - 4);
+        const tw = ctx.measureText(lb.text).width + (isCompactAxis ? 4 : 6);
+        const lx = Math.min(axisX, chart.width - tw - 2);
         const ly = lb.y;
+        const bh = isCompactAxis ? 12 : 14;
         if (!lb.offscreen && Math.abs(ly - lb.rawY) > 2 && lx > y.right + 2) {
           ctx.strokeStyle = lb.fillColor;
           ctx.lineWidth = 0.8;
@@ -589,15 +692,15 @@
         }
         ctx.fillStyle = lb.fillColor;
         ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(lx, ly - 7, tw, 14, 3); else ctx.rect(lx, ly - 7, tw, 14);
+        if (ctx.roundRect) ctx.roundRect(lx, ly - bh / 2, tw, bh, 3); else ctx.rect(lx, ly - bh / 2, tw, bh);
         ctx.fill();
         ctx.strokeStyle = lb.strokeColor;
         ctx.lineWidth = 0.8;
         ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(lx + 0.5, ly - 6.5, tw - 1, 13, 3); else ctx.rect(lx + 0.5, ly - 6.5, tw - 1, 13);
+        if (ctx.roundRect) ctx.roundRect(lx + 0.5, ly - bh / 2 + 0.5, tw - 1, bh - 1, 3); else ctx.rect(lx + 0.5, ly - bh / 2 + 0.5, tw - 1, bh - 1);
         ctx.stroke();
         ctx.fillStyle = lb.textColor;
-        ctx.fillText(lb.text, lx + 4, ly + 0.5);
+        ctx.fillText(lb.text, lx + (isCompactAxis ? 2.5 : 4), ly + 0.5);
       });
 
       if (st.structure !== false) {
@@ -823,6 +926,15 @@
       this._isDrawing = false;
       this._activeDrawing = null;
       this._rafPending = false;
+      this._chRafPending = false;
+      this._touchCrosshairDrag = false;
+      this._longPressTimer = null;
+      this._tStartX = 0;
+      this._tStartY = 0;
+      this._tStartTs = 0;
+      this._tMoved = false;
+      this._userZoomed = false;
+      this._pinchZooming = false;
       this._listeners = [];
 
       this._initCharts();
@@ -860,7 +972,7 @@
       return timeStr;
     }
 
-    _clampAndFitViewport() {
+    _clampViewportX() {
       if (!this.chart?.scales?.x) return;
       const minBound = this.indexMin;
       const maxBound = this.indexMax;
@@ -874,6 +986,11 @@
       if (curMax > maxBound) { curMax = maxBound; curMin = Math.max(minBound, curMax - span); }
       this.chart.options.scales.x.min = curMin;
       this.chart.options.scales.x.max = curMax;
+    }
+
+    _clampAndFitViewport() {
+      if (!this.chart?.scales?.x) return;
+      this._clampViewportX();
       this._fitYToVisibleRange();
     }
 
@@ -1413,9 +1530,38 @@
       ctx.restore();
     }
 
+    _isNarrowMobile() {
+      const w = this.canvas?.clientWidth || this.canvas?.parentElement?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1024);
+      return (typeof window !== 'undefined' && window.innerWidth <= 767) || (w > 0 && w <= 540);
+    }
+
+    _applyResponsiveChartLayout() {
+      if (!this.chart?.options) return false;
+      const narrow = this._isNarrowMobile();
+      const targetPadR = narrow ? 26 : 36;
+      const targetPadL = narrow ? 2 : 4;
+      const targetTickPad = narrow ? 2 : 4;
+      const targetTickSize = narrow ? 8 : 9;
+      let changed = false;
+      const pad = this.chart.options.layout?.padding;
+      if (pad && (pad.right !== targetPadR || pad.left !== targetPadL)) {
+        pad.right = targetPadR;
+        pad.left = targetPadL;
+        changed = true;
+      }
+      const yTicks = this.chart.options.scales?.y?.ticks;
+      if (yTicks && (yTicks.padding !== targetTickPad || yTicks.font?.size !== targetTickSize)) {
+        yTicks.padding = targetTickPad;
+        if (yTicks.font) yTicks.font.size = targetTickSize;
+        changed = true;
+      }
+      return changed;
+    }
+
     _initCharts() {
       const self = this;
       const ctx = this.canvas.getContext('2d');
+      const initNarrow = this._isNarrowMobile();
       this.chart = new root.Chart(ctx, {
         type: 'candlestick',
         data: { datasets: [] },
@@ -1423,8 +1569,20 @@
           responsive: true,
           maintainAspectRatio: false,
           animation: false,
-          onResize: () => { self._syncOscillatorViewport(); },
-          layout: { padding: { left: 4, right: 54, top: 6, bottom: 4 } },
+          onResize: () => {
+            if (self._applyResponsiveChartLayout()) {
+              self.chart.update('none');
+            }
+            self._syncOscillatorViewport();
+            if (typeof requestAnimationFrame === 'function') {
+              requestAnimationFrame(() => {
+                if (!self.chart) return;
+                if (self._crosshair?.visible) self._emitLegendAtPixel(self._crosshair.px);
+                else self.emitLatestLegend();
+              });
+            }
+          },
+          layout: { padding: { left: initNarrow ? 2 : 4, right: initNarrow ? 26 : 36, top: 6, bottom: 4 } },
           interaction: { mode: 'index', intersect: false },
           plugins: {
             legend: { display: false },
@@ -1438,12 +1596,22 @@
                 wheel: { enabled: true, speed: 0.08 },
                 pinch: { enabled: false }, // Handled directly for 2-finger pinch + 1-finger pan
                 mode: 'x',
-                onZoomComplete: ({ chart }) => {
+                onZoom: ({ chart }) => {
+                  self._userZoomed = true;
                   self.chart.options.scales.x.min = chart.scales.x.min;
                   self.chart.options.scales.x.max = chart.scales.x.max;
-                  self._clampAndFitViewport();
+                  self._clampViewportX();
+                  self._syncOscillatorViewport();
+                },
+                onZoomComplete: ({ chart }) => {
+                  self._userZoomed = true;
+                  self.chart.options.scales.x.min = chart.scales.x.min;
+                  self.chart.options.scales.x.max = chart.scales.x.max;
+                  self._clampViewportX();
                   self.chart.update('none');
                   self._syncOscillatorViewport();
+                  if (self._crosshair?.visible) self._emitLegendAtPixel(self._crosshair.px);
+                  else self.emitLatestLegend();
                 }
               }
             }
@@ -1469,8 +1637,8 @@
               grid: { color: self.gridColor, drawBorder: false, drawTicks: false },
               ticks: {
                 color: self.tickColor,
-                font: { family: 'JetBrains Mono', size: 9, weight: '500' },
-                padding: 8,
+                font: { family: 'JetBrains Mono', size: initNarrow ? 8 : 9, weight: '500' },
+                padding: initNarrow ? 2 : 4,
                 autoSkip: false,
                 maxTicksLimit: 16,
                 callback: (val) => _formatAxisPrice(val, self.chart?.options?.scales?.y?.ticks?.stepSize)
@@ -1517,9 +1685,30 @@
       requestAnimationFrame(() => {
         this._panRafPending = false;
         if (!this.chart) return;
-        this._clampAndFitViewport();
+        const lockY = this._pinchZooming || (this._userZoomed && this.chart.options.scales.y?.min != null);
+        if (lockY) {
+          this._clampViewportX();
+          // Keep user's Y/strike positions locked unless panning moves candles completely outside Y bounds
+          if (!this._pinchZooming) {
+            const candles = this._overlay?.candles || [];
+            const sIdx = Math.max(0, Math.floor(this.chart.options.scales.x.min ?? 0));
+            const eIdx = Math.min(candles.length - 1, Math.ceil(this.chart.options.scales.x.max ?? (candles.length - 1)));
+            let cMin = Infinity, cMax = -Infinity;
+            for (let i = sIdx; i <= eIdx; i++) {
+              const h = parseFloat(candles[i]?.high), l = parseFloat(candles[i]?.low);
+              if (!isNaN(h) && h > cMax) cMax = h;
+              if (!isNaN(l) && l < cMin) cMin = l;
+            }
+            const curYMin = this.chart.options.scales.y.min, curYMax = this.chart.options.scales.y.max;
+            if (cMin > curYMax || cMax < curYMin) this._fitYToVisibleRange();
+          }
+        } else {
+          this._clampAndFitViewport();
+        }
         this.chart.update('none');
         this._syncOscillatorViewport();
+        if (this._crosshair?.visible) this._emitLegendAtPixel(this._crosshair.px);
+        else this.emitLatestLegend();
       });
     }
 
@@ -1599,16 +1788,64 @@
       this._listen(cvs, 'contextmenu', e => e.preventDefault());
       this._listen(cvs, 'dblclick', () => this.resetZoom());
 
-      // Touch 1-finger drag pan + 2-finger pinch zoom
+      const _applyTouchCrosshair = (clientX, clientY, yOffsetPx = -26) => {
+        if (!this.chart?.scales?.x || !this.chart?.scales?.y) return;
+        const rect = cvs.getBoundingClientRect();
+        const xScale = this.chart.scales.x, yScale = this.chart.scales.y;
+        const px = Math.max(xScale.left, Math.min(xScale.right, clientX - rect.left));
+        const py = Math.max(yScale.top, Math.min(yScale.bottom, (clientY - rect.top) + yOffsetPx));
+        this._crosshair = { visible: true, px, py };
+        this._emitLegendAtPixel(px);
+        if (!this._chRafPending) {
+          this._chRafPending = true;
+          requestAnimationFrame(() => {
+            this._chRafPending = false;
+            if (!this.chart) return;
+            this.chart.render();
+            if (this._macdPaneVisible) this._drawMacdPane();
+            if (this._deltaPaneVisible) this._drawDeltaPane();
+          });
+        }
+      };
+
+      const _clearLongPress = () => {
+        if (this._longPressTimer) { clearTimeout(this._longPressTimer); this._longPressTimer = null; }
+      };
+
+      // Touch gestures:
+      //  - crosshair tool: 1-finger slides crosshair directly across chart + sub-panes
+      //  - cursor tool: tap toggles crosshair + selects Footprint candle; 220ms hold slides crosshair; drag pans
       this._listen(cvs, 'touchstart', (e) => {
         if (!this.chart) return;
+        _clearLongPress();
         if (e.touches.length === 1) {
-          this._rcDrag = true;
-          this._rcStartX = e.touches[0].clientX;
-          this._rcStartMin = this.chart.scales.x.min;
-          this._rcStartMax = this.chart.scales.x.max;
+          const t = e.touches[0];
+          this._tStartX = t.clientX;
+          this._tStartY = t.clientY;
+          this._tStartTs = Date.now();
+          this._tMoved = false;
+          if (this.activeTool === 'crosshair') {
+            this._touchCrosshairDrag = true;
+            this._rcDrag = false;
+            _applyTouchCrosshair(t.clientX, t.clientY, -26);
+          } else {
+            this._touchCrosshairDrag = false;
+            this._rcDrag = true;
+            this._rcStartX = t.clientX;
+            this._rcStartMin = this.chart.scales.x.min;
+            this._rcStartMax = this.chart.scales.x.max;
+            this._longPressTimer = setTimeout(() => {
+              this._longPressTimer = null;
+              if (!this._tMoved && this.chart) {
+                this._rcDrag = false;
+                this._touchCrosshairDrag = true;
+                _applyTouchCrosshair(this._tStartX, this._tStartY, -26);
+              }
+            }, 220);
+          }
         } else if (e.touches.length >= 2) {
           this._rcDrag = false;
+          this._touchCrosshairDrag = false;
           this._touchPinchDist = Math.hypot(
             e.touches[0].clientX - e.touches[1].clientX,
             e.touches[0].clientY - e.touches[1].clientY
@@ -1621,15 +1858,25 @@
       this._listen(cvs, 'touchmove', (e) => {
         if (!this.chart) return;
         if (e.cancelable) e.preventDefault();
-        if (e.touches.length === 1 && this._rcDrag) {
-          const plotW = this.chart.scales.x.right - this.chart.scales.x.left;
-          if (!plotW) return;
-          const range = this._rcStartMax - this._rcStartMin;
-          const dxBars = -((e.touches[0].clientX - this._rcStartX) / plotW) * range;
-          this.chart.options.scales.x.min = this._rcStartMin + dxBars;
-          this.chart.options.scales.x.max = this._rcStartMax + dxBars;
-          this._schedulePanRender();
+        if (e.touches.length === 1) {
+          const t = e.touches[0];
+          if (Math.hypot(t.clientX - this._tStartX, t.clientY - this._tStartY) > 6) {
+            this._tMoved = true;
+            _clearLongPress();
+          }
+          if (this._touchCrosshairDrag || this.activeTool === 'crosshair') {
+            _applyTouchCrosshair(t.clientX, t.clientY, -26);
+          } else if (this._rcDrag) {
+            const plotW = this.chart.scales.x.right - this.chart.scales.x.left;
+            if (!plotW) return;
+            const range = this._rcStartMax - this._rcStartMin;
+            const dxBars = -((t.clientX - this._rcStartX) / plotW) * range;
+            this.chart.options.scales.x.min = this._rcStartMin + dxBars;
+            this.chart.options.scales.x.max = this._rcStartMax + dxBars;
+            this._schedulePanRender();
+          }
         } else if (e.touches.length >= 2 && this._touchPinchDist > 10) {
+          _clearLongPress();
           const dist = Math.hypot(
             e.touches[0].clientX - e.touches[1].clientX,
             e.touches[0].clientY - e.touches[1].clientY
@@ -1638,6 +1885,8 @@
             const scale = this._touchPinchDist / dist;
             const mid = (this._touchPinchMin + this._touchPinchMax) / 2;
             const span = Math.max(10, (this._touchPinchMax - this._touchPinchMin) * scale);
+            this._userZoomed = true;
+            this._pinchZooming = true;
             this.chart.options.scales.x.min = mid - span / 2;
             this.chart.options.scales.x.max = mid + span / 2;
             this._schedulePanRender();
@@ -1645,7 +1894,77 @@
         }
       }, { passive: false });
 
-      this._listen(cvs, 'touchend', () => { this._rcDrag = false; this._touchPinchDist = 0; });
+      this._listen(cvs, 'touchend', (e) => {
+        _clearLongPress();
+        if (!this._tMoved && !this._touchCrosshairDrag && this.chart) {
+          const rect = cvs.getBoundingClientRect();
+          const xScale = this.chart.scales?.x, yScale = this.chart.scales?.y;
+          const px = Math.max(xScale?.left || 0, Math.min(xScale?.right || 0, this._tStartX - rect.left));
+          const py = Math.max(yScale?.top || 0, Math.min(yScale?.bottom || 0, this._tStartY - rect.top));
+          const sameSpot = this._crosshair.visible && Math.abs(this._crosshair.px - px) < 10;
+          if (sameSpot) {
+            this._crosshair = { visible: false, px: 0, py: 0 };
+            this.emitLatestLegend();
+          } else {
+            this._crosshair = { visible: true, px, py };
+            this._emitLegendAtPixel(px);
+            const candles = this._overlay?.candles || [];
+            if (xScale && candles.length && this.onCandleClick) {
+              const idx = Math.max(0, Math.min(candles.length - 1, Math.round(xScale.getValueForPixel(px))));
+              const candle = candles[idx];
+              if (candle) this.onCandleClick({ idx, candle, timestamp: candle.timestamp });
+            }
+          }
+          this.chart.render();
+          if (this._macdPaneVisible) this._drawMacdPane();
+          if (this._deltaPaneVisible) this._drawDeltaPane();
+        }
+        this._rcDrag = false;
+        this._touchCrosshairDrag = false;
+        this._touchPinchDist = 0;
+        this._pinchZooming = false;
+        if (e.touches && e.touches.length === 0) this._tMoved = false;
+      });
+
+      this._listen(cvs, 'touchcancel', () => {
+        _clearLongPress();
+        this._rcDrag = false;
+        this._touchCrosshairDrag = false;
+        this._touchPinchDist = 0;
+      });
+
+      // Allow horizontal crosshair scrubbing directly on MACD and Delta/Cum. Delta sub-panes
+      [this.macdCanvas, this.oscillatorCanvas].forEach(subCvs => {
+        if (!subCvs) return;
+        const _subScrub = (clientX) => {
+          const xScale = this.chart?.scales?.x, yScale = this.chart?.scales?.y;
+          if (!xScale || !yScale) return;
+          const rect = subCvs.getBoundingClientRect();
+          const px = Math.max(xScale.left, Math.min(xScale.right, clientX - rect.left));
+          const py = Math.round((yScale.top + yScale.bottom) / 2);
+          this._crosshair = { visible: true, px, py };
+          this._emitLegendAtPixel(px);
+          if (!this._chRafPending) {
+            this._chRafPending = true;
+            requestAnimationFrame(() => {
+              this._chRafPending = false;
+              if (!this.chart) return;
+              this.chart.render();
+              if (this._macdPaneVisible) this._drawMacdPane();
+              if (this._deltaPaneVisible) this._drawDeltaPane();
+            });
+          }
+        };
+        this._listen(subCvs, 'touchstart', (e) => {
+          if (e.touches.length === 1) _subScrub(e.touches[0].clientX);
+        }, { passive: true });
+        this._listen(subCvs, 'touchmove', (e) => {
+          if (e.touches.length === 1) {
+            if (e.cancelable) e.preventDefault();
+            _subScrub(e.touches[0].clientX);
+          }
+        }, { passive: false });
+      });
 
       this._listen(document, 'mousemove', (e) => {
         if (!this._rcDrag || !this.chart) return;
@@ -1707,9 +2026,10 @@
       if (this.chart) this.chart.update('none');
     }
 
-    /** Programmatic Zoom In (factor < 1) / Zoom Out (factor > 1) preserving right edge when near latest bar. */
+    /** Programmatic Zoom In (factor < 1) / Zoom Out (factor > 1) preserving Y-axis & strike column positions. */
     zoomBy(factor) {
       if (!this.chart || !this._overlay?.candles?.length) return;
+      this._userZoomed = true;
       const curMin = this.chart.scales.x.min;
       const curMax = this.chart.scales.x.max;
       const span = Math.max(10, Math.round((curMax - curMin) * factor));
@@ -1722,13 +2042,17 @@
         this.chart.options.scales.x.min = mid - span / 2;
         this.chart.options.scales.x.max = mid + span / 2;
       }
-      this._clampAndFitViewport();
+      this._clampViewportX();
       this.chart.update('none');
       this._syncOscillatorViewport();
+      if (this._crosshair?.visible) this._emitLegendAtPixel(this._crosshair.px);
+      else this.emitLatestLegend();
     }
 
     resetZoom() {
       if (!this.chart) return;
+      this._userZoomed = false;
+      this._pinchZooming = false;
       const candles = this._overlay?.candles || [];
       const total = candles.length;
       const vis = Math.min(total, this._defaultVisibleCount());
@@ -1739,6 +2063,8 @@
       this._clampAndFitViewport();
       this.chart.update('none');
       this._syncOscillatorViewport();
+      if (this._crosshair?.visible) this._emitLegendAtPixel(this._crosshair.px);
+      else this.emitLatestLegend();
     }
 
     render(payload) {
@@ -1783,13 +2109,18 @@
       };
       const vwMeta = Ind.calcVWAPWithPrefix(candles);
       const len = candles.length;
-      const closes = candles.map(c => parseFloat(c.close ?? c.c ?? 0));
-      const ema12 = Ind.calcEMA(closes, 12);
-      const ema26 = Ind.calcEMA(closes, 26);
-      const macdObj = (macd && Array.isArray(macd.macdLine)) ? macd : Ind.calcMACD(closes, 12, 26, 9);
-      const macdLine = [...(macdObj.macdLine || [])];
-      const macdSig = [...(macdObj.sigFull || [])];
-      const macdHist = [...(macdObj.hist || [])];
+      const st = this.indicatorSettings || {};
+      const needMacdSeries = !!st.macd;
+      let ema12 = [], ema26 = [], macdLine = [], macdSig = [], macdHist = [];
+      if (needMacdSeries) {
+        const closes = candles.map(c => parseFloat(c.close ?? c.c ?? 0));
+        ema12 = Ind.calcEMA(closes, 12);
+        ema26 = Ind.calcEMA(closes, 26);
+        const macdObj = (macd && Array.isArray(macd.macdLine)) ? macd : Ind.calcMACD(closes, 12, 26, 9);
+        macdLine = [...(macdObj.macdLine || [])];
+        macdSig = [...(macdObj.sigFull || [])];
+        macdHist = [...(macdObj.hist || [])];
+      }
       this._seriesCache = {
         ema9: [...ema9],
         ema21: [...ema21],
@@ -1811,6 +2142,8 @@
       };
 
       if (viewChanged || this.chart.options.scales.x.min == null || (historyPrepended && wasAtLatest)) {
+        this._userZoomed = false;
+        this._pinchZooming = false;
         const vis = Math.min(total, this._defaultVisibleCount());
         this.chart.options.scales.x.min = Math.max(this.indexMin, total - vis - 0.5);
         this.chart.options.scales.x.max = this.indexMax;
@@ -1821,7 +2154,11 @@
           this.chart.options.scales.x.max = (this.chart.options.scales.x.max ?? total) + prependedBars;
         }
       }
-      this._clampAndFitViewport();
+      if (!viewChanged && this._userZoomed && this.chart.options.scales.y?.min != null) {
+        this._clampViewportX();
+      } else {
+        this._clampAndFitViewport();
+      }
 
       const datasets = [];
       datasets.push({
@@ -1867,7 +2204,6 @@
         }
       };
 
-      const st = this.indicatorSettings || {};
       // Line styling per spec: EMA9 dark blue, EMA21 dark red, VWAP solid dark green, BB light green outer + black middle thick
       pushLine(st.ema9, 'EMA9', ema9, '#1d4ed8', 1.6);
       pushLine(st.ema21, 'EMA21', ema21, '#b91c1c', 1.6);
@@ -2073,6 +2409,106 @@
       }
     }
 
+    /** O(1) intra-bar forming update for Pre-Breakout live snapshots (OHLCV + Delta + Cum. Delta). */
+    updateFormingBar(bar) {
+      if (!this.chart || !bar) return false;
+      const candles = this._overlay?.candles;
+      const priceDs = this.chart.data.datasets.find(d => d.label === 'Price');
+      const volDs = this.chart.data.datasets.find(d => d.label === 'Volume');
+      if (!candles?.length || !priceDs?.data?.length) return false;
+
+      const lastIdx = candles.length - 1;
+      const cur = candles[lastIdx];
+      if (_toMs(bar.timestamp) !== _toMs(cur.timestamp)) return false;
+
+      cur.open = parseFloat(bar.open);
+      cur.high = parseFloat(bar.high);
+      cur.low = parseFloat(bar.low);
+      cur.close = parseFloat(bar.close);
+      cur.volume = parseFloat(bar.volume || 0) || 0;
+      if (bar.d !== undefined) cur.d = bar.d;
+      if (bar.cum !== undefined) cur.cum = bar.cum;
+      if (bar.buy !== undefined) cur.buy = bar.buy;
+      if (bar.sell !== undefined) cur.sell = bar.sell;
+
+      const pPt = priceDs.data[lastIdx];
+      if (pPt) {
+        pPt.o = cur.open; pPt.h = cur.high; pPt.l = cur.low; pPt.c = cur.close; pPt.v = cur.volume;
+      }
+      if (volDs?.data?.length) {
+        volDs.data[lastIdx].y = cur.volume;
+        const up = cur.close >= cur.open;
+        if (Array.isArray(volDs.backgroundColor)) {
+          volDs.backgroundColor[lastIdx] = up ? 'rgba(8,153,129,0.42)' : 'rgba(242,54,69,0.42)';
+        }
+        if (Array.isArray(volDs.borderColor)) {
+          volDs.borderColor[lastIdx] = up ? 'rgba(8,153,129,0.68)' : 'rgba(242,54,69,0.68)';
+        }
+      }
+      if (this._vwData?.[lastIdx]) this._vwData[lastIdx].vol = cur.volume;
+      if (this._deltaData?.[lastIdx]) {
+        const hasD = cur.d != null && Number.isFinite(Number(cur.d));
+        this._deltaData[lastIdx].d = hasD ? Number(cur.d) : null;
+        this._deltaData[lastIdx].cum = (cur.cum != null && Number.isFinite(Number(cur.cum))) ? Number(cur.cum) : null;
+        if (hasD) this._hasDeltaData = true;
+      }
+
+      const sc = this._seriesCache;
+      const k9 = 2 / 10, k21 = 2 / 22;
+      const syncLast = (lbl, yv) => {
+        if (yv == null || !Number.isFinite(yv)) return;
+        const ds = this.chart.data.datasets.find(d => d.label === lbl);
+        if (ds?.data?.length) ds.data[ds.data.length - 1].y = yv;
+      };
+      if (sc.prevEma9 != null) {
+        const e9 = cur.close * k9 + sc.prevEma9 * (1 - k9);
+        sc.ema9[lastIdx] = e9; syncLast('EMA9', e9);
+      }
+      if (sc.prevEma21 != null) {
+        const e21 = cur.close * k21 + sc.prevEma21 * (1 - k21);
+        sc.ema21[lastIdx] = e21; syncLast('EMA21', e21);
+      }
+      if (sc.prevEma12 != null && sc.prevEma26 != null && this._macdPaneVisible) {
+        const k12 = 2 / 13, k26 = 2 / 27, kSig = 2 / 10;
+        const e12 = cur.close * k12 + sc.prevEma12 * (1 - k12);
+        const e26 = cur.close * k26 + sc.prevEma26 * (1 - k26);
+        const ml = e12 - e26;
+        const ms = sc.prevMacdSig != null ? (ml * kSig + sc.prevMacdSig * (1 - kSig)) : null;
+        const mh = ms != null ? (ml - ms) : null;
+        if (this._macdData[lastIdx]) {
+          this._macdData[lastIdx].macd = ml; this._macdData[lastIdx].sig = ms; this._macdData[lastIdx].hist = mh;
+        }
+      }
+      if (this.tf !== 'day' && sc.vwapPrevSumV >= 0) {
+        const curTp = (cur.high + cur.low + cur.close) / 3;
+        const sPV = sc.vwapPrevSumPV + curTp * cur.volume;
+        const sV = sc.vwapPrevSumV + cur.volume;
+        const vw = sV > 0 ? sPV / sV : curTp;
+        sc.vwap[lastIdx] = vw; syncLast('VWAP', vw);
+      }
+
+      const yOpts = this.chart.options.scales.y;
+      if (yOpts.max != null && cur.high > yOpts.max) yOpts.max = cur.high * 1.002;
+      if (yOpts.min != null && cur.low < yOpts.min) yOpts.min = cur.low * 0.998;
+      if (this._crosshair.visible) this._emitLegendAtPixel(this._crosshair.px);
+      else this.emitLatestLegend();
+
+      this.chart.update('none');
+      if (this._macdPaneVisible) this._drawMacdPane();
+      if (this._deltaPaneVisible) this._drawDeltaPane();
+      return true;
+    }
+
+    _getPlotBounds() {
+      const area = this.chart?.chartArea;
+      const w = this.chart?.width;
+      const minRightPad = this._isNarrowMobile() ? 22 : 34;
+      return {
+        plotLeft: area ? Math.round(area.left) : null,
+        plotRightOffset: (area && w) ? Math.max(minRightPad, Math.round(w - area.right)) : null
+      };
+    }
+
     _emitLegendAtPixel(px) {
       const candles = this._overlay?.candles;
       const scale = this.chart?.scales?.x;
@@ -2085,6 +2521,13 @@
       const scrolledBars = Math.max(0, (candles.length - 1) - endIdx);
 
       if (this.onLegendUpdate) {
+        const yScale = this.chart?.scales?.y;
+        const st = this.indicatorSettings || {};
+        const refPrice = (this._crosshair?.visible && yScale) ? yScale.getValueForPixel(this._crosshair.py) : c.close;
+        const hoverStrikePcr = (st.pcr !== false && this.tf !== 'day' && this.ivMap && Number.isFinite(refPrice))
+          ? _findNearestStrikeInfo(this.ivMap, refPrice)
+          : null;
+        const bounds = this._getPlotBounds();
         this.onLegendUpdate({
           o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume || 0,
           d: c.d != null && Number.isFinite(Number(c.d)) ? Number(c.d) : null,
@@ -2093,7 +2536,10 @@
           ema21: this._seriesCache.ema21?.[nearIdx] ?? null,
           vwap: this.tf === 'day' ? null : (this._seriesCache.vwap?.[nearIdx] ?? null),
           scrolledBars,
-          idx: nearIdx
+          idx: nearIdx,
+          hoverStrikePcr,
+          plotLeft: bounds.plotLeft,
+          plotRightOffset: bounds.plotRightOffset
         });
       }
       if (this.onMacdUpdate) {
@@ -2129,6 +2575,11 @@
       const lastIdx = candles.length - 1;
       const c = candles[lastIdx];
       if (this.onLegendUpdate) {
+        const st = this.indicatorSettings || {};
+        const hoverStrikePcr = (st.pcr !== false && this.tf !== 'day' && this.ivMap && Number.isFinite(c.close))
+          ? _findNearestStrikeInfo(this.ivMap, c.close)
+          : null;
+        const bounds = this._getPlotBounds();
         this.onLegendUpdate({
           o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume || 0,
           d: c.d != null && Number.isFinite(Number(c.d)) ? Number(c.d) : null,
@@ -2137,7 +2588,10 @@
           ema21: this._seriesCache.ema21?.[lastIdx] ?? null,
           vwap: this.tf === 'day' ? null : (this._seriesCache.vwap?.[lastIdx] ?? null),
           scrolledBars: 0,
-          idx: lastIdx
+          idx: lastIdx,
+          hoverStrikePcr,
+          plotLeft: bounds.plotLeft,
+          plotRightOffset: bounds.plotRightOffset
         });
       }
       if (this.onMacdUpdate) {

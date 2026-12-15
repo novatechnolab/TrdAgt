@@ -287,6 +287,7 @@ def load_1m_bars(
     since_ts: int | None = None,
     until_ts: int | None = None,
     db_path: str | None = None,
+    cells_since_ts: int | None = None,
 ) -> list[dict[str, Any]]:
     conn = get_conn(db_path)
     try:
@@ -303,7 +304,7 @@ def load_1m_bars(
         if not bars:
             return []
 
-        min_ts = bars[0]["ts"]
+        min_ts = bars[0]["ts"] if cells_since_ts is None else max(int(bars[0]["ts"]), int(cells_since_ts))
         max_ts = bars[-1]["ts"]
         c_rows = conn.execute(
             "SELECT ts, price, buy, sell FROM cells WHERE token = ? AND ts >= ? AND ts <= ? ORDER BY ts ASC, price ASC",
@@ -319,6 +320,19 @@ def load_1m_bars(
         return bars
     finally:
         conn.close()
+
+
+def get_token_tail_sig(conn: sqlite3.Connection, token: int) -> tuple[int, float]:
+    """O(log N) primary-key lookup of latest 1m bar signature for per-token change detection."""
+    if not token or token <= 0:
+        return (0, 0.0)
+    row = conn.execute(
+        "SELECT ts, vol + buy_vol + sell_vol AS v FROM bars WHERE token = ? ORDER BY ts DESC LIMIT 1",
+        (int(token),),
+    ).fetchone()
+    if not row:
+        return (0, 0.0)
+    return (int(row["ts"] or 0), round(float(row["v"] or 0.0), 4))
 
 
 def load_backfill_bars(
