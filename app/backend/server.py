@@ -36,13 +36,14 @@ from flask_socketio import SocketIO, emit
 from dotenv import load_dotenv
 
 from market_routes import market_bp, start_market_stream
-from oi_spurt_routes import oi_spurt_bp
+from oi_spurt_routes import oi_spurt_bp, start_oi_spurt_tracker
 from fno_trap_routes import fno_trap_bp
 from notion_notes_routes import notion_notes_bp
 from fno_alpha_routes import fno_alpha_bp
 from oi_scanner_routes import oi_scanner_bp
 from volume_imbalance_routes import vol_imbalance_bp
 from vi_ml_routes import vi_ml_bp
+from option_gainers_scanner import extract_depth_bid_ask_spread, extract_spot_depth_ratio
 from tech_analysis_routes import tech_analysis_bp
 try:
     from orderflow_routes import orderflow_bp, init_orderflow_bp
@@ -3833,6 +3834,7 @@ def historical():
         to_date_str = request.args.get('to', '')
         interval = request.args.get('interval', 'day')
         force_refresh = request.args.get('refresh', '') == '1'
+        cache_only = request.args.get('cache_only', '') == '1'
 
         # Validate required params
         if not token_str or not from_date_str or not to_date_str:
@@ -3848,6 +3850,12 @@ def historical():
             return jsonify({'error': f'Invalid date format. Expected yyyy-mm-dd'}), 400
 
         db = get_db()
+        if cache_only:
+            cached_only = cache_get_ohlcv(db, token, from_date_str, to_date_str, interval)
+            return jsonify({
+                'candles': cached_only or [],
+                'source': 'sqlite_cache_only' if cached_only else 'sqlite_cache_only_empty'
+            })
         today = dt.now().strftime('%Y-%m-%d')
         is_intraday = interval in ('5minute', '15minute', '30minute', '60minute', 'minute')
 
@@ -5558,11 +5566,21 @@ def _on_premgain_spot_ticks(ws, ticks):
             if tok is None:
                 continue
             ohlc = t.get("ohlc") or {}
+            ltp_val = float(t.get("last_price") or 0.0)
+            bid, ask, sp_val, sp_pct = extract_depth_bid_ask_spread(t.get("depth"), ltp_val)
+            d_ratio, d_bpct, d_spct = extract_spot_depth_ratio(t)
             _premgain_spot_ticks[int(tok)] = {
-                "ltp": float(t.get("last_price") or 0.0),
+                "ltp": ltp_val,
                 "open": float(ohlc.get("open") or 0.0),
                 "ohlc_close": float(ohlc.get("close") or 0.0),
                 "vol": int(t.get("volume_traded") or t.get("volume") or 0),
+                "bid": bid,
+                "ask": ask,
+                "spread": sp_val,
+                "spread_pct": sp_pct,
+                "depth_ratio": d_ratio,
+                "depth_buy_pct": d_bpct,
+                "depth_sell_pct": d_spct,
             }
         _premgain_spot_last_ts = time.time()
 
@@ -5678,6 +5696,13 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
     spot_change_map = {}
     spot_ltp_map = {}
     spot_open_map = {}
+    spot_spread_map = {}
+    spot_spread_pct_map = {}
+    spot_bid_map = {}
+    spot_ask_map = {}
+    spot_depth_map = {}
+    spot_depth_buy_pct_map = {}
+    spot_depth_sell_pct_map = {}
     gap_map = {}
     volume_map = {}
     token_map = {}
@@ -5713,6 +5738,16 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
             spot_ltp_map[sym] = ltp
             if open_px > 0:
                 spot_open_map[sym] = open_px
+            if st.get("spread") is not None:
+                spot_spread_map[sym] = st["spread"]
+                spot_spread_pct_map[sym] = st.get("spread_pct")
+                spot_bid_map[sym] = st.get("bid")
+                spot_ask_map[sym] = st.get("ask")
+            if st.get("depth_buy_pct") is not None:
+                spot_depth_buy_pct_map[sym] = st["depth_buy_pct"]
+                spot_depth_sell_pct_map[sym] = st.get("depth_sell_pct")
+                if st.get("depth_ratio") is not None:
+                    spot_depth_map[sym] = st["depth_ratio"]
         else:
             missing_spot_syms.append(sym)
 
@@ -5747,6 +5782,18 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
                     spot_ltp_map[sym] = ltp
                 if open_px > 0:
                     spot_open_map[sym] = open_px
+                bid, ask, sp_val, sp_pct = extract_depth_bid_ask_spread(d.get("depth"), ltp)
+                if sp_val is not None:
+                    spot_spread_map[sym] = sp_val
+                    spot_spread_pct_map[sym] = sp_pct
+                    spot_bid_map[sym] = bid
+                    spot_ask_map[sym] = ask
+                d_ratio, d_bpct, d_spct = extract_spot_depth_ratio(d)
+                if d_bpct is not None:
+                    spot_depth_buy_pct_map[sym] = d_bpct
+                    spot_depth_sell_pct_map[sym] = d_spct
+                    if d_ratio is not None:
+                        spot_depth_map[sym] = d_ratio
             if discovered_tokens:
                 _ensure_premgain_spot_ws(discovered_tokens)
         except Exception as e:
@@ -5783,6 +5830,13 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
             "symbol":              sym,
             "best_gain":           round(max(r["gain_pct"] for r in contracts), 2),
             "spot_change_pct":     spot_change_map.get(sym),
+            "spot_spread":         spot_spread_map.get(sym),
+            "spot_spread_pct":     spot_spread_pct_map.get(sym),
+            "spot_bid":            spot_bid_map.get(sym),
+            "spot_ask":            spot_ask_map.get(sym),
+            "spot_depth":          spot_depth_map.get(sym),
+            "spot_depth_buy_pct":  spot_depth_buy_pct_map.get(sym),
+            "spot_depth_sell_pct": spot_depth_sell_pct_map.get(sym),
             "spot_ltp":            spot_ltp_map.get(sym),
             "spot_open":           spot_open_map.get(sym),
             "ret_action":          reta_map.get(sym, {}).get("ret_action", ""),
@@ -5812,6 +5866,127 @@ def _build_premgain_live_payload(kite=None, allow_rest=True):
         "date":           state.get("date"),
         "ws_live":        len(missing_opt_tokens) == 0 and len(missing_spot_syms) == 0 and len(stocks_out) > 0,
     }
+
+
+@app.route('/api/scan/5m-flat')
+def api_scan_5m_flat():
+    """Scan F&O stocks for 5m Compression Zones (mandatory 2+ consec 0-0.1% bars, >0.45% breaks, 0 Kite calls)."""
+    try:
+        from flat5m_scanner import scan_5m_flat_stocks
+        min_pct = request.args.get('min_pct', default=0.0, type=float)
+        max_pct = request.args.get('max_pct', default=0.1, type=float)
+        break_pct = request.args.get('break_pct', default=0.45, type=float)
+        bar_mode = request.args.get('mode', default='closed', type=str)
+        state_filter = request.args.get('state', default='all', type=str)
+        metric = request.args.get('metric', default='kite', type=str)
+        min_streak = request.args.get('min_streak', default=2, type=int)
+        max_range_pct = request.args.get('max_range_pct', default=None, type=float)
+        target_date = request.args.get('date', default=None, type=str)
+        as_of_time = request.args.get('as_of', default=None, type=str)
+        res = scan_5m_flat_stocks(
+            min_pct=min_pct,
+            max_pct=max_pct,
+            break_pct=break_pct,
+            min_streak=min_streak,
+            bar_mode=bar_mode,
+            state_filter=state_filter,
+            metric=metric,
+            max_range_pct=max_range_pct,
+            target_date=target_date,
+            as_of_time=as_of_time,
+        )
+        return jsonify(res)
+    except Exception as e:
+        logging.error(f"[5m Flat Scan API] Exception: {e}")
+        return jsonify({"stocks": [], "matched_count": 0, "error": str(e)}), 500
+
+
+@app.route('/api/scan/5m-flat/feed-eod', methods=['POST'])
+def api_scan_5m_flat_feed_eod():
+    """Explicitly backfill missing EOD 5m bars into local SQLite ohlcv for replay."""
+    try:
+        from flat5m_scanner import start_eod_5m_feed
+        kite = get_kite()
+        body = request.get_json(silent=True) or {}
+        target_date = body.get('date') or request.args.get('date')
+        res = start_eod_5m_feed(kite, target_date=target_date)
+        return jsonify(res), (200 if res.get("ok") else 400)
+    except Exception as e:
+        logging.error(f"[5m Flat EOD Feed] Exception: {e}")
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route('/api/scan/5m-flat/feed-status', methods=['GET'])
+def api_scan_5m_flat_feed_status():
+    """Return progress of optional EOD 5m snapshot backfill job."""
+    try:
+        from flat5m_scanner import get_eod_5m_feed_status
+        return jsonify(get_eod_5m_feed_status())
+    except Exception as e:
+        return jsonify({"running": False, "error": str(e)}), 500
+
+
+@app.route('/api/prem-pivot-scan', methods=['GET'])
+def api_prem_pivot_scan():
+    """Scan F&O option premiums in configurable price range with Option CPR Pivot gap + OI increment rate/freq."""
+    lazy_start_option_scanners()
+    try:
+        from prem_pivot_scanner import scan_prem_pivot_oi
+        kite = get_kite()
+        min_price = request.args.get('min_price', default=0.5, type=float)
+        max_price = request.args.get('max_price', default=5.0, type=float)
+        pivot_filter = request.args.get('pivot_filter', default='above_pivot', type=str)
+        max_gap_pct = request.args.get('max_gap_pct', default=None, type=float)
+        near_pct = request.args.get('near_pct', default=10.0, type=float)
+        opt_type = request.args.get('opt_type', default='ALL', type=str)
+        min_oi_chg_pct = request.args.get('min_oi_chg_pct', default=None, type=float)
+        sort_mode = request.args.get('sort_mode', default='combo', type=str)
+        gainers_only = request.args.get('gainers_only', default=1, type=int) != 0
+        auto_warm = request.args.get('auto_warm', default=0, type=int) == 1
+        data = scan_prem_pivot_oi(
+            kite=kite,
+            min_price=min_price,
+            max_price=max_price,
+            pivot_filter=pivot_filter,
+            max_gap_pct=max_gap_pct,
+            near_pct=near_pct,
+            opt_type=opt_type,
+            min_oi_chg_pct=min_oi_chg_pct,
+            sort_mode=sort_mode,
+            gainers_only=gainers_only,
+            auto_warm_cpr=auto_warm,
+        )
+        return jsonify(data)
+    except Exception as e:
+        logging.error(f"[Prem Pivot Scan] Exception: {e}")
+        return jsonify({"contracts": [], "count": 0, "error": str(e)}), 500
+
+
+@app.route('/api/prem-pivot-sync-cpr', methods=['POST'])
+def api_prem_pivot_sync_cpr():
+    """Trigger background Option CPR (PDH/PDL/PDC) warmup for contracts inside [min_price, max_price]."""
+    try:
+        from prem_pivot_scanner import start_prem_pivot_cpr_warm
+        kite = get_kite()
+        body = request.get_json(silent=True) or {}
+        min_price = float(body.get('min_price') or request.args.get('min_price') or 0.5)
+        max_price = float(body.get('max_price') or request.args.get('max_price') or 5.0)
+        gainers_only = body.get('gainers_only', True) is not False
+        res = start_prem_pivot_cpr_warm(kite, min_price=min_price, max_price=max_price, gainers_only=bool(gainers_only))
+        return jsonify(res), (200 if res.get("ok") else 400)
+    except Exception as e:
+        logging.error(f"[Prem Pivot CPR Sync] Exception: {e}")
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.route('/api/prem-pivot-cpr-status', methods=['GET'])
+def api_prem_pivot_cpr_status():
+    """Return background Option CPR warmup progress."""
+    try:
+        from prem_pivot_scanner import get_prem_pivot_cpr_status
+        return jsonify(get_prem_pivot_cpr_status())
+    except Exception as e:
+        return jsonify({"running": False, "error": str(e)}), 500
 
 
 def _premgain_ws_emitter_loop():
@@ -13514,6 +13689,10 @@ if __name__ == '__main__':
     ).start())
     _tl_timer.daemon = True
     _tl_timer.start()
+    try:
+        start_oi_spurt_tracker()
+    except Exception as _oi_trk_err:
+        print(f"  [WARNING] start_oi_spurt_tracker skipped: {_oi_trk_err}")
     try:
         socketio.run(app, host='0.0.0.0', port=port, debug=False,
                      allow_unsafe_werkzeug=True, use_reloader=False)

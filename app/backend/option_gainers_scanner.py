@@ -42,6 +42,54 @@ from session_utils import now_ist
 
 import sqlite3
 
+
+def extract_depth_bid_ask_spread(depth, ltp=0.0):
+    """Extract top-of-book spot bid/ask and spread from a Kite depth payload.
+
+    Returns (best_bid, best_ask, spread, spread_pct), or all None if depth is
+    absent or invalid (never synthesizes spread when market depth is unavailable).
+    """
+    if not isinstance(depth, dict):
+        return (None, None, None, None)
+    buys = depth.get("buy") or []
+    sells = depth.get("sell") or []
+    best_bid = float((buys[0] or {}).get("price") or 0.0) if buys and isinstance(buys[0], dict) else 0.0
+    best_ask = float((sells[0] or {}).get("price") or 0.0) if sells and isinstance(sells[0], dict) else 0.0
+    if best_bid <= 0.0 or best_ask <= 0.0 or best_ask < best_bid:
+        return (None, None, None, None)
+    spread = round(best_ask - best_bid, 2)
+    ref_px = float(ltp or 0.0) or ((best_bid + best_ask) / 2.0)
+    spread_pct = round((spread / ref_px) * 100.0, 3) if ref_px > 0.0 else None
+    return (round(best_bid, 2), round(best_ask, 2), spread, spread_pct)
+
+
+def extract_spot_depth_ratio(data):
+    """Extract total spot Buy/Sell depth ratio (buy_qty / sell_qty) in decimal and percentages.
+
+    Uses Kite's total book buy_quantity/sell_quantity when available, falling back
+    to summing the 5 depth levels if present. Returns (depth_ratio, buy_pct, sell_pct),
+    or all None when market depth is absent/empty (never synthesizes data).
+    """
+    if not isinstance(data, dict):
+        return (None, None, None)
+    depth = data.get("depth") if isinstance(data.get("depth"), dict) else {}
+    buys = depth.get("buy") or []
+    sells = depth.get("sell") or []
+    buy_qty = float(data.get("buy_quantity") or 0.0)
+    sell_qty = float(data.get("sell_quantity") or 0.0)
+    if buy_qty <= 0.0 and buys:
+        buy_qty = float(sum((b or {}).get("quantity", 0) for b in buys if isinstance(b, dict)))
+    if sell_qty <= 0.0 and sells:
+        sell_qty = float(sum((s or {}).get("quantity", 0) for s in sells if isinstance(s, dict)))
+    total_qty = buy_qty + sell_qty
+    if total_qty <= 0.0:
+        return (None, None, None)
+    buy_pct = round((buy_qty / total_qty) * 100.0, 1)
+    sell_pct = round((sell_qty / total_qty) * 100.0, 1)
+    depth_ratio = round(buy_qty / sell_qty, 2) if sell_qty > 0.0 else None
+    return (depth_ratio, buy_pct, sell_pct)
+
+
 _gainers_thread = None
 
 MIN_OPEN_PREMIUM = 0.10  # Min opening premium (₹) — allows low-priced OTM breakout options down to ₹0.10
@@ -460,6 +508,8 @@ def _run_eod_snapshot_bg():
         _fetch_missing_prev_closes(kite, token_map_eod, expected_date)
 
         opening_spot, current_spot, spot_change_map = {}, {}, {}
+        spot_spread_eod, spot_spread_pct_eod, spot_bid_eod, spot_ask_eod = {}, {}, {}, {}
+        spot_depth_eod, spot_buy_pct_eod, spot_sell_pct_eod = {}, {}, {}
         gap_map_eod = {}
         volume_map_eod = {}   # {sym: full_day_volume}
         for exch_sym, d in raw_quotes.items():
@@ -472,6 +522,18 @@ def _run_eod_snapshot_bg():
                 opening_spot[sym] = open_price
             if last_price > 0:
                 current_spot[sym] = last_price
+            bid, ask, sp_val, sp_pct = extract_depth_bid_ask_spread(d.get("depth"), last_price)
+            if sp_val is not None:
+                spot_bid_eod[sym] = bid
+                spot_ask_eod[sym] = ask
+                spot_spread_eod[sym] = sp_val
+                spot_spread_pct_eod[sym] = sp_pct
+            d_ratio, d_bpct, d_spct = extract_spot_depth_ratio(d)
+            if d_bpct is not None:
+                spot_buy_pct_eod[sym] = d_bpct
+                spot_sell_pct_eod[sym] = d_spct
+                if d_ratio is not None:
+                    spot_depth_eod[sym] = d_ratio
             if last_price > 0 and prev_close > 0:
                 spot_change_map[sym] = round(((last_price - prev_close) / prev_close) * 100, 2)
             if prev_close > 0:
@@ -592,6 +654,13 @@ def _run_eod_snapshot_bg():
                 "ret_action":          "",
                 "h_action":            "",
                 "spot_change_pct":     spot_change_map.get(sym),
+                "spot_spread":         spot_spread_eod.get(sym),
+                "spot_spread_pct":     spot_spread_pct_eod.get(sym),
+                "spot_bid":            spot_bid_eod.get(sym),
+                "spot_ask":            spot_ask_eod.get(sym),
+                "spot_depth":          spot_depth_eod.get(sym),
+                "spot_depth_buy_pct":  spot_buy_pct_eod.get(sym),
+                "spot_depth_sell_pct": spot_sell_pct_eod.get(sym),
                 "spot_ltp":            round(current_spot[sym], 2) if sym in current_spot else None,
                 "spot_open":           round(opening_spot[sym], 2) if sym in opening_spot else None,
                 "gap_pct":             gap_map_eod.get(sym, 0.0),

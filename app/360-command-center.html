@@ -3633,12 +3633,18 @@
     #oi-cf-split.focus-active .cf-table {
       flex: 0 0 auto;
     }
-    #vi-table-wrap.focus-active {
+    #vi-table-wrap.focus-active,
+    #viml-picks-wrap.focus-active,
+    #viml-scorecard-wrap.focus-active,
+    #flat5m-table-wrap.focus-active {
       display: flex !important;
       flex-direction: column !important;
       overflow: hidden !important;
     }
-    #vi-table-wrap.focus-active > table {
+    #vi-table-wrap.focus-active > table,
+    #viml-picks-wrap.focus-active > table,
+    #viml-scorecard-wrap.focus-active > table,
+    #flat5m-table-wrap.focus-active > table {
       flex: 0 0 auto;
     }
     #vi-sector-panel.focus-active {
@@ -6354,6 +6360,9 @@
       #board-body.focus-active #heatmap-container.focus-active,
       #oi-cf-split.focus-active #cf-table-wrap,
       #vi-table-wrap.focus-active,
+      #viml-picks-wrap.focus-active,
+      #viml-scorecard-wrap.focus-active,
+      #flat5m-table-wrap.focus-active,
       #vi-sector-panel.focus-active {
         overflow-y: auto !important;
       }
@@ -6943,6 +6952,8 @@
             <button class="fbtn" id="fbtn-viml" onclick="fil('viml',this)">🧠 ML Verdict</button>
             <button class="fbtn" id="fbtn-niftyoi" onclick="fil('niftyoi',this)">🔬 NiftyOI</button>
             <button class="fbtn" id="fbtn-orderflow" onclick="fil('orderflow',this)">⚡ Pre-Breakout</button>
+            <button class="fbtn" id="fbtn-flat5m" onclick="fil('flat5m',this)" title="Scan 5m candles with 0%–0.1% move across F&O (0 Kite impact)">🕯️ 5m Flat (0–0.1%)</button>
+            <button class="fbtn" id="fbtn-prempivot" onclick="fil('prempivot',this)" title="Capture option premiums close/above Option CPR Pivot ranked by least gap & OI increment rate/frequency">🎯 Prem Pivot OI</button>
             <button class="fbtn" id="fbtn-techanalysis" onclick="fil('techanalysis',this)">📊 TechAnalysis</button>
             <button class="fbtn" id="fbtn-apex" style="display:none;align-items:center;gap:5px;border-color:rgba(56,189,248,0.45);background:rgba(37,99,235,0.18);color:#93c5fd;" onclick="fil('apex',this)"><span id="fbtn-apex-lbl">📈 APEX</span><span onclick="event.stopPropagation();closeApexTab()" title="Close APEX tab" style="margin-left:3px;padding:0 4px;border-radius:3px;font-weight:800;color:#fca5a5;">✕</span></button>
           </div>
@@ -7145,6 +7156,7 @@
                 <tbody id="viml-tbody"></tbody>
               </table>
               <div id="viml-empty" style="display:none;padding:24px;text-align:center;color:#64748b;font-size:12px;">No ML predictions found. Click "Run 3:15 ML Scan" to train & score.</div>
+              <div id="viml-picks-focus-stage" class="focus-stage"></div>
             </div>
             <!-- Yesterday's Graded Scorecard -->
             <div id="viml-scorecard-wrap" style="display:none;overflow-y:auto;flex:1;min-height:0;">
@@ -7164,6 +7176,177 @@
                 <tbody id="viml-scorecard-tbody"></tbody>
               </table>
               <div id="viml-scorecard-empty" style="display:none;padding:24px;text-align:center;color:#64748b;font-size:12px;">No graded predictions yet (needs next trading day close in SQLite).</div>
+              <div id="viml-sc-focus-stage" class="focus-stage"></div>
+            </div>
+          </div>
+          <!-- ══ 2.545 5m FLAT / TIGHT-COIL SCANNER PANEL (ZERO KITE) ══ -->
+          <div id="flat5m-panel" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 10px;border-bottom:1px solid var(--b);background:rgba(15,23,42,0.75);flex-shrink:0;">
+              <button class="fbtn on" id="flat5m-preset-01" onclick="flat5mSetBand(0, 0.1, this)">0–0.1%</button>
+              <button class="fbtn" id="flat5m-preset-005" onclick="flat5mSetBand(0, 0.05, this)">0–0.05%</button>
+              <button class="fbtn" id="flat5m-preset-0" onclick="flat5mSetBand(0, 0.0, this)">Exact 0%</button>
+              <div style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:#cbd5e1;background:rgba(255,255,255,0.04);padding:2px 6px;border-radius:4px;border:1px solid var(--b);">
+                <span>Band:</span>
+                <input type="number" id="flat5m-min-pct" value="0" min="0" max="5" step="0.01" style="width:46px;background:transparent;border:none;color:#fff;font-size:10.5px;text-align:right;outline:none;" onchange="flat5mApplyCustomBand()">
+                <span>%–</span>
+                <input type="number" id="flat5m-max-pct" value="0.1" min="0" max="5" step="0.01" style="width:46px;background:transparent;border:none;color:#fff;font-size:10.5px;text-align:right;outline:none;" onchange="flat5mApplyCustomBand()">
+                <span>%</span>
+              </div>
+              <select id="flat5m-mode" onchange="loadFlat5mScan(true)" style="background:rgba(15,23,42,0.9);border:1px solid var(--b);border-radius:4px;padding:3px 6px;font-size:10.5px;color:#e2e8f0;outline:none;min-height:26px;">
+                <option value="closed">Last Closed 5m</option>
+                <option value="live">Live Forming 5m</option>
+              </select>
+              <div style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:#cbd5e1;background:rgba(255,255,255,0.04);padding:2px 6px;border-radius:4px;border:1px solid var(--b);" title="Candle body > this % breaks active compression">
+                <span>Break &gt;</span>
+                <input type="number" id="flat5m-break-pct" value="0.45" min="0.1" max="5" step="0.05" style="width:44px;background:transparent;border:none;color:#fbbf24;font-weight:700;font-size:10.5px;text-align:right;outline:none;" onchange="loadFlat5mScan(true)">
+                <span>%</span>
+              </div>
+              <select id="flat5m-state" onchange="loadFlat5mScan(true)" style="background:rgba(15,23,42,0.9);border:1px solid var(--b);border-radius:4px;padding:3px 6px;font-size:10.5px;color:#34d399;font-weight:700;outline:none;min-height:26px;">
+                <option value="all" selected>All Zones Today (1 Row/Stock)</option>
+                <option value="active">🟢 Compressing Now Only</option>
+              </select>
+              <select id="flat5m-metric" onchange="loadFlat5mScan(true)" style="background:rgba(15,23,42,0.9);border:1px solid var(--b);border-radius:4px;padding:3px 6px;font-size:10.5px;color:#cbd5e1;outline:none;min-height:26px;" title="How candle % move is measured">
+                <option value="kite" selected>|C−prevC|% (Kite)</option>
+                <option value="body">|C−O|% (Body)</option>
+              </select>
+              <select id="flat5m-streak" onchange="loadFlat5mScan(true)" style="background:rgba(15,23,42,0.9);border:1px solid var(--b);border-radius:4px;padding:3px 6px;font-size:10.5px;color:#e2e8f0;outline:none;min-height:26px;">
+                <option value="2">Min Consec ≥ 2x</option>
+                <option value="3">Min Consec ≥ 3x</option>
+                <option value="4">Min Consec ≥ 4x</option>
+              </select>
+              <select id="flat5m-range" onchange="loadFlat5mScan(true)" style="background:rgba(15,23,42,0.9);border:1px solid var(--b);border-radius:4px;padding:3px 6px;font-size:10.5px;color:#e2e8f0;outline:none;min-height:26px;">
+                <option value="">Any Range</option>
+                <option value="0.15">Range ≤ 0.15%</option>
+                <option value="0.10">Range ≤ 0.10%</option>
+              </select>
+              <input type="text" id="flat5m-search" placeholder="🔍 Search stock..." oninput="flat5mApplySearch(this.value)"
+                style="background:rgba(255,255,255,0.06);border:1px solid var(--b);border-radius:4px;padding:3px 8px;font-size:11px;color:#fff;outline:none;width:118px;">
+              <span id="flat5m-meta" style="margin-left:auto;font-size:10px;color:#94a3b8;">Zero Kite · Local WS/SQLite 5m</span>
+              <button class="fbtn" onclick="loadFlat5mScan(true)" style="padding:2px 9px;font-size:10.5px;background:rgba(56,189,248,0.16);border-color:rgba(56,189,248,0.45);color:#38bdf8;font-weight:700;">⟳ Scan</button>
+              <span id="flat5m-spinner" style="display:none;font-size:11px;color:#f59e0b;">⟳ Scanning…</span>
+            </div>
+            <!-- EOD Snapshot Replay & Feed Strip -->
+            <div id="flat5m-replay-bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:5px 10px;border-bottom:1px solid rgba(255,255,255,0.07);background:rgba(2,6,23,0.65);flex-shrink:0;font-size:10.5px;color:#cbd5e1;">
+              <div style="display:inline-flex;align-items:center;gap:4px;">
+                <span style="color:#94a3b8;font-weight:700;">Session:</span>
+                <select id="flat5m-date" onchange="flat5mChangeDate(this.value)" style="background:rgba(15,23,42,0.9);border:1px solid var(--b);border-radius:4px;padding:2px 6px;font-size:10.5px;color:#e2e8f0;outline:none;min-height:24px;"></select>
+              </div>
+              <div style="display:inline-flex;align-items:center;gap:4px;flex:1;min-width:220px;max-width:460px;">
+                <span style="color:#38bdf8;font-weight:700;">⏮ Replay:</span>
+                <button class="fbtn" onclick="flat5mStepReplay(-1)" style="padding:1px 7px;font-size:10.5px;" title="Previous 5m Bar">◀</button>
+                <input type="range" id="flat5m-replay-slider" min="0" max="0" value="0" oninput="flat5mOnSliderInput(this.value)" style="flex:1;accent-color:#38bdf8;cursor:pointer;">
+                <button class="fbtn" onclick="flat5mStepReplay(1)" style="padding:1px 7px;font-size:10.5px;" title="Next 5m Bar">▶</button>
+                <select id="flat5m-time-select" onchange="flat5mSelectTime(this.value)" style="background:rgba(15,23,42,0.9);border:1px solid rgba(56,189,248,0.4);border-radius:4px;padding:2px 6px;font-size:10.5px;color:#38bdf8;font-weight:800;outline:none;min-height:24px;"></select>
+                <button class="fbtn" id="flat5m-play-btn" onclick="flat5mTogglePlay()" style="padding:2px 8px;font-size:10.5px;background:rgba(16,185,129,0.14);border-color:rgba(16,185,129,0.4);color:#34d399;font-weight:700;">▶ Play</button>
+                <button class="fbtn" onclick="flat5mResetReplay()" style="padding:2px 7px;font-size:10px;" title="Jump to latest/EOD bar">⟲ EOD</button>
+              </div>
+              <div style="display:inline-flex;align-items:center;gap:6px;margin-left:auto;">
+                <span id="flat5m-feed-status" style="font-size:10px;color:#94a3b8;"></span>
+                <button class="fbtn" id="flat5m-feed-btn" onclick="flat5mFeedEod()" style="padding:2px 9px;font-size:10.5px;background:rgba(245,158,11,0.14);border-color:rgba(245,158,11,0.4);color:#fbbf24;font-weight:700;" title="Fetch missing F&O 5m candles from Kite into local SQLite for full EOD replay">⬇ Feed EOD</button>
+              </div>
+            </div>
+            <div id="flat5m-table-wrap" style="overflow-y:auto;flex:1;min-height:0;">
+              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                <thead style="position:sticky;top:0;background:#0f172a;z-index:2;">
+                  <tr id="flat5m-thead" style="color:#cbd5e1;text-align:left;border-bottom:1px solid var(--b);font-size:11px;">
+                    <th onclick="flat5mSortBy('_idx')" data-f5-sort="_idx" style="padding:6px 8px;cursor:pointer;user-select:none;"># ↕</th>
+                    <th onclick="flat5mSortBy('symbol')" data-f5-sort="symbol" style="padding:6px 8px;cursor:pointer;user-select:none;">Symbol ↕</th>
+                    <th onclick="flat5mSortBy('bar_time')" data-f5-sort="bar_time" style="padding:6px 8px;cursor:pointer;user-select:none;">5m Bar ↕</th>
+                    <th onclick="flat5mSortBy('ema_gap_pct')" data-f5-sort="ema_gap_pct" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;" title="Current |EMA9 − EMA21| / Close % (+ = EMA9 above EMA21, − = below; ≤0.15% = tight EMA coil)">EMA9/21 Gap ↕</th>
+                    <th onclick="flat5mSortBy('price_ema9_gap_pct')" data-f5-sort="price_ema9_gap_pct" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;" title="Price vs 5m EMA9 gap %: (Close − EMA9) / EMA9 × 100 (+ = above EMA9, − = below)">Price–EMA9% ↕</th>
+                    <th onclick="flat5mSortBy('price_ema21_gap_pct')" data-f5-sort="price_ema21_gap_pct" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;" title="Price vs 5m EMA21 gap %: (Close − EMA21) / EMA21 × 100 (+ = above EMA21, − = below)">Price–EMA21% ↕</th>
+                    <th onclick="flat5mSortBy('active_counter')" data-f5-sort="active_counter" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;" title="Current compression state (green = actively compressing, amber/red = broken >0.45%) & active counter">State / Counter ↕</th>
+                    <th onclick="flat5mSortBy('total_cycles')" data-f5-sort="total_cycles" style="padding:6px 8px;cursor:pointer;user-select:none;" title="All compression zones for this stock today in chronological order">All Compression States Today ↕</th>
+                    <th onclick="flat5mSortBy('close')" data-f5-sort="close" style="padding:6px 8px;cursor:pointer;user-select:none;">Close ↕</th>
+                    <th onclick="flat5mSortBy('day_chg_pct')" data-f5-sort="day_chg_pct" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;">Day% ↕</th>
+                    <th onclick="flat5mSortBy('body_pct')" data-f5-sort="body_pct" style="padding:6px 8px;cursor:pointer;user-select:none;">|Body|% ↕</th>
+                    <th onclick="flat5mSortBy('range_pct')" data-f5-sort="range_pct" style="padding:6px 8px;cursor:pointer;user-select:none;">Range% ↕</th>
+                    <th onclick="flat5mSortBy('vol_ratio')" data-f5-sort="vol_ratio" style="padding:6px 8px;cursor:pointer;user-select:none;">5m Vol (Ratio) ↕</th>
+                    <th onclick="flat5mSortBy('delta')" data-f5-sort="delta" style="padding:6px 8px;cursor:pointer;user-select:none;">5m Delta ↕</th>
+                    <th style="padding:6px 8px;">Source</th>
+                  </tr>
+                </thead>
+                <tbody id="flat5m-tbody"></tbody>
+              </table>
+              <div id="flat5m-empty" style="display:none;padding:24px;text-align:center;color:#64748b;font-size:12px;">No F&amp;O stocks matched this 5m band on available local bars.</div>
+              <div id="flat5m-focus-stage" class="focus-stage"></div>
+            </div>
+          </div>
+          <!-- ══ 2.548 PREM PIVOT + OI INCREMENT FREQUENCY PANEL ══ -->
+          <div id="prempivot-panel" style="display:none;flex-direction:column;flex:1;min-height:0;overflow:hidden;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 10px;border-bottom:1px solid var(--b);background:rgba(15,23,42,0.75);flex-shrink:0;">
+              <button class="fbtn on" id="pp-preset-05-5" onclick="premPivotSetBand(0.5, 5, this)">₹0.5–5</button>
+              <button class="fbtn" id="pp-preset-05-10" onclick="premPivotSetBand(0.5, 10, this)">₹0.5–10</button>
+              <button class="fbtn" id="pp-preset-5-20" onclick="premPivotSetBand(5, 20, this)">₹5–20</button>
+              <button class="fbtn" id="pp-preset-05-50" onclick="premPivotSetBand(0.5, 50, this)">₹0.5–50</button>
+              <button class="fbtn" id="pp-preset-all" onclick="premPivotSetBand(0.05, 50000, this)">All Gainers</button>
+              <div style="display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:#cbd5e1;background:rgba(255,255,255,0.04);padding:2px 6px;border-radius:4px;border:1px solid var(--b);" title="Configurable quick-view option premium LTP filter (backend refreshes All Gainers every 30s)">
+                <span>Prem ₹:</span>
+                <input type="number" id="pp-min-price" value="0.5" min="0.05" max="50000" step="0.5" style="width:48px;background:transparent;border:none;color:#fff;font-size:10.5px;text-align:right;outline:none;" onchange="premPivotApplyBand()">
+                <span>–</span>
+                <input type="number" id="pp-max-price" value="5" min="0.1" max="50000" step="0.5" style="width:48px;background:transparent;border:none;color:#fff;font-size:10.5px;text-align:right;outline:none;" onchange="premPivotApplyBand()">
+              </div>
+              <select id="pp-max-gap" onchange="renderPremPivotPanel()" style="background:rgba(15,23,42,0.9);border:1px solid var(--b);border-radius:4px;padding:3px 6px;font-size:10.5px;color:#34d399;font-weight:700;outline:none;min-height:26px;" title="Only shows contracts with Pivot Gap >= 0% (no negatives)">
+                <option value="" selected>Pivot Gap ≥ 0% (All)</option>
+                <option value="5">Pivot Gap 0% – 5%</option>
+                <option value="10">Pivot Gap 0% – 10%</option>
+                <option value="25">Pivot Gap 0% – 25%</option>
+                <option value="50">Pivot Gap 0% – 50%</option>
+              </select>
+              <select id="pp-opt-type" onchange="renderPremPivotPanel()" style="background:rgba(15,23,42,0.9);border:1px solid var(--b);border-radius:4px;padding:3px 6px;font-size:10.5px;color:#e2e8f0;outline:none;min-height:26px;">
+                <option value="ALL">CE + PE</option>
+                <option value="CE">CE Only</option>
+                <option value="PE">PE Only</option>
+              </select>
+              <select id="pp-min-oi-pct" onchange="renderPremPivotPanel()" style="background:rgba(15,23,42,0.9);border:1px solid var(--b);border-radius:4px;padding:3px 6px;font-size:10.5px;color:#e2e8f0;outline:none;min-height:26px;">
+                <option value="">Any OI Δ%</option>
+                <option value="0">OI Δ &gt; 0%</option>
+                <option value="25">OI Δ ≥ +25%</option>
+                <option value="50">OI Δ ≥ +50%</option>
+                <option value="100">OI Δ ≥ +100%</option>
+              </select>
+              <select id="pp-sort-mode" onchange="premPivotChangeModeSort(this.value)" style="background:rgba(15,23,42,0.9);border:1px solid rgba(56,189,248,0.35);border-radius:4px;padding:3px 6px;font-size:10.5px;color:#38bdf8;font-weight:700;outline:none;min-height:26px;">
+                <option value="combo" selected>🎯 Least Pivot Gap + Spot OI</option>
+                <option value="gap">📏 Pure Least Pivot Gap%</option>
+                <option value="oi_rate">🔥 Highest Spot OI Rate/m</option>
+                <option value="spot_oi">📈 Highest Spot Cur OI%</option>
+                <option value="oi_chg">📊 Highest Prem Day OI Δ%</option>
+                <option value="rvol">⚡ Highest Prem RVOL</option>
+              </select>
+              <input type="text" id="pp-search" placeholder="🔍 Stock..." oninput="premPivotApplySearch(this.value)"
+                style="background:rgba(255,255,255,0.06);border:1px solid var(--b);border-radius:4px;padding:3px 8px;font-size:11px;color:#fff;outline:none;width:104px;">
+              <span id="prempivot-meta" style="margin-left:auto;font-size:10px;color:#94a3b8;">Loading…</span>
+              <button class="fbtn" id="pp-sync-cpr-btn" onclick="premPivotSyncCpr()" style="padding:2px 9px;font-size:10.5px;background:rgba(245,158,11,0.14);border-color:rgba(245,158,11,0.4);color:#fbbf24;font-weight:700;" title="Fetch yesterday PDH/PDL/PDC once per day across all gaining option contracts">⬇ Sync Option CPR</button>
+              <button class="fbtn" onclick="loadPremPivotScan(true)" style="padding:2px 9px;font-size:10.5px;background:rgba(56,189,248,0.16);border-color:rgba(56,189,248,0.45);color:#38bdf8;font-weight:700;">⟳ Scan</button>
+              <span id="prempivot-spinner" style="display:none;font-size:11px;color:#f59e0b;">⟳ Scanning…</span>
+            </div>
+            <div style="overflow-y:auto;flex:1;min-height:0;">
+              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                <thead style="position:sticky;top:0;background:#0f172a;z-index:2;">
+                  <tr id="prempivot-thead" style="color:#cbd5e1;text-align:left;border-bottom:1px solid var(--b);font-size:11px;">
+                    <th onclick="premPivotSortBy('_idx')" data-pp-sort="_idx" style="padding:6px 8px;cursor:pointer;user-select:none;"># ↕</th>
+                    <th onclick="premPivotSortBy('symbol')" data-pp-sort="symbol" style="padding:6px 8px;cursor:pointer;user-select:none;">Stock ↕</th>
+                    <th onclick="premPivotSortBy('strike')" data-pp-sort="strike" style="padding:6px 8px;cursor:pointer;user-select:none;">Strike / Type ↕</th>
+                    <th onclick="premPivotSortBy('spot_buildup')" data-pp-sort="spot_buildup" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;" title="Futures Buildup from PremGain (LB=Long Buildup, SB=Short Buildup, SC=Short Covering, LU=Long Unwinding)">Buildup ↕</th>
+                    <th onclick="premPivotSortBy('ltp')" data-pp-sort="ltp" style="padding:6px 8px;text-align:right;cursor:pointer;user-select:none;">Prem LTP ↕</th>
+                    <th onclick="premPivotSortBy('gain_pct')" data-pp-sort="gain_pct" style="padding:6px 8px;text-align:right;cursor:pointer;user-select:none;">Open / Gain% ↕</th>
+                    <th onclick="premPivotSortBy('prem_rvol')" data-pp-sort="prem_rvol" style="padding:6px 8px;text-align:right;cursor:pointer;user-select:none;" title="Option Premium Relative Volume vs 30D contract avg volume (hover for traded shares & lots)">Prem RVOL ↕</th>
+                    <th onclick="premPivotSortBy('prem_spread_pct')" data-pp-sort="prem_spread_pct" style="padding:6px 8px;text-align:right;cursor:pointer;user-select:none;" title="Option Bid/Ask Spread % during live hours">Spread ↕</th>
+                    <th onclick="premPivotSortBy('prem_depth')" data-pp-sort="prem_depth" style="padding:6px 8px;text-align:right;cursor:pointer;user-select:none;" title="Option Book Depth Ratio (Buy Qty / Sell Qty) during live hours">Depth ↕</th>
+                    <th onclick="premPivotSortBy('_premIv')" data-pp-sort="_premIv" style="padding:6px 8px;text-align:right;cursor:pointer;user-select:none;" title="Implied Volatility (%) computed as in PremGain">IV% ↕</th>
+                    <th onclick="premPivotSortBy('_premDelta')" data-pp-sort="_premDelta" style="padding:6px 8px;text-align:right;cursor:pointer;user-select:none;" title="Option Delta (Δ) computed as in PremGain">Delta ↕</th>
+                    <th onclick="premPivotSortBy('pivot')" data-pp-sort="pivot" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;" title="Option Contract Yesterday Pivot (hover cell for PDH/PDL/BC/TC)">Opt Pivot ↕</th>
+                    <th onclick="premPivotSortBy('piv_gap_pct')" data-pp-sort="piv_gap_pct" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;" title="(LTP − Pivot) / Pivot % — strictly 0% or above 0% (no negatives)">Pivot Gap% ↕</th>
+                    <th onclick="premPivotSortBy('spot_base_oi_pct')" data-pp-sort="spot_base_oi_pct" style="padding:6px 8px;text-align:right;cursor:pointer;user-select:none;" title="Spot/Underlying initial Base OI% from PremGain">Spot Base OI% ↕</th>
+                    <th onclick="premPivotSortBy('spot_curr_oi_pct')" data-pp-sort="spot_curr_oi_pct" style="padding:6px 8px;text-align:right;cursor:pointer;user-select:none;" title="Spot/Underlying Current OI% from PremGain (click value for increment timeline)">Spot Cur OI% ↕</th>
+                    <th onclick="premPivotSortBy('spot_oi_rate_pct_min')" data-pp-sort="spot_oi_rate_pct_min" style="padding:6px 8px;text-align:right;cursor:pointer;user-select:none;" title="Spot OI increment rate (%/min) + step frequency from PremGain OI timeline">Spot OI Rate/m ↕</th>
+                    <th onclick="premPivotSortBy('oi_chg_pct')" data-pp-sort="oi_chg_pct" style="padding:6px 8px;text-align:right;cursor:pointer;user-select:none;" title="Option Premium Day OI Δ% vs yesterday EOD baseline">Prem Day OI Δ% ↕</th>
+                    <th onclick="premPivotSortBy('combo_score')" data-pp-sort="combo_score" style="padding:6px 8px;text-align:center;cursor:pointer;user-select:none;" title="Combined Pivot proximity + OI increment rate/frequency score">Rank ↕</th>
+                  </tr>
+                </thead>
+                <tbody id="prempivot-tbody"></tbody>
+              </table>
+              <div id="prempivot-empty" style="display:none;padding:24px;text-align:center;color:#64748b;font-size:12px;">No option contracts found in this price range.</div>
             </div>
           </div>
           <!-- ══ 2.55 NIFTY OI TAB PANEL (UNIFIED MASTER BOARD) ══ -->
@@ -7238,8 +7421,9 @@
                   <tr>
                     <th>#</th>
                     <th>SYMBOL</th>
-                    <th class="sortable" onclick="sortBoard('cap')">CAP</th>
                     <th class="sortable" onclick="sortBoard('spot')">SPOT%</th>
+                    <th class="sortable" onclick="sortBoard('spread')" title="Spot Bid/Ask Spread (Ask - Bid)">SPREAD</th>
+                    <th class="sortable" onclick="sortBoard('depth')" title="Spot Market Depth Ratio (Buyer / Seller)">DEPTH</th>
                     <th>LTP</th>
                     <th class="sortable" onclick="sortBoard('rvol')">RVOL</th>
                     <th class="sortable" onclick="sortBoard('lin')">LIN%</th>
@@ -8873,6 +9057,8 @@
       const _cfPanel = document.getElementById('oi-confluence-panel');
       const _viPanel = document.getElementById('volimbalance-panel');
       const _vimlPanel = document.getElementById('viml-panel');
+      const _flat5mPanel = document.getElementById('flat5m-panel');
+      const _ppPanel = document.getElementById('prempivot-panel');
       const _noiPanel = document.getElementById('noi-wrap');
       const _taPanel = document.getElementById('techanalysis-panel');
       const _ofPanel = document.getElementById('orderflow-panel');
@@ -8895,13 +9081,22 @@
         if (_pgHotPanel) _pgHotPanel.style.display = 'none';
         if (_boardBodyEl) _boardBodyEl.classList.remove('premgain-split-active');
       }
-      if (['apex', 'orderflow', 'techanalysis', 'niftyoi', 'viml', 'volimbalance', 'confluence', 'watchlist', 'maxpain'].includes(activeFilter)) {
+      if (['apex', 'orderflow', 'techanalysis', 'niftyoi', 'viml', 'flat5m', 'prempivot', 'volimbalance', 'confluence', 'watchlist', 'maxpain'].includes(activeFilter)) {
         _resetBoardFocus();
       }
 
       if (activeFilter !== 'niftyoi' && _noiPanel) {
         _noiPanel.style.display = 'none';
         if (typeof window.noiStopAll === 'function') window.noiStopAll();
+      }
+      if (activeFilter !== 'flat5m' && _flat5mPanel) {
+        _flat5mPanel.style.display = 'none';
+        if (typeof _stopFlat5mAutoRefresh === 'function') _stopFlat5mAutoRefresh();
+        if (typeof _stopFlat5mReplayPlay === 'function') _stopFlat5mReplayPlay();
+      }
+      if (activeFilter !== 'prempivot' && _ppPanel) {
+        _ppPanel.style.display = 'none';
+        if (typeof _stopPremPivotAutoRefresh === 'function') _stopPremPivotAutoRefresh();
       }
       if (activeFilter !== 'techanalysis' && _taPanel) {
         _taPanel.style.display = 'none';
@@ -8978,6 +9173,30 @@
       }
 
       if (_vimlPanel) _vimlPanel.style.display = 'none';
+
+      if (activeFilter === 'prempivot') {
+        ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel', 'viml-panel', 'flat5m-panel', 'noi-wrap', 'techanalysis-panel', 'orderflow-panel'].forEach(id => {
+            const el = document.getElementById(id); if (el) el.style.display = 'none';
+          });
+        const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
+        const _tbl = document.getElementById('board-tbl'); if (_tbl) _tbl.style.display = 'none';
+        if (_ppPanel) _ppPanel.style.display = 'flex';
+        if (typeof loadPremPivotScan === 'function') loadPremPivotScan(true);
+        return;
+      }
+
+      if (activeFilter === 'flat5m') {
+        ['futbld-stats-container', 'maxpain-stats-container', 'conf-legend-bar',
+          'watchlist-container', 'heatmap-container', 'oi-confluence-panel', 'volimbalance-panel', 'viml-panel', 'prempivot-panel', 'noi-wrap', 'techanalysis-panel', 'orderflow-panel'].forEach(id => {
+            const el = document.getElementById(id); if (el) el.style.display = 'none';
+          });
+        const _bbC = document.getElementById('board-body'); if (_bbC) _bbC.style.display = 'none';
+        const _tbl = document.getElementById('board-tbl'); if (_tbl) _tbl.style.display = 'none';
+        if (_flat5mPanel) _flat5mPanel.style.display = 'flex';
+        if (typeof loadFlat5mScan === 'function') loadFlat5mScan(!_flat5mAsOfTime);
+        return;
+      }
 
       if (activeFilter === 'volimbalance') {
         // Hide all other panels/elements
@@ -9243,13 +9462,14 @@
           thead.innerHTML = `<tr>
         <th>#</th><th>SYMBOL</th>
         <th class="${_sc('spot')}" onclick="sortBoard('spot')">SPOT%</th>
+        <th class="${_sc('spread')}" onclick="sortBoard('spread')" title="Spot Bid/Ask Spread (Ask − Bid)">SPREAD</th>
+        <th class="${_sc('depth')}" onclick="sortBoard('depth')" title="Spot Depth Buy/Sell Ratio (Buyer% / Seller%)">DEPTH</th>
         <th class="${_sc('retAction')}" onclick="sortBoard('retAction')">RetA</th>
         <th class="${_sc('hAction')}" onclick="sortBoard('hAction')">H-Act</th>
         <th class="${_sc('fut')}" onclick="sortBoard('fut')">FUT B/U</th>
         <th class="${_sc('futChg')}" onclick="sortBoard('futChg')">FUT%</th>
         <th class="${_sc('oiChg')}" onclick="sortBoard('oiChg')">OI%</th>
         <th class="${_sc('tf')}" onclick="sortBoard('tf')">TF</th>
-        <th class="${_sc('cap')}" onclick="sortBoard('cap')">CAP</th>
         <th class="${_sc('lin')}" onclick="sortBoard('lin')">LIN%</th>
         <th class="${_sc('dxcnt')}" onclick="sortBoard('dxcnt')">DXCNT</th>
         <th class="${_sc('gain')}" onclick="sortBoard('gain')">GAIN%</th>
@@ -9292,6 +9512,8 @@
         const _sortFn = {
           cap: s => _capOrd[s.cap] || 0,
           spot: s => s.spot,
+          spread: s => (s.spotSpreadPct != null && Number.isFinite(s.spotSpreadPct)) ? s.spotSpreadPct : (_sortDir > 0 ? 1e9 : -1e9),
+          depth: s => (s.spotDepth != null && Number.isFinite(s.spotDepth)) ? s.spotDepth : (_sortDir > 0 ? 1e9 : -1e9),
           retAction: s => _retActRank(s.retAction),
           hAction: s => _hActRank(s.hAction),
           futChg: s => (s.futChg != null && Number.isFinite(s.futChg)) ? s.futChg : -Infinity,
@@ -9353,7 +9575,7 @@
         }
       }
 
-      const emptyColspan = isFutBld ? 18 : 17;
+      const emptyColspan = isFutBld ? 18 : 19;
       if (rows.length === 0) {
         _resetBoardFocus();
         if (_boardLoading || STOCKS.length === 0) {
@@ -9645,16 +9867,39 @@
           return `<span class="spot-badge" title="${hAct}" style="color:${clr};background:${bg};border:1px solid ${clr}44;font-size:9px;padding:1px 5px;white-space:nowrap;">${shortH}</span>`;
         })();
 
+        const spPct = (s.spotSpreadPct != null && Number.isFinite(s.spotSpreadPct)) ? s.spotSpreadPct : null;
+        const spHas = spPct != null;
+        const spCls = !spHas ? 'neu' : (spPct <= 0.05 ? 'bull' : (spPct >= 0.15 ? 'bear' : 'neu'));
+        const spBidAsk = (s.spotBid != null && s.spotAsk != null) ? `Bid ₹${s.spotBid.toFixed(2)} / Ask ₹${s.spotAsk.toFixed(2)}` : 'Spot Bid/Ask Spread';
+        const spAmtStr = (s.spotSpread != null && Number.isFinite(s.spotSpread)) ? `₹${s.spotSpread.toFixed(2)}` : '';
+        const spPctStr = spHas ? ((spPct > 0 && spPct < 0.01) ? `${spPct.toFixed(3)}%` : `${spPct.toFixed(2)}%`) : '—';
+        const spTip = spHas ? `${spBidAsk} (Spread ${spAmtStr ? spAmtStr + ', ' : ''}${spPct.toFixed(3)}%)` : 'Spot Bid/Ask depth unavailable';
+        const spHtml = spHas
+          ? `<span class="spot-badge ${spCls}" title="${spTip}">${spPctStr}</span>`
+          : `<span class="spot-badge neu" style="opacity:.55;" title="${spTip}">—</span>`;
+        const dpHas = s.spotDepth != null && Number.isFinite(s.spotDepth);
+        const dpCls = !dpHas ? 'neu' : (s.spotDepth >= 1.25 ? 'bull' : (s.spotDepth <= 0.75 ? 'bear' : 'neu'));
+        const dpBuySell = (s.spotDepthBuyPct != null && s.spotDepthSellPct != null)
+          ? `Buy ${s.spotDepthBuyPct.toFixed(1)}% / Sell ${s.spotDepthSellPct.toFixed(1)}%`
+          : 'Spot Market Depth';
+        const dpTip = dpHas
+          ? `${dpBuySell} (Depth Ratio ${s.spotDepth.toFixed(2)})`
+          : (s.spotDepthBuyPct != null ? dpBuySell : 'Spot Bid/Ask depth unavailable');
+        const dpHtml = dpHas
+          ? `<span class="spot-badge ${dpCls}" title="${dpTip}">${s.spotDepth.toFixed(2)}</span>`
+          : `<span class="spot-badge neu" style="opacity:.55;" title="${dpTip}">—</span>`;
+
         return `<tr class="${dir} ${glow} ${isExp ? 'selected' : ''}" id="row-${s.sym}" data-sym="${s.sym}">
       <td class="rank">${s.rank}</td><td class="sym" onclick="event.stopPropagation();toggleStockContracts('${s.sym}')" title="Click to view ${s.sym} inline chart & option contracts">${expIcon}${s.sym}</td>
       <td class="mono"><div class="gain-cell"><span class="spot-badge ${sCls}">${s.spot > 0 ? '+' : ''}${s.spot}%</span></div></td>
+      <td class="mono"><div class="gain-cell">${spHtml}</div></td>
+      <td class="mono"><div class="gain-cell">${dpHtml}</div></td>
       <td class="mono">${retBadgeHtml}</td>
       <td class="mono">${hBadgeHtml}</td>
       <td>${futBadge(s.fut)}</td>
       <td class="mono"><span class="spot-badge ${fCls}">${futChgStr}</span></td>
       <td class="mono ${oiCls} oi-tl-cell" onclick="event.stopPropagation(); openOIMilestones('${s.sym}', ${s.oiChg}, 'nse')" title="Click to view OI% milestone timeline for ${s.sym}">${s.oiChg > 0 ? '+' : ''}${s.oiChg}%</td>
       <td style="white-space:nowrap;">${tfBadge(s.conf[0], '15m')}${tfBadge(s.conf[1], '1H')}${tfBadge(s.conf[2], 'D')}</td>
-      <td>${capBadge(s.cap)}</td>
       <td class="mono neu">${s.lin}%</td>
       <td class="mono ${dCls}">${s.dxcnt > 0 ? '+' : ''}${s.dxcnt}D</td>
       <td><div class="gain-cell"><span class="gbadge">${s.gain}%</span>${sp}</div></td>
@@ -9786,6 +10031,10 @@
       } else if (_viExpandedSym === sym && typeof _renderViTable === 'function' && Array.isArray(_viData)) {
         _renderViTable(_viData);
         setTimeout(() => initInlineChart(sym, {}), 30);
+      } else if (activeFilter === 'viml' && _vimlExpandedSym === sym && typeof renderViMlPanel === 'function') {
+        renderViMlPanel();
+      } else if (activeFilter === 'flat5m' && _flat5mExpandedSym === sym && typeof renderFlat5mPanel === 'function') {
+        renderFlat5mPanel();
       } else if (_viSectorExpandedSym === sym && typeof _renderViSectorPanel === 'function') {
         _renderViSectorPanel();
       } else {
@@ -10268,10 +10517,11 @@
       }
       const preBreakout = st.preBrk !== false ? Ind.detectPreBreakout(candles, ema21) : null;
       const lv = data.levels || {};
+      const isNoKite = !!(lv && lv.noKite);
       const symUpper = String(sym || '').trim().toUpperCase();
-      const ivEntry = !isDaily && st.pcr !== false ? window._strikeIvMapCache?.[symUpper] : null;
+      const ivEntry = !isNoKite && !isDaily && st.pcr !== false ? window._strikeIvMapCache?.[symUpper] : null;
       const ivMap = ivEntry ? ivEntry.ivMap : null;
-      if (!isDaily && st.pcr !== false && (!ivEntry || (Date.now() - ivEntry.fetchedAt) >= 45000)) {
+      if (!isNoKite && !isDaily && st.pcr !== false && (!ivEntry || (Date.now() - ivEntry.fetchedAt) >= 45000)) {
         _fetchStrikeIvMapCached(symUpper).then(fetchedMap => {
           if (fetchedMap && _activeChartStock === sym) {
             const cEl = document.getElementById(`ichart-canvas-${sym}`);
@@ -10351,13 +10601,16 @@
       const loadingEl = document.getElementById(`ichart-loading-${sym}`);
       if (!container || !canvas) return;
 
+      const isNoKite = !!(levels && levels.noKite) || activeFilter === 'viml' || activeFilter === 'flat5m';
+      const effectiveLevels = isNoKite ? { ...(levels || {}), noKite: true } : (levels || {});
       const cached = _chartCandlesCache[sym];
       const isCachedValid = cached && cached.tf === _inlineChartTf && cached.candles && cached.candles.length > 0;
 
       if (isCachedValid) {
-        if (levels && Object.keys(levels).length) cached.levels = levels;
+        cached.levels = effectiveLevels;
         if (loadingEl) loadingEl.style.display = 'none';
         _renderInlineWithMaster(sym, canvas);
+        if (isNoKite) return;
 
         const marketIsOpen = _serverMarketOpen !== null ? _serverMarketOpen : isMarketOpen();
         const lastCandleTs = cached.candles[cached.candles.length - 1]?.timestamp || 0;
@@ -10407,9 +10660,12 @@
       let flowJson = null;
       const ofTf = _inlineChartTf === 'day' ? 'D' : (_inlineChartTf === 1 ? '1m' : (_inlineChartTf === 15 ? '15m' : '5m'));
       try {
-        const histProm = fetch(`/api/historical?token=${token}&interval=${intervalStr}&from=${fromDate}&to=${toDate}&refresh=1`)
+        const histQuery = isNoKite
+          ? `/api/historical?token=${token}&interval=${intervalStr}&from=${fromDate}&to=${toDate}&cache_only=1`
+          : `/api/historical?token=${token}&interval=${intervalStr}&from=${fromDate}&to=${toDate}&refresh=1`;
+        const histProm = fetch(histQuery)
           .then(r => r.ok ? r.json() : null).catch(() => null);
-        const flowProm = _inlineChartTf === 'day'
+        const flowProm = (isNoKite || _inlineChartTf === 'day')
           ? Promise.resolve(null)
           : fetch(`/api/orderflow/footprint?token=${token}&tf=${encodeURIComponent(ofTf)}&n=100`)
               .then(r => r.ok ? r.json() : null).catch(() => null);
@@ -10425,17 +10681,21 @@
       }
 
       if (!candles || !candles.length) {
-        if (loadingEl && !isCachedValid) loadingEl.textContent = `No historical data available for ${sym}`;
+        if (loadingEl && !isCachedValid) {
+          loadingEl.textContent = isNoKite
+            ? `No SQLite cached ${intervalStr} data for ${sym} (Zero Kite calls)`
+            : `No historical data available for ${sym}`;
+        }
         return;
       }
 
-      if (_inlineChartTf !== 'day') _mergeInlineOrderFlow(candles, flowJson);
+      if (!isNoKite && _inlineChartTf !== 'day') _mergeInlineOrderFlow(candles, flowJson);
       if (loadingEl) loadingEl.style.display = 'none';
 
       _chartCandlesCache[sym] = {
         rawCandles: candles,
         candles,
-        levels: levels || {},
+        levels: effectiveLevels,
         tf: _inlineChartTf,
         lastFetch: Date.now()
       };
@@ -10443,7 +10703,7 @@
       const latestCanvas = document.getElementById(`ichart-canvas-${sym}`);
       if (latestCanvas) _renderInlineWithMaster(sym, latestCanvas);
 
-      startInlineChartTickFeed(sym);
+      if (!isNoKite) startInlineChartTickFeed(sym);
 
       if (!_visibilityListenerAdded) {
         _visibilityListenerAdded = true;
@@ -10453,8 +10713,8 @@
               try { _chartSocket.emit('chart_unsubscribe', { sym: _activeChartStock }); } catch (_) {}
             }
           } else if (_activeChartStock && !window._tdgenPausedByUser) {
-            startInlineChartTickFeed(_activeChartStock);
             const lvls = (_chartCandlesCache[_activeChartStock] || {}).levels || {};
+            if (!lvls.noKite && activeFilter !== 'viml' && activeFilter !== 'flat5m') startInlineChartTickFeed(_activeChartStock);
             initInlineChart(_activeChartStock, lvls);
           }
         });
@@ -10506,11 +10766,13 @@
 
     function fil(type, btn) {
       if (_expandedStocks && _expandedStocks.size) _expandedStocks.clear();
-      if (_activeChartStock || (typeof _viExpandedSym !== 'undefined' && _viExpandedSym) || (typeof _viSectorExpandedSym !== 'undefined' && _viSectorExpandedSym)) {
+      if (_activeChartStock || (typeof _viExpandedSym !== 'undefined' && _viExpandedSym) || (typeof _viSectorExpandedSym !== 'undefined' && _viSectorExpandedSym) || (typeof _vimlExpandedSym !== 'undefined' && _vimlExpandedSym) || (typeof _flat5mExpandedSym !== 'undefined' && _flat5mExpandedSym)) {
         if (typeof stopInlineChartTickFeed === 'function') stopInlineChartTickFeed();
         _activeChartStock = null;
         if (typeof _viExpandedSym !== 'undefined') _viExpandedSym = null;
         if (typeof _viSectorExpandedSym !== 'undefined') _viSectorExpandedSym = null;
+        if (typeof _vimlExpandedSym !== 'undefined') _vimlExpandedSym = null;
+        if (typeof _flat5mExpandedSym !== 'undefined') _flat5mExpandedSym = null;
       }
       try { sessionStorage.removeItem('ts_expanded_stock'); } catch (_) {}
       activeFilter = type;
@@ -10551,8 +10813,8 @@
     } catch (e) {}
 
     // Shared resolver for OI Spurt metrics (Base%, Total%, Delta%) between OI Scanner & OI Spurt left panel
-    function resolveOISpurtMetrics(sym, currentPct) {
-      if (!sym) return { basePct: 0, totalPct: 0, activeDelta: 0, isDeltaActive: false };
+    function resolveOISpurtMetrics(sym, currentPct, serverBasePct = null) {
+      if (!sym) return { basePct: null, totalPct: 0, activeDelta: 0, isDeltaActive: false };
       const _nowTs = Date.now();
       const pct = +(currentPct || 0);
 
@@ -10568,13 +10830,20 @@
         } catch (e) {}
       }
 
-      // 1. Session baseline: capture first-seen value for today
+      // 1. Session baseline: backend persistent base_oi_pct is authoritative; never overwrite/seed from EOD after hours
       let isDirty = false;
-      if (_oiSessionBaselineMap[sym] == null && pct !== 0) {
+      const hasServerBase = serverBasePct != null && Number.isFinite(Number(serverBasePct));
+      if (hasServerBase) {
+        const srvVal = +Number(serverBasePct).toFixed(2);
+        if (_oiSessionBaselineMap[sym] !== srvVal) {
+          _oiSessionBaselineMap[sym] = srvVal;
+          isDirty = true;
+        }
+      } else if (_oiSessionBaselineMap[sym] == null && pct !== 0 && (typeof isMarketOpen === 'function' && isMarketOpen())) {
         _oiSessionBaselineMap[sym] = pct;
         isDirty = true;
       }
-      const basePct = _oiSessionBaselineMap[sym] != null ? _oiSessionBaselineMap[sym] : pct;
+      const basePct = _oiSessionBaselineMap[sym] != null ? _oiSessionBaselineMap[sym] : null;
       if (isDirty) {
         try { sessionStorage.setItem('ts_oi_session_baselines', JSON.stringify(_oiSessionBaselineMap)); } catch (e) {}
       }
@@ -10776,7 +11045,9 @@
           pct = (sp && sp.pct) ? sp.pct : (s.oi_chg_pct || 0);
         }
 
-        var m = resolveOISpurtMetrics(s.symbol, pct);
+        var spRow = (typeof OI_SPURTS !== 'undefined' && Array.isArray(OI_SPURTS))
+          ? (OI_SPURTS.find(function (x) { return x.sym === s.symbol; }) || null) : null;
+        var m = resolveOISpurtMetrics(s.symbol, pct, spRow ? spRow.basePct : null);
 
         return Object.assign({}, s, {
           _oiSpurtPct: m.totalPct,
@@ -10877,9 +11148,10 @@
           : (isBear ? (isGradeA ? 'cf-row-bear-a' : 'cf-row-bear-b') : 'cf-row-neu');
         const chgSign = s.spot_chg_pct > 0 ? '+' : '';
         const chgCls = s.spot_chg_pct > 0 ? 'bull' : (s.spot_chg_pct < 0 ? 'bear' : 'neu');
-        const basePct = s.oi_base_pct != null ? s.oi_base_pct : (s.oi_total_pct || 0);
-        const baseSign = basePct > 0 ? '+' : '';
-        const baseCls = basePct > 0 ? 'bull' : (basePct < 0 ? 'bear' : 'neu');
+        const basePct = (s.oi_base_pct != null && Number.isFinite(Number(s.oi_base_pct))) ? Number(s.oi_base_pct) : null;
+        const baseSign = (basePct != null && basePct > 0) ? '+' : '';
+        const baseCls = basePct == null ? 'neu' : (basePct > 0 ? 'bull' : (basePct < 0 ? 'bear' : 'neu'));
+        const baseTxt = basePct == null ? '—' : `${baseSign}${basePct.toFixed(2)}%`;
 
         const oiTotalPct = s.oi_total_pct != null ? s.oi_total_pct : (s._oiSpurtPct || 0);
         const oiTotalSign = oiTotalPct > 0 ? '+' : '';
@@ -10979,7 +11251,7 @@
           <td class="cf-rank">${i + 1}</td>
           <td class="cf-sym">${expChartIcon}${s.symbol}</td>
           <td class="mono ${chgCls}">${chgSign}${s.spot_chg_pct.toFixed(2)}%</td>
-          <td class="mono ${baseCls}">${baseSign}${basePct.toFixed(2)}%</td>
+          <td class="mono ${baseCls}">${baseTxt}</td>
           <td class="mono ${oiTotalCls} oi-tl-cell" onclick="event.stopPropagation(); openOIMilestones('${s.symbol}', ${oiTotalPct}, 'nse')" title="Click to view NSE OI Spurt timeline for ${s.symbol}">${oiTotalSign}${oiTotalPct.toFixed(2)}%</td>
           <td class="mono" style="text-align:center;">${deltaHtml}</td>
           <td style="text-align:center;">${futTag}</td>
@@ -12510,14 +12782,15 @@
 
       listEl.innerHTML = list.map((s, i) => {
         const isTop = i < 3 && !_dockedOISearchQuery;
-        const m = resolveOISpurtMetrics(s.sym, s.pct);
+        const m = resolveOISpurtMetrics(s.sym, s.pct, s.basePct);
         const totPct = m.totalPct;
         const isBull = totPct > 0;
         const pctCls = isBull ? 'bull' : (totPct < 0 ? 'bear' : 'neu');
         const totSign = totPct > 0 ? '+' : '';
 
-        const basePct = m.basePct;
-        const baseSign = basePct > 0 ? '+' : '';
+        const basePct = (m.basePct != null && Number.isFinite(Number(m.basePct))) ? Number(m.basePct) : null;
+        const baseSign = (basePct != null && basePct > 0) ? '+' : '';
+        const baseTxt = basePct == null ? '—' : `${baseSign}${basePct.toFixed(1)}%`;
 
         const isValChanged = m.isDeltaActive && Math.abs(m.activeDelta) >= 0.05;
 
@@ -12534,13 +12807,13 @@
         const isNew = !!s.isNew;
         const newBadge = isNew ? `<span style="font-size:8px;padding:1px 3px;background:var(--ylw);color:#000;font-weight:800;border-radius:2px;margin-left:2px;">NEW</span>` : '';
 
-        return `<div class="oi-dock-item ${isTop ? 'top-spurt' : ''}" onclick="selectAndFlashStock('${s.sym}')" title="Click to view and expand ${s.sym} in PremGain (Base: ${baseSign}${basePct.toFixed(1)}% | Tot: ${totSign}${totPct.toFixed(1)}% | Delta: ${isValChanged ? (m.activeDelta > 0 ? '+' : '') + m.activeDelta.toFixed(2) + '%' : '—'})">
+        return `<div class="oi-dock-item ${isTop ? 'top-spurt' : ''}" onclick="selectAndFlashStock('${s.sym}')" title="Click to view and expand ${s.sym} in PremGain (Base: ${baseTxt} | Tot: ${totSign}${totPct.toFixed(1)}% | Delta: ${isValChanged ? (m.activeDelta > 0 ? '+' : '') + m.activeDelta.toFixed(2) + '%' : '—'})">
           <div class="sym-info">
             <span class="rank-num">${i + 1}.</span>
             <span class="sym-txt">${s.sym}${newBadge}</span>
           </div>
           <div class="oi-metrics-wrap">
-            <span class="oi-m-base" title="Static Session Base OI%">${baseSign}${basePct.toFixed(1)}%</span>
+            <span class="oi-m-base" title="Static Session Base OI%">${baseTxt}</span>
             <span class="oi-pipe">|</span>
             <span class="oi-m-tot ${pctCls} ${isValChanged ? 'val-changed' : ''}" title="Dynamic Total OI%">${totSign}${totPct.toFixed(1)}%</span>
             <span class="oi-pipe">|</span>
@@ -14308,6 +14581,13 @@
           contracts,
           hasOptionGain: true,
           spot: +spotVal.toFixed(2),
+          spotSpread: s.spot_spread != null ? Number(s.spot_spread) : null,
+          spotSpreadPct: s.spot_spread_pct != null ? Number(s.spot_spread_pct) : null,
+          spotBid: s.spot_bid != null ? Number(s.spot_bid) : null,
+          spotAsk: s.spot_ask != null ? Number(s.spot_ask) : null,
+          spotDepth: s.spot_depth != null ? Number(s.spot_depth) : null,
+          spotDepthBuyPct: s.spot_depth_buy_pct != null ? Number(s.spot_depth_buy_pct) : null,
+          spotDepthSellPct: s.spot_depth_sell_pct != null ? Number(s.spot_depth_sell_pct) : null,
           retAction: s.ret_action || '',
           hAction: s.h_action || '',
           cap,
@@ -14389,6 +14669,13 @@
           contracts: [],
           hasOptionGain: false,
           spot: +spotVal.toFixed(2),
+          spotSpread: null,
+          spotSpreadPct: null,
+          spotBid: null,
+          spotAsk: null,
+          spotDepth: null,
+          spotDepthBuyPct: null,
+          spotDepthSellPct: null,
           retAction: '',
           hAction: '',
           cap,
@@ -14429,6 +14716,8 @@
         .map((f, i) => {
           const sym = f.symbol;
           const pct = +(f.oi_change_pct || 0).toFixed(1);
+          const basePct = (f.base_oi_pct != null && Number.isFinite(Number(f.base_oi_pct))) ? +Number(f.base_oi_pct).toFixed(2) : null;
+          const eodPct = (f.eod_oi_pct != null && Number.isFinite(Number(f.eod_oi_pct))) ? +Number(f.eod_oi_pct).toFixed(2) : null;
           currentRankMap[sym] = i;
           currentPctMap[sym] = pct;
 
@@ -14440,7 +14729,7 @@
           const reordered = isNew || delta !== 0;
           const valChanged = hasPrev && wasPct !== undefined && Math.abs(pct - wasPct) >= 0.1;
 
-          return { sym, pct, reordered, isNew, delta, valChanged };
+          return { sym, pct, basePct, eodPct, reordered, isNew, delta, valChanged };
         });
 
       _prevOIRankMap = currentRankMap;
@@ -14747,7 +15036,7 @@
             _boardLoadingMsg = '';
             _boardLoadingIsEod = false;
             STOCKS = mapBoardToStocks(board, _lastConfMap, _lastFutMap, _lastOiMap);
-            if (_expandedStocks.size === 0 && !_activeChartStock && !['heatmap', 'confluence', 'volimbalance', 'viml', 'niftyoi', 'techanalysis', 'orderflow', 'apex'].includes(activeFilter) && !_pageHidden) {
+            if (_expandedStocks.size === 0 && !_activeChartStock && !['heatmap', 'confluence', 'volimbalance', 'viml', 'flat5m', 'niftyoi', 'techanalysis', 'orderflow', 'apex'].includes(activeFilter) && !_pageHidden) {
               requestAnimationFrame(() => { renderBoard(); });
             } else {
               renderTopGainers();
@@ -14809,7 +15098,7 @@
         if (_boardNavBtn) _boardNavBtn.innerHTML = '📊 Board <span style="background:#ef4444;color:#fff;border-radius:8px;padding:0 4px;font-size:8px;margin-left:2px;vertical-align:middle;">NEW</span>';
       } else {
         _pendingBoardRender = false;
-        if (_expandedStocks.size === 0 && !_activeChartStock && !['heatmap', 'confluence', 'volimbalance', 'viml', 'niftyoi', 'techanalysis', 'orderflow', 'apex'].includes(activeFilter)) {
+        if (_expandedStocks.size === 0 && !_activeChartStock && !['heatmap', 'confluence', 'volimbalance', 'viml', 'flat5m', 'niftyoi', 'techanalysis', 'orderflow', 'apex'].includes(activeFilter)) {
           requestAnimationFrame(() => { renderBoard(); });
         } else {
           renderTopGainers();
@@ -15393,6 +15682,11 @@
       // On Expiry Day: SYMBOL: Baseline: X.XX% | Current: Y.YY% | Expiring: -Z.ZZ%
       const sub = document.getElementById('oi-modal-subtitle');
       let subHtml = `${sym}: &nbsp;Baseline: <b style="color:${baselinePct != null && baselinePct > 0 ? 'var(--bull)' : baselinePct != null && baselinePct < 0 ? 'var(--bear)' : 'var(--t1)'}">${baselinePctStr}</b> &nbsp;|&nbsp; Current: <b style="color:${currentPct >= 0 ? 'var(--bull)' : 'var(--bear)'}">${currentStr}</b>`;
+      if (data.eod_oi_pct != null) {
+        const eodVal = Number(data.eod_oi_pct);
+        const eodStr = (eodVal > 0 ? '+' : '') + eodVal.toFixed(2) + '%';
+        subHtml += ` &nbsp;|&nbsp; EOD: <b style="color:${eodVal >= 0 ? 'var(--bull)' : 'var(--bear)'}">${eodStr}</b>`;
+      }
       if (data.is_expiry_day && data.expiring_oi_pct != null) {
         const expStr = (data.expiring_oi_pct > 0 ? '+' : '') + data.expiring_oi_pct.toFixed(2) + '%';
         subHtml += ` &nbsp;|&nbsp; Expiring (${data.expiring_contract || 'Nov'}): <b style="color:${data.expiring_oi_pct >= 0 ? 'var(--bull)' : 'var(--bear)'}">${expStr}</b>`;
@@ -15453,7 +15747,7 @@
       ${landscapeBarHtml}
       <div class="pm-node-open" style="margin-bottom:12px;font-size:9.5px;color:var(--t2);font-family:var(--mono);display:flex;align-items:center;gap:6px;">
         <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--t2);flex-shrink:0;"></span>
-        <b>09:15 AM</b> &mdash; Baseline: <b style="color:${baselinePct != null && baselinePct > 0 ? 'var(--bull)' : baselinePct != null && baselinePct < 0 ? 'var(--bear)' : 'var(--t1)'}">${baselinePctStr}</b> <span style="font-size:8px;color:var(--t3);">(Session Open Baseline)</span>
+        <b>09:15 AM</b> &mdash; Baseline: <b style="color:${baselinePct != null && baselinePct > 0 ? 'var(--bull)' : baselinePct != null && baselinePct < 0 ? 'var(--bear)' : 'var(--t1)'}">${baselinePctStr}</b> <span style="font-size:8px;color:var(--t3);">(${data.base_captured_at ? `Captured @ ${data.base_captured_at}` : 'Session Open Baseline'})</span>
       </div>`;
 
       milestones.forEach((m, idx) => {
@@ -16237,41 +16531,58 @@
       _renderViSectorPanel();
     }
 
+    function _buildInlineChartBoxHtml({ symbol, price, chgPct, subtitleHtml, closeFnCall, extraActionsHtml = '', boxStyle = 'border:none;background:transparent;padding:6px 10px 8px;', containerStyle = '' }) {
+      const pNum = Number(price || 0);
+      const cNum = Number(chgPct || 0);
+      return `
+        <div class="inline-chart-box" style="${boxStyle}">
+          <div class="inline-chart-topbar" style="margin-bottom:6px;">
+            <div class="ichart-info">
+              <span style="font-size:13px;">📊</span>
+              <b style="color:var(--acc);font-size:12px;">${symbol}</b>
+              <span class="ichart-badge ${cNum >= 0 ? 'up' : 'dn'}">₹${pNum.toLocaleString('en-IN')} (${cNum >= 0 ? '+' : ''}${cNum.toFixed(2)}%)</span>
+              ${subtitleHtml || ''}
+            </div>
+            <div class="ichart-actions">
+              <div class="tf-btn-group">
+                <button class="ichart-tf-btn ${_inlineChartTf === 'day' ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${symbol}', 'day')">1D</button>
+                <button class="ichart-tf-btn ${_inlineChartTf === 1 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${symbol}', 1)">1m</button>
+                <button class="ichart-tf-btn ${_inlineChartTf === 5 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${symbol}', 5)">5m</button>
+                <button class="ichart-tf-btn ${_inlineChartTf === 15 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${symbol}', 15)">15m</button>
+              </div>
+              <div class="tf-btn-group" style="display:inline-flex;align-items:center;">
+                <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${symbol}', -1)" title="Zoom In">🔍+</button>
+                <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${symbol}', 1)" title="Zoom Out">🔍−</button>
+                <button class="ichart-tf-btn" onclick="event.stopPropagation();resetInlineChartZoom('${symbol}')" title="Reset Zoom">↺</button>
+              </div>
+              ${extraActionsHtml}
+              <a href="apex-dashboard.html?symbol=${encodeURIComponent(symbol)}&embed=1" onclick="return openApexTab('${symbol}', event)" class="chart-popout-btn">↗ Full APEX Dashboard</a>
+              <button class="ibtn" style="font-size:12px;padding:2px 6px;" onclick="event.stopPropagation();${closeFnCall}">✕</button>
+            </div>
+          </div>
+          <div class="ichart-canvas-container" id="ichart-container-${symbol}"${containerStyle ? ` style="${containerStyle}"` : ''}>
+            <div class="ichart-loading" id="ichart-loading-${symbol}">Loading ${symbol} chart data...</div>
+            <canvas id="ichart-canvas-${symbol}" class="ichart-canvas"></canvas>
+            <div class="ichart-crosshair-hud" id="ichart-hud-${symbol}"></div>
+          </div>
+        </div>`;
+    }
+
     function _viInlineChartDrawerHtml(s, closeFnCall, colspan) {
+      const inner = _buildInlineChartBoxHtml({
+        symbol: s.symbol,
+        price: s.close,
+        chgPct: s.chg_pct,
+        subtitleHtml: `<span style="font-size:10.5px;color:#94a3b8;">EMA9: ₹${(s.ema9 || 0).toLocaleString('en-IN')} · EMA21: ₹${(s.ema21 || 0).toLocaleString('en-IN')} · VWAP: ₹${(s.vwap || 0).toLocaleString('en-IN')}</span>`,
+        extraActionsHtml: `<button class="fbtn" style="padding:2px 8px;font-size:10px;" onclick="event.stopPropagation();openVolImbalanceDetail('${s.symbol}')">🔍 10-Day Detail</button>`,
+        closeFnCall,
+        boxStyle: 'border:none;background:transparent;padding:8px 12px;',
+        containerStyle: 'min-height:340px;height:340px;'
+      });
       return `
         <tr class="vi-expanded-row">
           <td colspan="${colspan}" style="padding:0;background:rgba(15,23,42,0.75);border-bottom:2px solid rgba(56,189,248,0.4);">
-            <div class="inline-chart-box" style="border:none;background:transparent;padding:8px 12px;">
-              <div class="inline-chart-topbar" style="margin-bottom:6px;">
-                <div class="ichart-info">
-                  <span style="font-size:13px;">📊</span>
-                  <b style="color:var(--acc);font-size:12px;">${s.symbol}</b>
-                  <span class="ichart-badge ${s.chg_pct >= 0 ? 'up' : 'dn'}">₹${(s.close || 0).toLocaleString('en-IN')} (${s.chg_pct >= 0 ? '+' : ''}${s.chg_pct || 0}%)</span>
-                  <span style="font-size:10.5px;color:#94a3b8;">EMA9: ₹${(s.ema9 || 0).toLocaleString('en-IN')} · EMA21: ₹${(s.ema21 || 0).toLocaleString('en-IN')} · VWAP: ₹${(s.vwap || 0).toLocaleString('en-IN')}</span>
-                </div>
-                <div class="ichart-actions">
-                  <div class="tf-btn-group">
-                    <button class="ichart-tf-btn ${_inlineChartTf === 'day' ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 'day')">1D</button>
-                    <button class="ichart-tf-btn ${_inlineChartTf === 1 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 1)">1m</button>
-                    <button class="ichart-tf-btn ${_inlineChartTf === 15 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 15)">15m</button>
-                    <button class="ichart-tf-btn ${_inlineChartTf === 5 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 5)">5m</button>
-                  </div>
-                  <div class="tf-btn-group" style="display:inline-flex;align-items:center;">
-                    <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.symbol}', -1)" title="Zoom In">🔍+</button>
-                    <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.symbol}', 1)" title="Zoom Out">🔍−</button>
-                    <button class="ichart-tf-btn" onclick="event.stopPropagation();resetInlineChartZoom('${s.symbol}')" title="Reset Zoom">↺</button>
-                  </div>
-                  <button class="fbtn" style="padding:2px 8px;font-size:10px;" onclick="event.stopPropagation();openVolImbalanceDetail('${s.symbol}')">🔍 10-Day Detail</button>
-                  <a href="apex-dashboard.html?symbol=${encodeURIComponent(s.symbol)}&embed=1" onclick="return openApexTab('${s.symbol}', event)" class="chart-popout-btn">↗ Full APEX Dashboard</a>
-                  <button class="ibtn" style="font-size:12px;padding:2px 6px;" onclick="event.stopPropagation();${closeFnCall}">✕</button>
-                </div>
-              </div>
-              <div class="ichart-canvas-container" id="ichart-container-${s.symbol}" style="min-height:340px;height:340px;">
-                <div class="ichart-loading" id="ichart-loading-${s.symbol}">Loading ${s.symbol} chart data...</div>
-                <canvas id="ichart-canvas-${s.symbol}" class="ichart-canvas"></canvas>
-                <div class="ichart-crosshair-hud" id="ichart-hud-${s.symbol}"></div>
-              </div>
-            </div>
+            ${inner}
           </td>
         </tr>
       `;
@@ -16893,38 +17204,14 @@
           </tr>
         `;
         if (_viExpandedSym === s.symbol) {
-          _viFocusHtml = `
-                <div class="inline-chart-box" style="border:none;background:transparent;padding:6px 10px 8px;">
-                  <div class="inline-chart-topbar" style="margin-bottom:6px;">
-                    <div class="ichart-info">
-                      <span style="font-size:13px;">📊</span>
-                      <b style="color:var(--acc);font-size:12px;">${s.symbol}</b>
-                      <span class="ichart-badge ${s.chg_pct >= 0 ? 'up' : 'dn'}">₹${s.close.toLocaleString('en-IN')} (${s.chg_pct >= 0 ? '+' : ''}${s.chg_pct}%)</span>
-                      <span style="font-size:10.5px;color:#94a3b8;">EMA9: ₹${(s.ema9 || 0).toLocaleString('en-IN')} · EMA21: ₹${(s.ema21 || 0).toLocaleString('en-IN')} · VWAP: ₹${(s.vwap || 0).toLocaleString('en-IN')}</span>
-                    </div>
-                    <div class="ichart-actions">
-                      <div class="tf-btn-group">
-                        <button class="ichart-tf-btn ${_inlineChartTf === 'day' ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 'day')">1D</button>
-                        <button class="ichart-tf-btn ${_inlineChartTf === 1 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 1)">1m</button>
-                        <button class="ichart-tf-btn ${_inlineChartTf === 5 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 5)">5m</button>
-                        <button class="ichart-tf-btn ${_inlineChartTf === 15 ? 'active' : ''}" onclick="event.stopPropagation();switchInlineChartTf('${s.symbol}', 15)">15m</button>
-                      </div>
-                      <div class="tf-btn-group" style="display:inline-flex;align-items:center;">
-                        <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.symbol}', -1)" title="Zoom In">🔍+</button>
-                        <button class="ichart-tf-btn" onclick="event.stopPropagation();zoomInlineChart('${s.symbol}', 1)" title="Zoom Out">🔍−</button>
-                        <button class="ichart-tf-btn" onclick="event.stopPropagation();resetInlineChartZoom('${s.symbol}')" title="Reset Zoom">↺</button>
-                      </div>
-                      <button class="fbtn" style="padding:2px 8px;font-size:10px;" onclick="event.stopPropagation();openVolImbalanceDetail('${s.symbol}')">🔍 10-Day Detail</button>
-                      <a href="apex-dashboard.html?symbol=${encodeURIComponent(s.symbol)}&embed=1" onclick="return openApexTab('${s.symbol}', event)" class="chart-popout-btn">↗ Full APEX Dashboard</a>
-                      <button class="ibtn" style="font-size:12px;padding:2px 6px;" onclick="event.stopPropagation();toggleViInlineChart('${s.symbol}')">✕</button>
-                    </div>
-                  </div>
-                  <div class="ichart-canvas-container" id="ichart-container-${s.symbol}">
-                    <div class="ichart-loading" id="ichart-loading-${s.symbol}">Loading ${s.symbol} chart data...</div>
-                    <canvas id="ichart-canvas-${s.symbol}" class="ichart-canvas"></canvas>
-                    <div class="ichart-crosshair-hud" id="ichart-hud-${s.symbol}"></div>
-                  </div>
-                </div>`;
+          _viFocusHtml = _buildInlineChartBoxHtml({
+            symbol: s.symbol,
+            price: s.close,
+            chgPct: s.chg_pct,
+            subtitleHtml: `<span style="font-size:10.5px;color:#94a3b8;">EMA9: ₹${(s.ema9 || 0).toLocaleString('en-IN')} · EMA21: ₹${(s.ema21 || 0).toLocaleString('en-IN')} · VWAP: ₹${(s.vwap || 0).toLocaleString('en-IN')}</span>`,
+            extraActionsHtml: `<button class="fbtn" style="padding:2px 8px;font-size:10px;" onclick="event.stopPropagation();openVolImbalanceDetail('${s.symbol}')">🔍 10-Day Detail</button>`,
+            closeFnCall: `toggleViInlineChart('${s.symbol}')`
+          });
         }
       });
       tbody.innerHTML = html;
@@ -17298,8 +17585,29 @@
       });
     }
 
+    let _vimlExpandedSym = null;
+
+    function toggleVimlInlineChart(sym) {
+      if (_vimlExpandedSym === sym) {
+        _vimlExpandedSym = null;
+        if (typeof stopInlineChartTickFeed === 'function') stopInlineChartTickFeed();
+        _activeChartStock = null;
+        renderViMlPanel();
+        return;
+      }
+      _vimlExpandedSym = sym;
+      _activeChartStock = sym;
+      _inlineChartTf = 'day';
+      renderViMlPanel();
+    }
+
     function vimlSetFilter(mode, btn) {
       vimlFilter = mode;
+      if (_vimlExpandedSym) {
+        _vimlExpandedSym = null;
+        if (typeof stopInlineChartTickFeed === 'function') stopInlineChartTickFeed();
+        _activeChartStock = null;
+      }
       document.querySelectorAll('#viml-panel .fbtn').forEach(b => {
         if (b.id && b.id.startsWith('viml-f-')) b.classList.remove('on');
       });
@@ -17395,21 +17703,33 @@
 
       const picksWrap = document.getElementById('viml-picks-wrap');
       const scWrap = document.getElementById('viml-scorecard-wrap');
+      const picksStage = document.getElementById('viml-picks-focus-stage');
+      const scStage = document.getElementById('viml-sc-focus-stage');
+      const vimlPanelEl = document.getElementById('viml-panel');
+
       if (vimlFilter === 'scorecard') {
-        if (picksWrap) picksWrap.style.display = 'none';
+        if (picksWrap) { picksWrap.style.display = 'none'; picksWrap.classList.remove('focus-active'); }
+        if (picksStage) { picksStage.style.display = 'none'; picksStage.innerHTML = ''; }
         if (scWrap) scWrap.style.display = 'block';
         const scBody = document.getElementById('viml-scorecard-tbody');
         const scEmpty = document.getElementById('viml-scorecard-empty');
         let filteredSc = scorecard.filter(r => !vimlSearchQuery || (r.symbol || '').toUpperCase().includes(vimlSearchQuery));
         filteredSc = _vimlSortRows(filteredSc, vimlScSortKey, vimlScSortDir);
         _vimlUpdateSortHeaders('#viml-sc-thead [data-sc-sort]', 'data-sc-sort', vimlScSortKey, vimlScSortDir);
+        const focusSc = _vimlExpandedSym ? filteredSc.find(r => r.symbol === _vimlExpandedSym) : null;
+        const isScFocus = !!focusSc;
+        if (scWrap) scWrap.classList.toggle('focus-active', isScFocus);
+        if (vimlPanelEl && vimlPanelEl.firstElementChild) vimlPanelEl.firstElementChild.style.display = isScFocus ? 'none' : 'flex';
+        if (bar) bar.style.display = isScFocus ? 'none' : 'flex';
+        const renderScList = isScFocus ? [focusSc] : filteredSc;
+        let scFocusHtml = '';
         if (scBody) {
           if (filteredSc.length === 0) {
             scBody.innerHTML = '';
             if (scEmpty) scEmpty.style.display = 'block';
           } else {
             if (scEmpty) scEmpty.style.display = 'none';
-            scBody.innerHTML = filteredSc.map((r, i) => {
+            scBody.innerHTML = renderScList.map((r, i) => {
               const isBull = (r.ml_signal || '').includes('BULL');
               const sigColor = isBull ? '#10b981' : '#f43f5e';
               const act = Number(r.actual_next_chg_pct || 0);
@@ -17417,8 +17737,17 @@
               const winBadge = r.is_win
                 ? '<span style="background:rgba(16,185,129,0.18);color:#34d399;padding:2px 8px;border-radius:4px;font-weight:700;">✅ WIN</span>'
                 : '<span style="background:rgba(244,63,94,0.18);color:#fb7185;padding:2px 8px;border-radius:4px;font-weight:700;">❌ LOSS</span>';
+              if (_vimlExpandedSym === r.symbol) {
+                scFocusHtml = _buildInlineChartBoxHtml({
+                  symbol: r.symbol,
+                  price: r.close_price,
+                  chgPct: r.actual_next_chg_pct,
+                  subtitleHtml: `<span style="font-size:10.5px;color:${sigColor};font-weight:700;">${r.ml_signal} · Win ${Number(r.win_prob || 0).toFixed(1)}%</span><span style="font-size:10px;color:#64748b;"> · SQLite Cache (No Kite)</span>`,
+                  closeFnCall: `toggleVimlInlineChart('${r.symbol}')`
+                });
+              }
               return `
-                <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+                <tr class="vi-row" onclick="toggleVimlInlineChart('${r.symbol}')" style="cursor:pointer;border-bottom:1px solid rgba(255,255,255,0.05);${_vimlExpandedSym === r.symbol ? 'background:rgba(56,189,248,0.08);' : ''}">
                   <td style="padding:6px 8px;color:#64748b;">${i + 1}</td>
                   <td style="padding:6px 8px;font-weight:700;color:#f8fafc;">${r.symbol}</td>
                   <td style="padding:6px 8px;font-weight:700;color:${sigColor};">${r.ml_signal}</td>
@@ -17432,11 +17761,23 @@
             }).join('');
           }
         }
+        if (scStage) {
+          if (isScFocus && scFocusHtml) {
+            scStage.innerHTML = scFocusHtml;
+            scStage.style.display = 'flex';
+            if (scWrap) scWrap.scrollTop = 0;
+            requestAnimationFrame(() => initInlineChart(focusSc.symbol, { noKite: true }));
+          } else {
+            scStage.style.display = 'none';
+            scStage.innerHTML = '';
+          }
+        }
         return;
       }
 
       if (picksWrap) picksWrap.style.display = 'block';
-      if (scWrap) scWrap.style.display = 'none';
+      if (scWrap) { scWrap.style.display = 'none'; scWrap.classList.remove('focus-active'); }
+      if (scStage) { scStage.style.display = 'none'; scStage.innerHTML = ''; }
 
       let rows = preds;
       if (vimlFilter === 'bull') {
@@ -17450,17 +17791,26 @@
       rows = _vimlSortRows(rows, vimlSortKey, vimlSortDir);
       _vimlUpdateSortHeaders('#viml-picks-thead [data-sort-key]', 'data-sort-key', vimlSortKey, vimlSortDir);
 
+      const focusPick = _vimlExpandedSym ? rows.find(r => r.symbol === _vimlExpandedSym) : null;
+      const isPickFocus = !!focusPick;
+      if (picksWrap) picksWrap.classList.toggle('focus-active', isPickFocus);
+      if (vimlPanelEl && vimlPanelEl.firstElementChild) vimlPanelEl.firstElementChild.style.display = isPickFocus ? 'none' : 'flex';
+      if (bar) bar.style.display = isPickFocus ? 'none' : 'flex';
+      const renderPickList = isPickFocus ? [focusPick] : rows;
+      let pickFocusHtml = '';
+
       const tbody = document.getElementById('viml-tbody');
       const emptyEl = document.getElementById('viml-empty');
       if (!tbody) return;
       if (rows.length === 0) {
         tbody.innerHTML = '';
         if (emptyEl) emptyEl.style.display = 'block';
+        if (picksStage) { picksStage.style.display = 'none'; picksStage.innerHTML = ''; }
         return;
       }
       if (emptyEl) emptyEl.style.display = 'none';
 
-      tbody.innerHTML = rows.map((r, idx) => {
+      tbody.innerHTML = renderPickList.map((r, idx) => {
         const chg = Number(r.chg_pct || 0);
         const chgColor = chg >= 0 ? '#10b981' : '#f43f5e';
         const sig = r.ml_signal || 'NEUTRAL';
@@ -17484,8 +17834,18 @@
           ? renderMiniCandleCell(r.open, r.high, r.low, r.close != null ? r.close : r.close_price, cLabel, r.candle_tag || cLabel, cTagClr)
           : `<span style="color:${cTagClr};">${cLabel}</span>`;
 
+        if (_vimlExpandedSym === r.symbol) {
+          pickFocusHtml = _buildInlineChartBoxHtml({
+            symbol: r.symbol,
+            price: r.close_price,
+            chgPct: r.chg_pct,
+            subtitleHtml: `<span style="font-size:10.5px;color:${sigCol};font-weight:700;">${sig} · Win ${wp.toFixed(1)}%</span><span style="font-size:10px;color:#64748b;"> · RVOL ${Number(r.rvol || 0).toFixed(2)}x · SQLite Cache (No Kite)</span>`,
+            closeFnCall: `toggleVimlInlineChart('${r.symbol}')`
+          });
+        }
+
         return `
-          <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+          <tr class="vi-row" onclick="toggleVimlInlineChart('${r.symbol}')" style="cursor:pointer;border-bottom:1px solid rgba(255,255,255,0.05);${_vimlExpandedSym === r.symbol ? 'background:rgba(56,189,248,0.08);' : ''}">
             <td style="padding:6px 8px;color:#64748b;">${idx + 1}</td>
             <td style="padding:6px 8px;font-weight:700;color:#f8fafc;">${r.symbol}</td>
             <td style="padding:6px 8px;white-space:nowrap;font-size:10.5px;font-weight:700;color:${cTagClr};">${cCellHtml}</td>
@@ -17501,6 +17861,941 @@
             <td style="padding:6px 8px;font-weight:800;color:${wpCol};">${wp.toFixed(1)}%</td>
             <td style="padding:6px 8px;color:#cbd5e1;font-size:10.5px;">${Number(r.rvol || 0).toFixed(2)}x · ${Number(r.delta_ratio || 0).toFixed(2)}x</td>
             <td style="padding:6px 8px;">${driversHtml}</td>
+          </tr>
+        `;
+      }).join('');
+
+      if (picksStage) {
+        if (isPickFocus && pickFocusHtml) {
+          picksStage.innerHTML = pickFocusHtml;
+          picksStage.style.display = 'flex';
+          if (picksWrap) picksWrap.scrollTop = 0;
+          requestAnimationFrame(() => initInlineChart(focusPick.symbol, { noKite: true }));
+        } else {
+          picksStage.style.display = 'none';
+          picksStage.innerHTML = '';
+        }
+      }
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // 🕯️ 5m FLAT / TIGHT-COIL SCANNER CONTROLLER (0% - 0.1% ABSOLUTE, ZERO KITE)
+    // ═══════════════════════════════════════════════════════════════════════════
+    let _flat5mData = null;
+    let _flat5mMinPct = 0.0;
+    let _flat5mMaxPct = 0.1;
+    let _flat5mSearch = '';
+    let _flat5mSortKey = 'active_counter';
+    let _flat5mSortDir = -1;
+    let _flat5mLoading = false;
+    let _flat5mExpandedSym = null;
+    let _flat5mAutoTimer = null;
+    let _flat5mSelectedDate = '';
+    let _flat5mAsOfTime = '';
+    let _flat5mPlayTimer = null;
+    let _flat5mFeedTimer = null;
+
+    function _stopFlat5mAutoRefresh() {
+      if (_flat5mAutoTimer) {
+        clearInterval(_flat5mAutoTimer);
+        _flat5mAutoTimer = null;
+      }
+    }
+
+    function _stopFlat5mReplayPlay() {
+      if (_flat5mPlayTimer) {
+        clearInterval(_flat5mPlayTimer);
+        _flat5mPlayTimer = null;
+      }
+      const btn = document.getElementById('flat5m-play-btn');
+      if (btn) btn.textContent = '▶ Play';
+    }
+
+    function _ensureFlat5mAutoRefresh() {
+      if (_flat5mAutoTimer) return;
+      _flat5mAutoTimer = setInterval(() => {
+        if (activeFilter !== 'flat5m' || document.hidden || _flat5mExpandedSym || _flat5mPlayTimer || _flat5mAsOfTime) return;
+        const mktOpen = (typeof isMarketOpen === 'function' && isMarketOpen()) || (_serverMarketOpen === true);
+        if (!mktOpen) return;
+        if (_flat5mSelectedDate && _flat5mData && _flat5mData.expected_date && _flat5mSelectedDate !== _flat5mData.expected_date) {
+          _flat5mSelectedDate = '';
+        }
+        loadFlat5mScan(true);
+      }, 30000);
+    }
+
+    function flat5mChangeDate(val) {
+      _stopFlat5mReplayPlay();
+      _flat5mSelectedDate = val || '';
+      _flat5mAsOfTime = '';
+      loadFlat5mScan(true);
+    }
+
+    function flat5mSelectTime(val) {
+      _stopFlat5mReplayPlay();
+      const times = (_flat5mData && Array.isArray(_flat5mData.bar_times)) ? _flat5mData.bar_times : [];
+      const latest = times.length ? times[times.length - 1] : '';
+      _flat5mAsOfTime = (val && val !== latest) ? val : '';
+      loadFlat5mScan(true);
+    }
+
+    function flat5mOnSliderInput(idxStr) {
+      const times = (_flat5mData && Array.isArray(_flat5mData.bar_times)) ? _flat5mData.bar_times : [];
+      const i = Math.max(0, Math.min(times.length - 1, parseInt(idxStr, 10) || 0));
+      const tVal = times[i] || '';
+      const sel = document.getElementById('flat5m-time-select');
+      if (sel && tVal) sel.value = tVal;
+      flat5mSelectTime(tVal);
+    }
+
+    function flat5mStepReplay(delta) {
+      _stopFlat5mReplayPlay();
+      const times = (_flat5mData && Array.isArray(_flat5mData.bar_times)) ? _flat5mData.bar_times : [];
+      if (!times.length) return;
+      const cur = (_flat5mAsOfTime || (_flat5mData && _flat5mData.as_of_time) || times[times.length - 1]);
+      let idx = times.indexOf(cur);
+      if (idx < 0) idx = times.length - 1;
+      const nextIdx = Math.max(0, Math.min(times.length - 1, idx + delta));
+      if (nextIdx === idx) return;
+      const nextT = times[nextIdx];
+      const latest = times[times.length - 1];
+      _flat5mAsOfTime = (nextT !== latest) ? nextT : '';
+      loadFlat5mScan(true);
+    }
+
+    function flat5mTogglePlay() {
+      if (_flat5mPlayTimer) {
+        _stopFlat5mReplayPlay();
+        return;
+      }
+      const times = (_flat5mData && Array.isArray(_flat5mData.bar_times)) ? _flat5mData.bar_times : [];
+      if (!times.length) return;
+      const cur = _flat5mAsOfTime || (_flat5mData && _flat5mData.as_of_time) || times[times.length - 1];
+      let idx = times.indexOf(cur);
+      // If at end of session, rewind to start of day (e.g. 09:20) and play forward
+      if (idx < 0 || idx >= times.length - 1) {
+        _flat5mAsOfTime = times[0];
+        loadFlat5mScan(true);
+      }
+      const btn = document.getElementById('flat5m-play-btn');
+      if (btn) btn.textContent = '⏸ Pause';
+      _flat5mPlayTimer = setInterval(() => {
+        if (activeFilter !== 'flat5m' || document.hidden || _flat5mExpandedSym) {
+          _stopFlat5mReplayPlay();
+          return;
+        }
+        const tArr = (_flat5mData && Array.isArray(_flat5mData.bar_times)) ? _flat5mData.bar_times : [];
+        if (!tArr.length) { _stopFlat5mReplayPlay(); return; }
+        const cTime = _flat5mAsOfTime || (_flat5mData && _flat5mData.as_of_time) || tArr[tArr.length - 1];
+        const ci = tArr.indexOf(cTime);
+        if (ci < 0 || ci >= tArr.length - 1) {
+          _stopFlat5mReplayPlay();
+          return;
+        }
+        const nextT = tArr[ci + 1];
+        const latest = tArr[tArr.length - 1];
+        _flat5mAsOfTime = (nextT !== latest) ? nextT : '';
+        loadFlat5mScan(true);
+      }, 1500);
+    }
+
+    function flat5mResetReplay() {
+      _stopFlat5mReplayPlay();
+      _flat5mAsOfTime = '';
+      loadFlat5mScan(true);
+    }
+
+    async function flat5mFeedEod() {
+      const btn = document.getElementById('flat5m-feed-btn');
+      const stEl = document.getElementById('flat5m-feed-status');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/scan/5m-flat/feed-eod', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date: _flat5mSelectedDate || undefined })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          if (stEl) stEl.textContent = `❌ ${data.error || 'Feed failed'}`;
+          if (btn) btn.disabled = false;
+          return;
+        }
+        if (stEl) stEl.textContent = data.message || 'Feeding EOD...';
+        if (_flat5mFeedTimer) clearInterval(_flat5mFeedTimer);
+        _flat5mFeedTimer = setInterval(async () => {
+          try {
+            const sr = await fetch('/api/scan/5m-flat/feed-status');
+            const sd = await sr.json();
+            if (stEl) stEl.textContent = sd.message || '';
+            if (!sd.running) {
+              clearInterval(_flat5mFeedTimer);
+              _flat5mFeedTimer = null;
+              if (btn) btn.disabled = false;
+              if (sd.target_date) _flat5mSelectedDate = sd.target_date;
+              _flat5mAsOfTime = '';
+              loadFlat5mScan(true);
+            }
+          } catch (_) {}
+        }, 1200);
+      } catch (err) {
+        if (stEl) stEl.textContent = `❌ ${err.message}`;
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function flat5mSetBand(minP, maxP, btn) {
+      _flat5mMinPct = Number(minP) || 0;
+      _flat5mMaxPct = Number(maxP) || 0;
+      const minEl = document.getElementById('flat5m-min-pct');
+      const maxEl = document.getElementById('flat5m-max-pct');
+      if (minEl) minEl.value = _flat5mMinPct;
+      if (maxEl) maxEl.value = _flat5mMaxPct;
+      document.querySelectorAll('#flat5m-panel [id^="flat5m-preset-"]').forEach(b => b.classList.remove('on'));
+      if (btn) btn.classList.add('on');
+      loadFlat5mScan(true);
+    }
+
+    function flat5mApplyCustomBand() {
+      const minEl = document.getElementById('flat5m-min-pct');
+      const maxEl = document.getElementById('flat5m-max-pct');
+      _flat5mMinPct = Math.max(0, parseFloat(minEl ? minEl.value : '0') || 0);
+      _flat5mMaxPct = Math.max(_flat5mMinPct, parseFloat(maxEl ? maxEl.value : '0.1') || 0);
+      document.querySelectorAll('#flat5m-panel [id^="flat5m-preset-"]').forEach(b => b.classList.remove('on'));
+      loadFlat5mScan(true);
+    }
+
+    function flat5mApplySearch(val) {
+      _flat5mSearch = (val || '').trim().toUpperCase();
+      renderFlat5mPanel();
+    }
+
+    function flat5mSortBy(key) {
+      if (_flat5mSortKey === key) {
+        _flat5mSortDir = -_flat5mSortDir;
+      } else {
+        _flat5mSortKey = key;
+        _flat5mSortDir = (key === 'symbol' || key === 'body_pct' || key === 'range_pct' || key === 'ema_gap_pct' || key === '_idx') ? 1 : -1;
+      }
+      renderFlat5mPanel();
+    }
+
+    function toggleFlat5mInlineChart(sym) {
+      if (_flat5mExpandedSym === sym) {
+        _flat5mExpandedSym = null;
+        if (typeof stopInlineChartTickFeed === 'function') stopInlineChartTickFeed();
+        _activeChartStock = null;
+        renderFlat5mPanel();
+        return;
+      }
+      _flat5mExpandedSym = sym;
+      _activeChartStock = sym;
+      _inlineChartTf = 5;
+      const st = (_flat5mData && Array.isArray(_flat5mData.stocks)) ? _flat5mData.stocks.find(x => x.symbol === sym) : null;
+      if (st && st.token && typeof _tokenCache === 'object') {
+        _tokenCache[sym] = st.token;
+      }
+      renderFlat5mPanel();
+    }
+
+    async function loadFlat5mScan(force = false) {
+      if (_flat5mLoading) return;
+      _ensureFlat5mAutoRefresh();
+      if (_flat5mData && !force) {
+        renderFlat5mPanel();
+        return;
+      }
+      _flat5mLoading = true;
+      const sp = document.getElementById('flat5m-spinner');
+      if (sp) sp.style.display = 'inline';
+      try {
+        const mode = (document.getElementById('flat5m-mode') || {}).value || 'closed';
+        const stateFil = (document.getElementById('flat5m-state') || {}).value || 'all';
+        const metric = (document.getElementById('flat5m-metric') || {}).value || 'kite';
+        const breakPct = (document.getElementById('flat5m-break-pct') || {}).value || '0.45';
+        const minStreak = (document.getElementById('flat5m-streak') || {}).value || '2';
+        const maxRange = (document.getElementById('flat5m-range') || {}).value || '';
+        let url = `/api/scan/5m-flat?min_pct=${encodeURIComponent(_flat5mMinPct)}&max_pct=${encodeURIComponent(_flat5mMaxPct)}&break_pct=${encodeURIComponent(breakPct)}&mode=${encodeURIComponent(mode)}&state=${encodeURIComponent(stateFil)}&metric=${encodeURIComponent(metric)}&min_streak=${encodeURIComponent(minStreak)}`;
+        if (maxRange) url += `&max_range_pct=${encodeURIComponent(maxRange)}`;
+        if (_flat5mSelectedDate) url += `&date=${encodeURIComponent(_flat5mSelectedDate)}`;
+        if (_flat5mAsOfTime) url += `&as_of=${encodeURIComponent(_flat5mAsOfTime)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        _flat5mData = data;
+        renderFlat5mPanel();
+      } catch (err) {
+        const meta = document.getElementById('flat5m-meta');
+        if (meta) meta.textContent = `❌ 5m Scan error: ${err.message}`;
+      } finally {
+        _flat5mLoading = false;
+        if (sp) sp.style.display = 'none';
+      }
+    }
+
+    function renderFlat5mPanel() {
+      if (!_flat5mData) return;
+      const meta = document.getElementById('flat5m-meta');
+      const feedBtn = document.getElementById('flat5m-feed-btn');
+      const resetBtn = document.querySelector('#flat5m-replay-bar button[onclick="flat5mResetReplay()"]');
+      const expDate = _flat5mData.expected_date || '';
+      const sesDate = _flat5mData.session_date || '--';
+      const mktLive = !!_flat5mData.market_open;
+      const wsOk = !!_flat5mData.ws_connected;
+      const staleCnt = Number(_flat5mData.stale_count || 0);
+      const isWarmup = !!_flat5mData.is_live_warmup;
+      const needsBackfill = !!(_flat5mData.needs_eod_feed || _flat5mData.needs_backfill);
+      const isReplaying = !!(_flat5mAsOfTime && _flat5mData.bar_times && _flat5mData.bar_times.length && _flat5mAsOfTime !== _flat5mData.bar_times[_flat5mData.bar_times.length - 1]);
+      if (meta) {
+        if (mktLive && isWarmup) {
+          meta.innerHTML = `<span style="color:#38bdf8;font-weight:700;">⏳ Live Warmup (${sesDate})</span> · First 2 closed 5m bars ready at 09:25 IST · ${wsOk ? '🟢 WS On' : '🟡 WS Waiting'}`;
+        } else if (needsBackfill) {
+          const btnLbl = mktLive ? `⬇ Feed ${expDate || sesDate} Today` : `⬇ Feed ${expDate || sesDate} EOD`;
+          meta.innerHTML = `<span style="color:#fbbf24;font-weight:800;">⚠ ${sesDate}: only ${_flat5mData.scanned_tokens || 0}/${_flat5mData.total_fno || 223} stocks cached</span> · Click <b>${btnLbl}</b>${mktLive ? (wsOk ? ' · 🟢 WS On' : ' · 🔴 WS Off') : ''}`;
+        } else {
+          const liveBadge = mktLive ? (wsOk ? '🟢 LIVE' : '🟡 LIVE(WS Off)') : 'EOD';
+          const staleNote = staleCnt > 0 ? ` · ⚠ ${staleCnt} stale` : '';
+          meta.textContent = `${liveBadge} ${sesDate} · Bar ${_flat5mData.latest_bar_time || '--'}${isReplaying ? ' [REPLAY]' : ''}${staleNote} · Active ${_flat5mData.active_count || 0} / Total ${_flat5mData.matched_count || 0} of ${_flat5mData.scanned_tokens || 0} F&O · 0 Kite calls`;
+        }
+      }
+      if (feedBtn) {
+        feedBtn.textContent = mktLive ? '⬇ Feed Today' : (expDate ? `⬇ Feed ${expDate} EOD` : '⬇ Feed EOD');
+      }
+      if (resetBtn) {
+        resetBtn.textContent = mktLive ? '⟲ LIVE' : '⟲ EOD';
+      }
+
+      const dateSel = document.getElementById('flat5m-date');
+      if (dateSel && Array.isArray(_flat5mData.available_dates)) {
+        dateSel.innerHTML = _flat5mData.available_dates.map(d => `<option value="${d.date}">${d.date} (${d.tokens})</option>`).join('');
+        if (_flat5mData.session_date) dateSel.value = _flat5mData.session_date;
+      }
+
+      const times = Array.isArray(_flat5mData.bar_times) ? _flat5mData.bar_times : [];
+      const curTime = _flat5mData.as_of_time || (times.length ? times[times.length - 1] : '');
+      const sliderEl = document.getElementById('flat5m-replay-slider');
+      const timeSel = document.getElementById('flat5m-time-select');
+      if (timeSel) {
+        timeSel.innerHTML = times.map((t, i) => `<option value="${t}">${t}${i === times.length - 1 ? (mktLive ? ' (LIVE)' : ' (EOD)') : ''}</option>`).join('');
+        if (curTime) timeSel.value = curTime;
+      }
+      if (sliderEl) {
+        sliderEl.max = Math.max(0, times.length - 1);
+        const tIdx = times.indexOf(curTime);
+        sliderEl.value = tIdx >= 0 ? tIdx : Math.max(0, times.length - 1);
+      }
+
+      const wrap = document.getElementById('flat5m-table-wrap');
+      const stage = document.getElementById('flat5m-focus-stage');
+      const panelEl = document.getElementById('flat5m-panel');
+      const replayBarEl = document.getElementById('flat5m-replay-bar');
+      const tbody = document.getElementById('flat5m-tbody');
+      const emptyEl = document.getElementById('flat5m-empty');
+      if (!tbody) return;
+
+      let rows = Array.isArray(_flat5mData.stocks) ? [..._flat5mData.stocks] : [];
+      if (_flat5mSearch) {
+        rows = rows.filter(r => (r.symbol || '').toUpperCase().includes(_flat5mSearch));
+      }
+
+      rows.sort((a, b) => {
+        if (_flat5mSortKey === 'symbol' || _flat5mSortKey === 'bar_time') {
+          return _flat5mSortDir * String(a[_flat5mSortKey] || '').localeCompare(String(b[_flat5mSortKey] || ''));
+        }
+        const va = a[_flat5mSortKey], vb = b[_flat5mSortKey];
+        const na = (va != null && Number.isFinite(Number(va))) ? Number(va) : (_flat5mSortDir > 0 ? 1e9 : -1e9);
+        const nb = (vb != null && Number.isFinite(Number(vb))) ? Number(vb) : (_flat5mSortDir > 0 ? 1e9 : -1e9);
+        return _flat5mSortDir * (na - nb);
+      });
+
+      if (typeof _vimlUpdateSortHeaders === 'function') {
+        _vimlUpdateSortHeaders('#flat5m-thead [data-f5-sort]', 'data-f5-sort', _flat5mSortKey, _flat5mSortDir > 0 ? 'asc' : 'desc');
+      }
+
+      const focusRow = _flat5mExpandedSym ? rows.find(r => r.symbol === _flat5mExpandedSym) : null;
+      const isFocus = !!focusRow;
+      if (wrap) wrap.classList.toggle('focus-active', isFocus);
+      if (panelEl && panelEl.firstElementChild) panelEl.firstElementChild.style.display = isFocus ? 'none' : 'flex';
+      if (replayBarEl) replayBarEl.style.display = isFocus ? 'none' : 'flex';
+      const renderList = isFocus ? [focusRow] : rows;
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '';
+        if (emptyEl) {
+          emptyEl.style.display = 'block';
+          if (mktLive && isWarmup) {
+            emptyEl.textContent = `Live market warmup (${sesDate}) — waiting for the first 2 closed 5m bars (by 09:25 IST).`;
+          } else if (needsBackfill) {
+            const actLbl = mktLive ? '⬇ Feed Today' : `⬇ Feed ${expDate || sesDate} EOD`;
+            emptyEl.innerHTML = `Only ${_flat5mData.scanned_tokens || 0}/${_flat5mData.total_fno || 223} F&O stocks cached for <b>${sesDate}</b> (historical prior days hidden). Click <b style="color:#fbbf24;">${actLbl}</b> above to backfill today's session.`;
+          } else {
+            emptyEl.textContent = 'No F&O stocks matched this 5m compression filter for the current session.';
+          }
+        }
+        if (stage) { stage.style.display = 'none'; stage.innerHTML = ''; }
+        return;
+      }
+      if (emptyEl) emptyEl.style.display = 'none';
+
+      let focusHtml = '';
+      tbody.innerHTML = renderList.map((r, idx) => {
+        const bPct = Number(r.body_pct || 0);
+        const sPct = Number(r.signed_pct || 0);
+        const rPct = Number(r.range_pct || 0);
+        const bClr = bPct <= 0.03 ? '#38bdf8' : '#a78bfa';
+        const rClr = rPct <= 0.12 ? '#10b981' : (rPct <= 0.25 ? '#94a3b8' : '#f59e0b');
+        const dayVal = r.day_chg_pct != null ? Number(r.day_chg_pct) : null;
+        const dayClr = dayVal == null ? '#64748b' : (dayVal >= 0 ? '#10b981' : '#f43f5e');
+        const vr = r.vol_ratio != null ? Number(r.vol_ratio) : null;
+        const vrBadge = vr == null ? '' : ` <span style="color:${vr >= 1.5 ? '#f59e0b' : '#94a3b8'};font-weight:${vr >= 1.5 ? '800' : '600'};">(${vr.toFixed(1)}x${vr >= 2 ? '⚡' : ''})</span>`;
+        const dVal = r.delta != null ? Number(r.delta) : null;
+        const dStr = dVal == null ? '—' : `${dVal >= 0 ? '+' : ''}${Math.abs(dVal) >= 1000 ? (dVal / 1000).toFixed(1) + 'K' : dVal}`;
+        const dClr = dVal == null ? '#64748b' : (dVal >= 0 ? '#10b981' : '#f43f5e');
+        const cLabel = `${r.bar_time}`;
+        const cClr = sPct > 0 ? '#10b981' : (sPct < 0 ? '#f43f5e' : '#38bdf8');
+        const barHtml = typeof renderMiniCandleCell === 'function'
+          ? renderMiniCandleCell(r.open, r.high, r.low, r.close, cLabel, `O:${r.open} H:${r.high} L:${r.low} C:${r.close}`, cClr)
+          : cLabel;
+        const streakBg = r.streak >= 3 ? 'rgba(245,158,11,0.22)' : (r.streak >= 2 ? 'rgba(56,189,248,0.18)' : 'rgba(148,163,184,0.12)');
+        const streakClr = r.streak >= 3 ? '#fbbf24' : (r.streak >= 2 ? '#38bdf8' : '#94a3b8');
+
+        const cycNum = r.cycle_num || 1;
+        const isComp = !!r.is_compressing;
+        const cyclesArr = Array.isArray(r.cycles) ? r.cycles : [];
+        const emaGapAbs = r.ema_gap_pct != null ? Number(r.ema_gap_pct) : null;
+        const emaGapSigned = r.ema_gap_signed != null ? Number(r.ema_gap_signed) : null;
+        const isEmaTight = emaGapAbs != null && emaGapAbs <= 0.15;
+        const emaClr = emaGapSigned == null ? '#64748b' : (isEmaTight ? '#38bdf8' : (emaGapSigned >= 0 ? '#34d399' : '#fb7185'));
+        const emaBg = emaGapSigned == null ? 'transparent' : (isEmaTight ? 'rgba(56,189,248,0.16)' : (emaGapSigned >= 0 ? 'rgba(16,185,129,0.10)' : 'rgba(244,63,94,0.10)'));
+        const emaBrd = emaGapSigned == null ? 'transparent' : (isEmaTight ? 'rgba(56,189,248,0.45)' : (emaGapSigned >= 0 ? 'rgba(16,185,129,0.28)' : 'rgba(244,63,94,0.28)'));
+        const emaSignTxt = emaGapSigned == null ? '—' : `${emaGapSigned >= 0 ? '+' : ''}${emaGapSigned.toFixed(2)}%${isEmaTight ? ' ⚡' : ''}`;
+        const emaTip = emaGapSigned == null ? 'EMA9/21 unavailable' : `EMA9: ₹${r.ema9 ?? '—'} | EMA21: ₹${r.ema21 ?? '—'} | Gap: ${emaGapSigned >= 0 ? '+' : ''}${emaGapSigned.toFixed(3)}%`;
+        const emaCellHtml = emaGapSigned == null
+          ? '<span style="color:#64748b;">—</span>'
+          : `<span style="background:${emaBg};color:${emaClr};border:1px solid ${emaBrd};padding:1px 6px;border-radius:4px;font-weight:800;white-space:nowrap;" title="${emaTip}">${emaSignTxt}</span>`;
+        const _fmtPxEmaPill = (val, refLabel, refPx) => {
+          if (val == null || !Number.isFinite(Number(val))) return { html: '<span style="color:#64748b;">—</span>', tip: `${refLabel} unavailable` };
+          const g = Number(val);
+          const tight = Math.abs(g) <= 0.15;
+          const clr = tight ? '#38bdf8' : (g >= 0 ? '#34d399' : '#fb7185');
+          const bg = tight ? 'rgba(56,189,248,0.16)' : (g >= 0 ? 'rgba(16,185,129,0.10)' : 'rgba(244,63,94,0.10)');
+          const brd = tight ? 'rgba(56,189,248,0.45)' : (g >= 0 ? 'rgba(16,185,129,0.28)' : 'rgba(244,63,94,0.28)');
+          const txt = `${g >= 0 ? '+' : ''}${g.toFixed(2)}%${tight ? ' ⚡' : ''}`;
+          const tip = `Price ₹${r.close} vs ${refLabel} ₹${refPx ?? '—'}: ${g >= 0 ? '+' : ''}${g.toFixed(3)}%`;
+          return { html: `<span style="background:${bg};color:${clr};border:1px solid ${brd};padding:1px 6px;border-radius:4px;font-weight:800;white-space:nowrap;" title="${tip}">${txt}</span>`, tip };
+        };
+        const pxEma9Pill = _fmtPxEmaPill(r.price_ema9_gap_pct, 'EMA9', r.ema9);
+        const pxEma21Pill = _fmtPxEmaPill(r.price_ema21_gap_pct, 'EMA21', r.ema21);
+
+        const cycFullTip = cyclesArr.map(c => {
+          const cg = c.ema_gap_signed != null ? ` · EMAΔ ${c.ema_gap_signed >= 0 ? '+' : ''}${Number(c.ema_gap_signed).toFixed(2)}% (min ${c.ema_gap_min != null ? Number(c.ema_gap_min).toFixed(2) + '%' : '—'})` : '';
+          return `Zone #${c.cycle_num}: ${c.count} flat / ${c.zone_bars || c.count} bars (${c.start_time}–${c.end_time})${cg}${c.expansion_pct != null ? ' -> Exit ' + (c.expansion_pct >= 0 ? '+' : '') + c.expansion_pct + '% @ ' + (c.expansion_time || '') : ' (IN ZONE)'}`;
+        }).join(' | ');
+        const cycChipsHtml = cyclesArr.map(c => {
+          const isCurActive = !!c.active;
+          const isBigBrk = !!c.broken_expansion;
+          const exp = c.expansion_pct;
+          const timeSpan = `${c.start_time}–${c.end_time}`;
+          const barsNote = (c.zone_bars && c.zone_bars > c.count) ? `${c.count}f/${c.zone_bars}b` : `${c.count}f`;
+          const cgS = c.ema_gap_signed != null ? Number(c.ema_gap_signed) : null;
+          const cgMin = c.ema_gap_min != null ? Number(c.ema_gap_min) : null;
+          const cgStr = cgS != null ? ` · EΔ${cgS >= 0 ? '+' : ''}${cgS.toFixed(2)}%` : '';
+          const cgTip = cgS != null ? ` | EMA9/21 Gap: ${c.ema_gap_start_signed != null ? (c.ema_gap_start_signed >= 0 ? '+' : '') + Number(c.ema_gap_start_signed).toFixed(2) + '% → ' : ''}${cgS >= 0 ? '+' : ''}${cgS.toFixed(2)}%${cgMin != null ? ' (min ' + cgMin.toFixed(2) + '%)' : ''}` : '';
+          const expStr = isCurActive ? ' · IN ZONE' : (exp != null ? ` ⚡ ${(exp >= 0 ? '+' : '') + exp}%@${c.expansion_time || ''}` : '');
+          const bg = isCurActive ? 'rgba(16,185,129,0.18)' : (isBigBrk ? 'rgba(245,158,11,0.14)' : 'rgba(148,163,184,0.10)');
+          const clr = isCurActive ? '#34d399' : (isBigBrk ? '#fbbf24' : '#94a3b8');
+          const brd = isCurActive ? 'rgba(16,185,129,0.45)' : (isBigBrk ? 'rgba(245,158,11,0.40)' : 'rgba(148,163,184,0.22)');
+          return `<span style="display:inline-block;background:${bg};color:${clr};border:1px solid ${brd};border-radius:3px;padding:1px 5px;font-size:9.5px;font-weight:700;margin:1px 3px 1px 0;white-space:nowrap;" title="${timeSpan}: ${c.count} flat bars out of ${c.zone_bars || c.count} bars${cgTip}${expStr}">C#${c.cycle_num}: ${barsNote} (${timeSpan})${cgStr}${expStr}</span>`;
+        }).join('');
+        const isBarStale = !!r.bar_stale;
+        const staleTag = isBarStale ? ` <span style="background:rgba(239,68,68,0.18);color:#fca5a5;border:1px solid rgba(239,68,68,0.45);padding:1px 5px;border-radius:3px;font-size:9.5px;font-weight:800;" title="Last bar ${r.bar_time} is ${r.bar_age_min || 0}m behind session bar">⚠ STALE -${r.bar_age_min || 0}m</span>` : '';
+        const stateBadgeHtml = (isComp
+          ? (isBarStale
+              ? `<span style="background:rgba(148,163,184,0.16);color:#cbd5e1;border:1px solid rgba(148,163,184,0.35);padding:2px 7px;border-radius:4px;font-weight:700;">⏸ WAS COMPRESSING ${r.active_counter}</span>`
+              : `<span style="background:rgba(16,185,129,0.20);color:#34d399;border:1px solid rgba(16,185,129,0.45);padding:2px 7px;border-radius:4px;font-weight:800;">🟢 COMPRESSING ${r.active_counter}</span>`)
+          : `<span style="background:rgba(245,158,11,0.16);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);padding:2px 7px;border-radius:4px;font-weight:700;">⚡ BROKEN (Max ${r.max_cycle_streak || r.streak})</span>`) + staleTag;
+
+        if (_flat5mExpandedSym === r.symbol) {
+          focusHtml = _buildInlineChartBoxHtml({
+            symbol: r.symbol,
+            price: r.close,
+            chgPct: dayVal || 0,
+            subtitleHtml: `<span style="font-size:10.5px;color:${isComp ? '#34d399' : '#fbbf24'};font-weight:700;">${isComp ? `COMPRESSING ${r.active_counter} (C#${cycNum})` : `BROKEN · ${cyclesArr.length} Cycle(s)`} · Last Bar ${bPct.toFixed(3)}% · EMA9/21 Gap ${emaSignTxt}</span><span style="font-size:10px;color:#64748b;"> · Local Cache (Zero Kite)</span>`,
+            closeFnCall: `toggleFlat5mInlineChart('${r.symbol}')`
+          });
+        }
+
+        return `
+          <tr class="vi-row" onclick="toggleFlat5mInlineChart('${r.symbol}')" style="cursor:pointer;border-bottom:1px solid rgba(255,255,255,0.05);${isBarStale ? 'opacity:0.72;' : ''}${_flat5mExpandedSym === r.symbol ? 'background:rgba(56,189,248,0.08);' : ''}">
+            <td style="padding:6px 8px;color:#64748b;">${idx + 1}</td>
+            <td style="padding:6px 8px;font-weight:700;color:#f8fafc;">${r.symbol}</td>
+            <td style="padding:6px 8px;white-space:nowrap;">${barHtml}</td>
+            <td style="padding:6px 8px;text-align:center;" title="${emaTip}">${emaCellHtml}</td>
+            <td style="padding:6px 8px;text-align:center;" title="${pxEma9Pill.tip}">${pxEma9Pill.html}</td>
+            <td style="padding:6px 8px;text-align:center;" title="${pxEma21Pill.tip}">${pxEma21Pill.html}</td>
+            <td style="padding:6px 8px;text-align:center;white-space:nowrap;" title="${cycFullTip}">${stateBadgeHtml}</td>
+            <td style="padding:6px 8px;max-width:340px;" title="${cycFullTip}"><div style="display:flex;flex-wrap:wrap;gap:2px;">${cycChipsHtml}</div></td>
+            <td style="padding:6px 8px;color:#cbd5e1;">₹${Number(r.close || 0).toLocaleString('en-IN')}</td>
+            <td style="padding:6px 8px;text-align:center;font-weight:700;color:${dayClr};">${dayVal == null ? '—' : `${dayVal >= 0 ? '+' : ''}${dayVal.toFixed(2)}%`}</td>
+            <td style="padding:6px 8px;"><span style="background:rgba(56,189,248,0.14);color:${bClr};border:1px solid ${bClr}44;padding:1px 6px;border-radius:4px;font-weight:800;">${bPct.toFixed(3)}%</span></td>
+            <td style="padding:6px 8px;color:${rClr};font-weight:700;">${rPct.toFixed(3)}%</td>
+            <td style="padding:6px 8px;color:#cbd5e1;">${Number(r.volume || 0).toLocaleString('en-IN')}${vrBadge}</td>
+            <td style="padding:6px 8px;font-weight:700;color:${dClr};">${dStr}</td>
+            <td style="padding:6px 8px;font-size:10px;color:#64748b;">${r.source === 'orderflow_ws' ? 'WS-5m' : 'DB-5m'}</td>
+          </tr>
+        `;
+      }).join('');
+
+      if (stage) {
+        if (isFocus && focusHtml) {
+          stage.innerHTML = focusHtml;
+          stage.style.display = 'flex';
+          if (wrap) wrap.scrollTop = 0;
+          requestAnimationFrame(() => initInlineChart(focusRow.symbol, { noKite: true }));
+        } else {
+          stage.style.display = 'none';
+          stage.innerHTML = '';
+        }
+      }
+    }
+
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    // 🎯 PREM PIVOT + OI INCREMENT FREQUENCY CONTROLLER
+    // ═══════════════════════════════════════════════════════════════════════════
+    let _ppData = null;
+    let _ppMinPrice = 0.5;
+    let _ppMaxPrice = 5.0;
+    let _ppSearch = '';
+    let _ppSortKey = '';
+    let _ppSortDir = -1;
+    let _ppLoading = false;
+    let _ppAutoTimer = null;
+    let _ppCprTimer = null;
+    const _PP_FULL_MIN = 0.05;
+    const _PP_FULL_MAX = 50000;
+    let _ppAutoSyncedAll = false;
+    let _ppLastCprRefreshCount = 0;
+    let _ppReqSeq = 0;
+    const _ppGreeksCache = new Map();
+
+    function _stopPremPivotAutoRefresh() {
+      if (_ppAutoTimer) {
+        clearInterval(_ppAutoTimer);
+        _ppAutoTimer = null;
+      }
+    }
+
+    function _ensurePremPivotAutoRefresh() {
+      if (_ppAutoTimer) return;
+      _ppAutoTimer = setInterval(() => {
+        if (activeFilter !== 'prempivot' || document.hidden) return;
+        const mktOpen = (typeof isMarketOpen === 'function' && isMarketOpen()) || (_serverMarketOpen === true);
+        if (!mktOpen) return;
+        loadPremPivotScan(true);
+      }, 30000);
+    }
+
+    function premPivotSetBand(minP, maxP, btn) {
+      _ppMinPrice = Number(minP) || 0.05;
+      _ppMaxPrice = Number(maxP) || _PP_FULL_MAX;
+      const minEl = document.getElementById('pp-min-price');
+      const maxEl = document.getElementById('pp-max-price');
+      if (minEl) minEl.value = _ppMinPrice;
+      if (maxEl) maxEl.value = _ppMaxPrice;
+      document.querySelectorAll('#prempivot-panel [id^="pp-preset-"]').forEach(b => b.classList.remove('on'));
+      if (btn) btn.classList.add('on');
+      if (_ppData) {
+        renderPremPivotPanel();
+      } else {
+        loadPremPivotScan(true);
+      }
+    }
+
+    function premPivotApplyBand() {
+      const minEl = document.getElementById('pp-min-price');
+      const maxEl = document.getElementById('pp-max-price');
+      const rawMin = parseFloat(minEl ? minEl.value : '0.5');
+      const rawMax = parseFloat(maxEl ? maxEl.value : '5');
+      _ppMinPrice = Number.isFinite(rawMin) ? Math.max(0.05, rawMin) : 0.5;
+      _ppMaxPrice = Number.isFinite(rawMax) ? Math.max(_ppMinPrice, rawMax) : _PP_FULL_MAX;
+      document.querySelectorAll('#prempivot-panel [id^="pp-preset-"]').forEach(b => b.classList.remove('on'));
+      if (_ppData) {
+        renderPremPivotPanel();
+      } else {
+        loadPremPivotScan(true);
+      }
+    }
+
+    function premPivotApplySearch(val) {
+      _ppSearch = (val || '').trim().toUpperCase();
+      renderPremPivotPanel();
+    }
+
+    function premPivotChangeModeSort(val) {
+      _ppSortKey = '';
+      if (_ppData) {
+        renderPremPivotPanel();
+      } else {
+        loadPremPivotScan(true);
+      }
+    }
+
+    function premPivotSortBy(key) {
+      if (_ppSortKey === key) {
+        _ppSortDir = -_ppSortDir;
+      } else {
+        _ppSortKey = key;
+        _ppSortDir = (key === 'symbol' || key === 'spot_buildup' || key === 'prem_spread_pct' || key === 'piv_gap_pct' || key === 'piv_abs_gap_pct' || key === '_idx' || key === 'ltp') ? 1 : -1;
+      }
+      renderPremPivotPanel();
+    }
+
+    async function premPivotSyncCpr() {
+      const btn = document.getElementById('pp-sync-cpr-btn');
+      const meta = document.getElementById('prempivot-meta');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/prem-pivot-sync-cpr', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ min_price: _PP_FULL_MIN, max_price: _PP_FULL_MAX, gainers_only: true })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          if (meta) meta.textContent = `❌ CPR Sync error: ${data.error || 'Failed'}`;
+          if (btn) btn.disabled = false;
+          return;
+        }
+        if (meta && data.message) meta.textContent = data.message;
+        _ppLastCprRefreshCount = 0;
+        if (_ppCprTimer) clearInterval(_ppCprTimer);
+        _ppCprTimer = setInterval(async () => {
+          if (activeFilter !== 'prempivot' || document.hidden) return;
+          try {
+            const sr = await fetch('/api/prem-pivot-cpr-status');
+            const sd = await sr.json();
+            if (meta && sd.message) meta.textContent = sd.message;
+            if (!sd.running) {
+              clearInterval(_ppCprTimer);
+              _ppCprTimer = null;
+              if (btn) btn.disabled = false;
+              loadPremPivotScan(true);
+            } else if ((sd.fetched || 0) - _ppLastCprRefreshCount >= 12) {
+              _ppLastCprRefreshCount = sd.fetched || 0;
+              loadPremPivotScan(true);
+            }
+          } catch (_) {}
+        }, 1500);
+      } catch (err) {
+        if (meta) meta.textContent = `❌ ${err.message}`;
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function loadPremPivotScan(force = false) {
+      if (_ppLoading && !force) return;
+      _ensurePremPivotAutoRefresh();
+      if (_ppData && !force) {
+        renderPremPivotPanel();
+        return;
+      }
+      const mySeq = ++_ppReqSeq;
+      _ppLoading = true;
+      const sp = document.getElementById('prempivot-spinner');
+      if (sp) sp.style.display = 'inline';
+      try {
+        const url = `/api/prem-pivot-scan?min_price=${_PP_FULL_MIN}&max_price=${_PP_FULL_MAX}&pivot_filter=above_pivot&gainers_only=1&sort_mode=combo`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (mySeq !== _ppReqSeq) return;
+        if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+        _ppData = data;
+        renderPremPivotPanel();
+      } catch (err) {
+        if (mySeq !== _ppReqSeq) return;
+        const meta = document.getElementById('prempivot-meta');
+        if (meta) meta.textContent = `❌ Scan error: ${err.message}`;
+      } finally {
+        if (mySeq === _ppReqSeq) {
+          _ppLoading = false;
+          if (sp) sp.style.display = 'none';
+        }
+      }
+    }
+
+    function _ppNumDesc(a, b) {
+      const na = (a != null && Number.isFinite(Number(a))) ? Number(a) : -1e12;
+      const nb = (b != null && Number.isFinite(Number(b))) ? Number(b) : -1e12;
+      return nb - na;
+    }
+
+    function _ppNumAsc(a, b) {
+      const na = (a != null && Number.isFinite(Number(a))) ? Number(a) : 1e12;
+      const nb = (b != null && Number.isFinite(Number(b))) ? Number(b) : 1e12;
+      return na - nb;
+    }
+
+    function renderPremPivotPanel() {
+      if (!_ppData) return;
+      const meta = document.getElementById('prempivot-meta');
+      const syncBtn = document.getElementById('pp-sync-cpr-btn');
+      const cprWarm = _ppData.cpr_warm || {};
+      const synced = Number(_ppData.cpr_synced_count || 0);
+      const bandCnt = Number(_ppData.band_count || 0);
+      const missing = Number(_ppData.cpr_missing_count || 0);
+      if (missing > 0 && !cprWarm.running && !_ppAutoSyncedAll) {
+        _ppAutoSyncedAll = true;
+        setTimeout(() => { if (activeFilter === 'prempivot') premPivotSyncCpr(); }, 50);
+      }
+      if (syncBtn) syncBtn.disabled = !!cprWarm.running;
+
+      const tbody = document.getElementById('prempivot-tbody');
+      const emptyEl = document.getElementById('prempivot-empty');
+      if (!tbody) return;
+
+      const maxGapVal = (document.getElementById('pp-max-gap') || {}).value || '';
+      const optTypeVal = (document.getElementById('pp-opt-type') || {}).value || 'ALL';
+      const minOiVal = (document.getElementById('pp-min-oi-pct') || {}).value || '';
+      const sortMode = (document.getElementById('pp-sort-mode') || {}).value || 'combo';
+
+      let rows = Array.isArray(_ppData.contracts) ? _ppData.contracts.filter(r => {
+        const ltp = Number(r.ltp || 0);
+        if (ltp < _ppMinPrice - 1e-9 || ltp > _ppMaxPrice + 1e-9) return false;
+        if (maxGapVal !== '') {
+          if (r.piv_gap_pct == null || Number(r.piv_gap_pct) > Number(maxGapVal)) return false;
+        }
+        if (optTypeVal === 'CE' || optTypeVal === 'PE') {
+          if (r.opt_type !== optTypeVal) return false;
+        }
+        if (minOiVal !== '') {
+          if (r.oi_chg_pct == null || Number(r.oi_chg_pct) < Number(minOiVal)) return false;
+        }
+        if (_ppSearch) {
+          const s = (r.symbol || '').toUpperCase();
+          const t = (r.tradingsymbol || '').toUpperCase();
+          if (!s.includes(_ppSearch) && !t.includes(_ppSearch)) return false;
+        }
+        return true;
+      }) : [];
+
+      if (meta) {
+        const bandLabel = _ppMaxPrice >= _PP_FULL_MAX ? 'All Gainers' : `₹${_ppMinPrice}–₹${_ppMaxPrice}`;
+        const mktOpenNow = (typeof isMarketOpen === 'function' && isMarketOpen()) || (_serverMarketOpen === true);
+        const genTs = Number(_ppData.generated_ts || 0);
+        const ageSec = genTs > 0 ? Math.max(0, Math.round(Date.now() / 1000 - genTs)) : 0;
+        const staleTag = (mktOpenNow && ageSec > 45) ? ` · <span style="color:#fbbf24;">⚠ ${ageSec}s old</span>` : '';
+        if (_ppData.source_mode === 'initializing_live') {
+          meta.innerHTML = `<span style="color:#fbbf24;font-weight:700;">⏳ Initializing live morning option board for ${_ppData.session_date || 'today'}…</span>`;
+        } else if (cprWarm.running) {
+          meta.innerHTML = `<span style="color:#fbbf24;font-weight:700;">⏳ ${cprWarm.message || 'Syncing CPR...'}</span> · Showing ${rows.length} (${bandLabel})${staleTag}`;
+        } else if (missing > 0 && synced === 0) {
+          meta.innerHTML = `<span style="color:#fbbf24;font-weight:700;">⚠ ${bandCnt} All Gainers</span> · Click <b>⬇ Sync Option CPR</b> to load Pivots${staleTag}`;
+        } else {
+          meta.innerHTML = `${_ppData.session_date || '--'} · Showing ${rows.length} in ${bandLabel} · ${_ppData.count || 0} All Gainers above Pivot (CPR ${synced}/${bandCnt}) · ${_ppData.source_mode || 'live'}${staleTag}`;
+        }
+      }
+
+      const _ppStockBySym = {};
+      if (typeof STOCKS !== 'undefined' && Array.isArray(STOCKS)) {
+        STOCKS.forEach(s => {
+          if (s && s.sym) _ppStockBySym[String(s.sym).toUpperCase()] = s;
+        });
+      }
+      const _ppBuildupNames = {
+        LB: 'Long Buildup',
+        SB: 'Short Buildup',
+        SC: 'Short Covering',
+        LU: 'Long Unwinding',
+        FLAT: 'Flat',
+      };
+      const _getRowBuildup = (r) => {
+        const st = _ppStockBySym[(r.symbol || '').toUpperCase()];
+        if (st && st.fut && st.fut !== '—') return st.fut;
+        return r.spot_buildup || '—';
+      };
+      if (_ppGreeksCache.size > 4000) _ppGreeksCache.clear();
+      const _gkMap = new Map();
+      rows.forEach(r => {
+        const st = _ppStockBySym[(r.symbol || '').toUpperCase()];
+        const refStk = st || {
+          futLtp: r.fut_ltp || 0,
+          spotLtp: r.spot_ltp || 0,
+          spotOpen: r.spot_open || 0,
+          boardDate: _ppData.session_date || null,
+        };
+        const gkKey = `${r.token}|${r.ltp || 0}|${refStk.futLtp || 0}|${refStk.spotLtp || 0}|${refStk.spotOpen || 0}|${_ppData.session_date || ''}|${r.open_prem || 0}`;
+        let gk = _ppGreeksCache.get(gkKey);
+        if (gk === undefined) {
+          gk = (typeof _computePremContractGreeks === 'function') ? _computePremContractGreeks(refStk, r) : null;
+          _ppGreeksCache.set(gkKey, gk);
+        }
+        _gkMap.set(r.token, gk);
+        r._premIv = (gk && gk.iv != null) ? gk.iv : null;
+        r._premDelta = (gk && gk.delta != null) ? gk.delta : null;
+      });
+
+      if (_ppSortKey) {
+        rows.sort((a, b) => {
+          if (_ppSortKey === 'symbol') {
+            return _ppSortDir * String(a.symbol || '').localeCompare(String(b.symbol || ''));
+          }
+          if (_ppSortKey === 'spot_buildup') {
+            return _ppSortDir * String(_getRowBuildup(a)).localeCompare(String(_getRowBuildup(b)));
+          }
+          const va = a[_ppSortKey], vb = b[_ppSortKey];
+          const na = (va != null && Number.isFinite(Number(va))) ? Number(va) : (_ppSortDir > 0 ? 1e12 : -1e12);
+          const nb = (vb != null && Number.isFinite(Number(vb))) ? Number(vb) : (_ppSortDir > 0 ? 1e12 : -1e12);
+          return _ppSortDir * (na - nb);
+        });
+      } else {
+        rows.sort((a, b) => {
+          if (sortMode === 'gap') {
+            return ((a._has_cpr ? 0 : 1) - (b._has_cpr ? 0 : 1))
+              || _ppNumAsc(a.piv_abs_gap_pct, b.piv_abs_gap_pct)
+              || _ppNumDesc(a.spot_oi_rate_pct_min, b.spot_oi_rate_pct_min)
+              || _ppNumDesc(a.spot_curr_oi_pct, b.spot_curr_oi_pct);
+          }
+          if (sortMode === 'oi_rate') {
+            return _ppNumDesc(a.spot_oi_rate_pct_min, b.spot_oi_rate_pct_min)
+              || _ppNumDesc(a.spot_oi_incr_freq_pct, b.spot_oi_incr_freq_pct)
+              || _ppNumDesc(a.spot_curr_oi_pct, b.spot_curr_oi_pct)
+              || _ppNumAsc(a.piv_abs_gap_pct, b.piv_abs_gap_pct);
+          }
+          if (sortMode === 'oi_chg') {
+            return _ppNumDesc(a.oi_chg_pct, b.oi_chg_pct)
+              || _ppNumDesc(a.spot_curr_oi_pct, b.spot_curr_oi_pct)
+              || _ppNumAsc(a.piv_abs_gap_pct, b.piv_abs_gap_pct);
+          }
+          if (sortMode === 'spot_oi') {
+            return _ppNumDesc(a.spot_curr_oi_pct, b.spot_curr_oi_pct)
+              || _ppNumDesc(a.spot_oi_rate_pct_min, b.spot_oi_rate_pct_min)
+              || _ppNumAsc(a.piv_abs_gap_pct, b.piv_abs_gap_pct);
+          }
+          if (sortMode === 'rvol') {
+            const rvA = a.prem_rvol != null ? Number(a.prem_rvol) : (a.prem_rvol_is_new ? 0.01 : null);
+            const rvB = b.prem_rvol != null ? Number(b.prem_rvol) : (b.prem_rvol_is_new ? 0.01 : null);
+            return _ppNumDesc(rvA, rvB)
+              || _ppNumDesc(a.prem_vol, b.prem_vol)
+              || _ppNumAsc(a.piv_abs_gap_pct, b.piv_abs_gap_pct);
+          }
+          return ((a._has_cpr ? 0 : 1) - (b._has_cpr ? 0 : 1))
+            || _ppNumDesc(a.combo_score, b.combo_score)
+            || _ppNumAsc(a.piv_abs_gap_pct, b.piv_abs_gap_pct);
+        });
+      }
+
+      if (typeof _vimlUpdateSortHeaders === 'function' && _ppSortKey) {
+        _vimlUpdateSortHeaders('#prempivot-thead [data-pp-sort]', 'data-pp-sort', _ppSortKey, _ppSortDir > 0 ? 'asc' : 'desc');
+      }
+
+      if (!rows.length) {
+        tbody.innerHTML = '';
+        if (emptyEl) {
+          emptyEl.textContent = (_ppData.source_mode === 'initializing_live')
+            ? '⏳ Initializing live option scanner… Waiting for first intraday option & spot quotes.'
+            : 'No option contracts found in this price range.';
+          emptyEl.style.display = 'block';
+        }
+        return;
+      }
+      if (emptyEl) emptyEl.style.display = 'none';
+
+      tbody.innerHTML = rows.map((r, idx) => {
+        const gapS = r.piv_gap_pct;
+        const gapNum = gapS != null ? Math.max(0, Number(gapS)) : null;
+        const gapTxt = gapNum == null ? '—' : (gapNum === 0 ? '0.00%' : `+${gapNum.toFixed(2)}%`);
+        const gapClr = gapNum == null ? '#64748b' : (gapNum <= 3 ? '#38bdf8' : '#34d399');
+        const gapBg = gapNum == null ? 'transparent' : (gapNum <= 3 ? 'rgba(56,189,248,0.16)' : 'rgba(16,185,129,0.12)');
+        const gapBrd = gapNum == null ? 'transparent' : (gapNum <= 3 ? 'rgba(56,189,248,0.45)' : 'rgba(16,185,129,0.32)');
+        const oiPct = r.oi_chg_pct;
+        const oiPctTxt = oiPct == null ? '—' : `${oiPct >= 0 ? '+' : ''}${Number(oiPct).toFixed(1)}%`;
+        const oiPctClr = oiPct == null ? '#64748b' : (oiPct >= 50 ? '#34d399' : (oiPct > 0 ? '#38bdf8' : '#fb7185'));
+        const sBase = r.spot_base_oi_pct;
+        const sCurr = r.spot_curr_oi_pct;
+        const sNet = r.spot_oi_net_delta;
+        const sBaseTxt = sBase == null ? '—' : `${sBase >= 0 ? '+' : ''}${Number(sBase).toFixed(2)}%`;
+        const sCurrTxt = sCurr == null ? '—' : `${sCurr >= 0 ? '+' : ''}${Number(sCurr).toFixed(2)}%`;
+        const sBaseClr = sBase == null ? '#64748b' : (sBase >= 0 ? '#94a3b8' : '#fb7185');
+        const sCurrClr = sCurr == null ? '#64748b' : (sCurr >= 15 ? '#34d399' : (sCurr >= 0 ? '#38bdf8' : '#fb7185'));
+        const sNetStr = sNet != null ? ` (${sNet >= 0 ? '+' : ''}${Number(sNet).toFixed(2)}% vs Base)` : '';
+        const sRate = Number(r.spot_oi_rate_pct_min || 0);
+        const sRateTxt = r.spot_oi_total_steps > 0 ? `${sRate >= 0 ? '+' : ''}${sRate.toFixed(2)}%/m` : '—';
+        const sRateClr = sRate > 0 ? '#34d399' : (sRate < 0 ? '#fb7185' : '#94a3b8');
+        const sFreqSub = r.spot_oi_total_steps > 0 ? ` <span style="font-size:9.5px;color:#38bdf8;">(${r.spot_oi_incr_steps}/${r.spot_oi_total_steps})</span>` : '';
+        const sHistTip = r.spot_oi_hist_preview ? `Spot OI Timeline: ${r.spot_oi_hist_preview}` : 'Spot OI Timeline (PremGain)';
+        const pivStr = r.pivot != null ? `₹${Number(r.pivot).toFixed(2)}` : '—';
+        const cprRangeTip = r.pivot != null ? `PDH: ₹${r.pdh} | PDL: ₹${r.pdl} | TC: ₹${r.tc} | PIV: ₹${r.pivot} | BC: ₹${r.bc}` : 'Click Sync Option CPR';
+        const typeClr = r.opt_type === 'CE' ? '#34d399' : '#fb7185';
+        const gClr = r.gain_pct >= 50 ? '#fbbf24' : (r.gain_pct > 0 ? '#34d399' : '#fb7185');
+        const buCode = _getRowBuildup(r);
+        const buBadge = typeof futBadge === 'function' ? futBadge(buCode) : buCode;
+        const stInfo = _ppStockBySym[(r.symbol || '').toUpperCase()];
+        const buName = _ppBuildupNames[buCode] || r.spot_buildup_full || buCode;
+        const buTip = stInfo
+          ? `PremGain Buildup: ${buName} (Spot ${stInfo.spot >= 0 ? '+' : ''}${stInfo.spot}%${stInfo.futChg != null ? `, Fut ${stInfo.futChg >= 0 ? '+' : ''}${Number(stInfo.futChg).toFixed(2)}%` : ''})`
+          : `Futures Buildup: ${buName}`;
+        const pSpPct = (r.prem_spread_pct != null && Number.isFinite(Number(r.prem_spread_pct))) ? Number(r.prem_spread_pct) : null;
+        const pSpClr = pSpPct == null ? '#64748b' : (pSpPct <= 1.0 ? '#34d399' : (pSpPct <= 3.0 ? '#fbbf24' : '#fb7185'));
+        const pSpTxt = pSpPct == null ? '—' : `${pSpPct.toFixed(2)}%`;
+        const pSpTip = (pSpPct != null && r.prem_bid != null && r.prem_ask != null)
+          ? `Option Bid ₹${Number(r.prem_bid).toFixed(2)} / Ask ₹${Number(r.prem_ask).toFixed(2)} (Spread ₹${Number(r.prem_spread || 0).toFixed(2)}, ${pSpPct.toFixed(3)}%)`
+          : 'Option Bid/Ask depth unavailable (live hours only)';
+        const pDep = (r.prem_depth != null && Number.isFinite(Number(r.prem_depth))) ? Number(r.prem_depth) : null;
+        const pDepClr = pDep == null ? '#64748b' : (pDep >= 1.25 ? '#34d399' : (pDep <= 0.75 ? '#fb7185' : '#cbd5e1'));
+        const pDepTxt = pDep == null ? '—' : pDep.toFixed(2);
+        const pDepTip = (pDep != null && r.prem_depth_buy_pct != null && r.prem_depth_sell_pct != null)
+          ? `Option Buy ${Number(r.prem_depth_buy_pct).toFixed(1)}% / Sell ${Number(r.prem_depth_sell_pct).toFixed(1)}% (Depth Ratio ${pDep.toFixed(2)})`
+          : 'Option Book Depth unavailable (live hours only)';
+        const gk = _gkMap.get(r.token) || null;
+        const ivVal = (gk && gk.iv != null) ? Number(gk.iv) : null;
+        const ivTxt = ivVal != null ? `${ivVal.toFixed(1)}%` : '—';
+        const delVal = (gk && gk.delta != null) ? Number(gk.delta) : null;
+        const delTxt = delVal != null ? `${delVal >= 0 ? '+' : ''}${delVal.toFixed(2)}` : '—';
+        const delClr = delVal == null ? '#64748b' : (delVal >= 0 ? '#38bdf8' : '#fb7185');
+        const gkTip = gk ? `${gk.refLabel} | Exp ${gk.expiry || '--'}${gk.openIv != null ? ` | Open Δ ${gk.openDelta} · IV ${gk.openIv}%` : ''}` : 'Greeks unavailable (missing spot/fut ref or expiry)';
+        return `
+          <tr class="vi-row" onclick="openPremiumMilestones('${r.symbol}', ${r.strike}, '${r.opt_type}', ${r.token}, ${r.open_prem}, ${r.ltp}, ${r.gain_pct})" style="cursor:pointer;border-bottom:1px solid rgba(255,255,255,0.05);" title="Click for 20% Milestone Timeline (${r.tradingsymbol || r.symbol})">
+            <td style="padding:6px 8px;color:#64748b;">${idx + 1}</td>
+            <td style="padding:6px 8px;font-weight:700;color:#f8fafc;">${r.symbol} <span style="font-size:9px;color:#64748b;">${r.expiry ? r.expiry.slice(5) : ''}</span></td>
+            <td style="padding:6px 8px;font-weight:700;"><span style="color:#f8fafc;">₹${Number(r.strike).toLocaleString('en-IN')}</span> <span style="color:${typeClr};font-size:10px;">${r.opt_type}</span></td>
+            <td style="padding:6px 8px;text-align:center;" title="${buTip}">${buBadge}</td>
+            <td style="padding:6px 8px;text-align:right;font-weight:800;color:#f8fafc;">₹${Number(r.ltp).toFixed(2)}</td>
+            <td style="padding:6px 8px;text-align:right;"><span style="color:#94a3b8;">₹${Number(r.open_prem).toFixed(2)}</span> · <span style="font-weight:700;color:${gClr};">${r.gain_pct >= 0 ? '+' : ''}${Number(r.gain_pct).toFixed(1)}%</span></td>
+            <td style="padding:6px 8px;text-align:right;white-space:nowrap;" title="${(() => {
+              const v = Number(r.prem_vol || 0);
+              const lots = Number(r.prem_vol_lots || 0);
+              const avgV = r.prem_avg_vol != null ? Number(r.prem_avg_vol) : null;
+              const prevV = r.prem_prev_vol != null ? Number(r.prem_prev_vol) : null;
+              const vPart = v > 0 ? `Prem Vol: ${v.toLocaleString('en-IN')} (${lots.toLocaleString('en-IN')} lots)` : 'Prem Vol unavailable';
+              const avgPart = avgV != null ? ` · 30D Avg: ${Math.round(avgV).toLocaleString('en-IN')}` : ' · Sync Option CPR for 30D Avg Vol';
+              const prevPart = prevV != null ? ` · Prev Day: ${prevV.toLocaleString('en-IN')}` : '';
+              return vPart + avgPart + prevPart;
+            })()}">${(() => {
+              const rv = r.prem_rvol != null ? Number(r.prem_rvol) : null;
+              const lots = Number(r.prem_vol_lots || 0);
+              const lotsStr = lots >= 1000 ? `${(lots / 1000).toFixed(1)}K` : (lots > 0 ? `${lots}` : '');
+              const lotsBadge = lotsStr ? ` <span style="font-size:9px;color:#64748b;">(${lotsStr}L)</span>` : '';
+              if (rv != null) {
+                const rvClr = rv >= 5 ? '#fbbf24' : (rv >= 2 ? '#34d399' : (rv >= 1 ? '#38bdf8' : '#94a3b8'));
+                return `<span style="font-weight:800;color:${rvClr};">${rv.toFixed(1)}x</span>${lotsBadge}`;
+              }
+              if (r.prem_rvol_is_new) {
+                return `<span style="font-weight:800;color:#38bdf8;font-size:10px;">NEW</span>${lotsBadge}`;
+              }
+              return lotsStr ? `<span style="color:#94a3b8;font-size:10px;">—</span>${lotsBadge}` : `<span style="color:#64748b;">—</span>`;
+            })()}</td>
+            <td style="padding:6px 8px;text-align:right;font-weight:700;color:${pSpClr};" title="${pSpTip}">${pSpTxt}</td>
+            <td style="padding:6px 8px;text-align:right;font-weight:700;color:${pDepClr};" title="${pDepTip}">${pDepTxt}</td>
+            <td style="padding:6px 8px;text-align:right;font-weight:700;color:${ivVal != null ? '#fbbf24' : '#64748b'};" title="${gkTip}">${ivTxt}</td>
+            <td style="padding:6px 8px;text-align:right;font-weight:700;color:${delClr};" title="${gkTip}">${delTxt}</td>
+            <td style="padding:6px 8px;text-align:center;" title="${cprRangeTip}"><span style="font-weight:700;color:#e2e8f0;">${pivStr}</span></td>
+            <td style="padding:6px 8px;text-align:center;"><span style="background:${gapBg};color:${gapClr};border:1px solid ${gapBrd};padding:1px 6px;border-radius:4px;font-weight:800;white-space:nowrap;">${gapTxt}</span></td>
+            <td style="padding:6px 8px;text-align:right;font-weight:700;color:${sBaseClr};" title="Spot Initial Base OI%">${sBaseTxt}</td>
+            <td style="padding:6px 8px;text-align:right;font-weight:800;color:${sCurrClr};cursor:pointer;" onclick="event.stopPropagation(); openOIMilestones('${r.symbol}', ${Number(sCurr || 0)}, 'nse')" title="Click for Spot OI% increment timeline${sNetStr}">${sCurrTxt}</td>
+            <td style="padding:6px 8px;text-align:right;font-weight:700;color:${sRateClr};" title="${sHistTip}">${sRateTxt}${sFreqSub}</td>
+            <td style="padding:6px 8px;text-align:right;font-weight:800;color:${oiPctClr};" title="Option Premium Day OI Δ% vs yesterday EOD baseline">${oiPctTxt}</td>
+            <td style="padding:6px 8px;text-align:center;font-weight:800;color:#fbbf24;">${Number(r.combo_score || 0).toFixed(1)}</td>
           </tr>
         `;
       }).join('');

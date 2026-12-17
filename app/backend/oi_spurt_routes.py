@@ -29,7 +29,7 @@ import queue
 import pytz
 
 from collections import defaultdict
-from session_utils import is_market_hours
+from session_utils import is_market_hours, now_ist, NSE_HOLIDAYS, IST
 from flask import Blueprint, jsonify, request
 from oi_scanner_routes import implied_vol, trading_time_to_expiry, RISK_FREE_RATE
 
@@ -42,6 +42,11 @@ _spurt_lock = threading.Lock()
 # EOD Spurt List Cache for off-market hours: {(date_str, min_pct): {"data": [...], "source": str, "fetched_at": iso_str}}
 _spurt_eod_cache = {}
 _spurt_eod_lock = threading.Lock()
+
+# Short-lived full-universe NSE spurt cache (12s TTL) to avoid duplicate NSE scrapes across background & API callers
+_spurt_raw_cache = {"ts": 0.0, "data": [], "source": "nse"}
+_spurt_raw_lock = threading.Lock()
+_SPURT_RAW_TTL_SEC = 12.0
 
 # Live / In-memory TTL Cache for /symbol/<symbol> detail: {sym: {"data": dict, "cached_at": float}}
 _oi_symbol_cache = {}
@@ -162,6 +167,11 @@ def fetch_oi_spurt(min_pct: float = 5.0):
     import logging
     log = logging.getLogger(__name__)
 
+    with _spurt_raw_lock:
+        if _spurt_raw_cache["data"] and (time.time() - _spurt_raw_cache["ts"]) < _SPURT_RAW_TTL_SEC:
+            cached_full = [dict(x) for x in _spurt_raw_cache["data"] if x["oi_change_pct"] >= min_pct]
+            return cached_full, _spurt_raw_cache["source"], None
+
     # ── Step 1: Try scraping NSE website using curl_cffi ───────────────────
     url = "https://www.nseindia.com/api/live-analysis-oi-spurts-underlyings"
     scrape_error = None
@@ -169,15 +179,13 @@ def fetch_oi_spurt(min_pct: float = 5.0):
         resp = nse_session().get(url, timeout=10)
         resp.raise_for_status()
         raw = resp.json().get("data", [])
-        
-        result = []
+
+        full_result = []
         for row in raw:
             try:
                 oi_chg = float(row.get("avgInOI", row.get("perChange", row.get("oiChange", 0))))
             except (TypeError, ValueError):
                 oi_chg = 0.0
-            if oi_chg < min_pct:
-                continue
 
             curr_oi = int(row.get("latestOI",  row.get("currentOI", row.get("openInterest", 0))))
             prev_oi = int(row.get("prevOI", 0))
@@ -189,7 +197,7 @@ def fetch_oi_spurt(min_pct: float = 5.0):
             except (TypeError, ValueError):
                 price_change = 0.0
 
-            result.append({
+            full_result.append({
                 "symbol":        row.get("symbol", ""),
                 "series":        row.get("series", "FUT"),
                 "ltp":           ltp,
@@ -200,7 +208,12 @@ def fetch_oi_spurt(min_pct: float = 5.0):
                 "price_change":  round(price_change, 2),
             })
 
-        result.sort(key=lambda x: x["oi_change_pct"], reverse=True)
+        full_result.sort(key=lambda x: x["oi_change_pct"], reverse=True)
+        with _spurt_raw_lock:
+            _spurt_raw_cache["ts"] = time.time()
+            _spurt_raw_cache["data"] = full_result
+            _spurt_raw_cache["source"] = "nse"
+        result = [dict(x) for x in full_result if x["oi_change_pct"] >= min_pct]
         log.info(f"[OISpurt] Successfully scraped NSE website ({len(result)} items)")
         return result, "nse", None
 
@@ -468,6 +481,7 @@ def _ensure_oi_tables(conn):
                 last_oi_pct REAL NOT NULL,
                 curr_oi_pct REAL NOT NULL,
                 delta_oi_pct REAL NOT NULL,
+                eod_oi_pct REAL DEFAULT NULL,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (date, symbol)
             );
@@ -495,6 +509,10 @@ def _ensure_oi_tables(conn):
                 updated_at REAL NOT NULL
             );
         """)
+        try:
+            conn.execute("ALTER TABLE oi_spurt_session_state ADD COLUMN eod_oi_pct REAL DEFAULT NULL")
+        except Exception:
+            pass
         conn.commit()
         _oi_tables_ready = True
 
@@ -653,26 +671,46 @@ def get_cached_baseline(date_str: str, tradingsymbol: str) -> int | None:
 _spurt_time_memory = {}  # {(date_str, symbol): (spurt_time_str, oi_change_pct)}
 _spurt_time_lock = threading.Lock()
 
-def sync_spurt_timestamps(spurt_list):
-    """Assigns persistent discovery/update timestamps to each stock in spurt_list.
-    Persists to SQLite (tradesignal_cache.db) and RAM.
-    Updates spurt_time ONLY when OI% changes; retains existing timestamp if unchanged.
+def _oi_session_date() -> str:
+    """Return active/most-recent NSE trading date in IST (never creates weekend/holiday dates)."""
+    n = now_ist()
+    target = n.date()
+    if n.hour < 9:
+        target = target - datetime.timedelta(days=1)
+    while target.weekday() >= 5 or target in NSE_HOLIDAYS:
+        target = target - datetime.timedelta(days=1)
+    return target.isoformat()
 
-    OI% Milestone Timeline is computed on-demand from Kite 1-min historical candles
-    in /api/oi/oi-timeline — milestone inserts are no longer written here.
+
+def sync_spurt_timestamps(spurt_list, source: str = "nse"):
+    """Assigns persistent discovery/update timestamps to each stock in spurt_list.
+
+    Baseline integrity guarantees:
+      1. base_oi_pct is write-once per (trading_date, symbol) and ONLY established during live
+         settled NSE session hours (09:15:30 - 15:30:00 IST on Mon-Fri trading days).
+      2. After market close (not is_market_hours()), base_oi_pct and nse_oi_spurt_timeline are NEVER
+         overwritten or seeded with EOD values. Any post-close EOD OI is stored separately in
+         oi_spurt_session_state.eod_oi_pct without altering base_oi_pct.
+      3. Temporary Kite-fallback snapshots (source == 'kite') never overwrite/seed an active
+         NSE session timeline or base_oi_pct.
     """
     if not spurt_list:
         return spurt_list
 
-    today_str = datetime.date.today().isoformat()
-    now_dt = datetime.datetime.now()
+    now_dt = now_ist()
+    session_date = _oi_session_date()
     now_time_str = now_dt.strftime("%I:%M:%S %p").lower()
     now_ts = time.time()
-    is_market_settled = now_dt.time() >= datetime.time(9, 15, 30)
+    in_mkt = is_market_hours()
+    is_market_settled = (
+        in_mkt
+        and now_dt.time() >= datetime.time(9, 15, 30)
+        and now_dt.time() < datetime.time(15, 30, 0)
+    )
 
     with _spurt_time_lock:
         # Purge stale dates from RAM memory
-        stale = [k for k in _spurt_time_memory.keys() if k[0] != today_str]
+        stale = [k for k in _spurt_time_memory.keys() if k[0] != session_date]
         for k in stale:
             del _spurt_time_memory[k]
 
@@ -681,45 +719,63 @@ def sync_spurt_timestamps(spurt_list):
             _ensure_oi_tables(conn)
 
             cursor = conn.cursor()
-            cursor.execute("SELECT symbol, spurt_time, oi_change_pct FROM oi_spurt_log WHERE date = ?", (today_str,))
+            cursor.execute("SELECT symbol, spurt_time, oi_change_pct FROM oi_spurt_log WHERE date = ?", (session_date,))
             db_rows = {r[0]: (r[1], r[2]) for r in cursor.fetchall()}
 
-            cursor.execute("SELECT symbol, base_oi_pct, last_oi_pct, curr_oi_pct, delta_oi_pct FROM oi_spurt_session_state WHERE date = ?", (today_str,))
-            state_rows = {r[0]: {"base": r[1], "last": r[2], "curr": r[3], "delta": r[4]} for r in cursor.fetchall()}
+            cursor.execute(
+                "SELECT symbol, base_oi_pct, last_oi_pct, curr_oi_pct, delta_oi_pct, eod_oi_pct "
+                "FROM oi_spurt_session_state WHERE date = ?",
+                (session_date,),
+            )
+            state_rows = {
+                r[0]: {"base": r[1], "last": r[2], "curr": r[3], "delta": r[4], "eod": r[5]}
+                for r in cursor.fetchall()
+            }
 
             db_updates = []
-            state_updates = []
+            state_inserts = []
+            state_live_updates = []
+            eod_updates = []
             timeline_inserts = []
+            skip_kite_pollution = (source == "kite" and len(state_rows) > 0)
 
             for item in spurt_list:
                 sym = item.get("symbol")
                 if not sym:
                     continue
-                pct = item.get("oi_change_pct", 0.0)
-                mem_key = (today_str, sym)
+                pct = float(item.get("oi_change_pct", 0.0) or 0.0)
+                mem_key = (session_date, sym)
 
-                # ── Timestamp tracking ──────────────────────────────────────────
-                if mem_key in _spurt_time_memory:
-                    existing_time, existing_pct = _spurt_time_memory[mem_key]
-                    if abs(pct - existing_pct) > 0.01:
-                        _spurt_time_memory[mem_key] = (now_time_str, pct)
-                        db_updates.append((today_str, sym, now_time_str, pct))
-                        item["spurt_time"] = now_time_str
+                # ── Timestamp tracking (only mutate during live session) ───────
+                if in_mkt and not skip_kite_pollution:
+                    if mem_key in _spurt_time_memory:
+                        existing_time, existing_pct = _spurt_time_memory[mem_key]
+                        if abs(pct - existing_pct) > 0.01:
+                            _spurt_time_memory[mem_key] = (now_time_str, pct)
+                            db_updates.append((session_date, sym, now_time_str, pct))
+                            item["spurt_time"] = now_time_str
+                        else:
+                            item["spurt_time"] = existing_time
+                    elif sym in db_rows:
+                        existing_time, existing_pct = db_rows[sym]
+                        if abs(pct - existing_pct) > 0.01:
+                            _spurt_time_memory[mem_key] = (now_time_str, pct)
+                            db_updates.append((session_date, sym, now_time_str, pct))
+                            item["spurt_time"] = now_time_str
+                        else:
+                            _spurt_time_memory[mem_key] = (existing_time, existing_pct)
+                            item["spurt_time"] = existing_time
                     else:
-                        item["spurt_time"] = existing_time
-                elif sym in db_rows:
-                    existing_time, existing_pct = db_rows[sym]
-                    if abs(pct - existing_pct) > 0.01:
                         _spurt_time_memory[mem_key] = (now_time_str, pct)
-                        db_updates.append((today_str, sym, now_time_str, pct))
+                        db_updates.append((session_date, sym, now_time_str, pct))
                         item["spurt_time"] = now_time_str
-                    else:
-                        _spurt_time_memory[mem_key] = (existing_time, existing_pct)
-                        item["spurt_time"] = existing_time
                 else:
-                    _spurt_time_memory[mem_key] = (now_time_str, pct)
-                    db_updates.append((today_str, sym, now_time_str, pct))
-                    item["spurt_time"] = now_time_str
+                    if mem_key in _spurt_time_memory:
+                        item["spurt_time"] = _spurt_time_memory[mem_key][0]
+                    elif sym in db_rows:
+                        item["spurt_time"] = db_rows[sym][0]
+                    else:
+                        item["spurt_time"] = "--"
 
                 # Retrieve cached option breakdown if available for this symbol
                 cached_opt = _option_totals_cache.get(sym, {}).get("data", {}) if "_option_totals_cache" in globals() else {}
@@ -727,33 +783,53 @@ def sync_spurt_timestamps(spurt_list):
                 pe_val_snap = float(cached_opt.get("pe_oi_pct", 0.0))
                 spot_ltp_snap = float(item.get("ltp") or cached_opt.get("fut_ltp") or 0.0)
 
-                # ── DB-backed Baseline & Delta tracking (only after 09:15:30 settle) ──
-                if is_market_settled:
+                base_val = None
+                eod_val = None
+                delta_val = 0.0
+
+                if is_market_settled and not skip_kite_pollution:
                     if sym in state_rows:
                         s_info = state_rows[sym]
                         base_val = s_info["base"]
                         last_val = s_info["last"]
-                        # If current refresh differs from last seen, compute new delta and record timeline snapshot
+                        eod_val = s_info["eod"]
                         if abs(pct - last_val) >= 0.05:
                             delta_val = round(pct - last_val, 2)
-                            state_updates.append((today_str, sym, base_val, pct, pct, delta_val))
-                            timeline_inserts.append((today_str, sym, now_time_str, now_ts, pct, delta_val, ce_val_snap, pe_val_snap, spot_ltp_snap))
-                            state_rows[sym] = {"base": base_val, "last": pct, "curr": pct, "delta": delta_val}
+                            state_live_updates.append((pct, pct, delta_val, session_date, sym))
+                            timeline_inserts.append((session_date, sym, now_time_str, now_ts, pct, delta_val, ce_val_snap, pe_val_snap, spot_ltp_snap))
+                            state_rows[sym] = {"base": base_val, "last": pct, "curr": pct, "delta": delta_val, "eod": eod_val}
                         else:
                             delta_val = s_info["delta"]
                     else:
-                        # First time seeing this symbol after market settle: baseline is established
+                        # First time seeing this symbol during live session: lock base_oi_pct once
                         base_val = pct
                         delta_val = 0.0
-                        state_updates.append((today_str, sym, base_val, pct, pct, delta_val))
-                        timeline_inserts.append((today_str, sym, now_time_str, now_ts, pct, delta_val, ce_val_snap, pe_val_snap, spot_ltp_snap))
-                        state_rows[sym] = {"base": base_val, "last": pct, "curr": pct, "delta": delta_val}
+                        state_inserts.append((session_date, sym, base_val, pct, pct, delta_val))
+                        timeline_inserts.append((session_date, sym, now_time_str, now_ts, pct, delta_val, ce_val_snap, pe_val_snap, spot_ltp_snap))
+                        state_rows[sym] = {"base": base_val, "last": pct, "curr": pct, "delta": delta_val, "eod": None}
+                elif sym in state_rows:
+                    # Out of hours / pre-settle / Kite blip: preserve immutable base_oi_pct!
+                    s_info = state_rows[sym]
+                    base_val = s_info["base"]
+                    delta_val = s_info["delta"]
+                    if not in_mkt and source == "nse":
+                        # Save after-hours EOD OI separately in eod_oi_pct without touching base_oi_pct
+                        eod_val = pct
+                        if s_info["eod"] is None or abs(pct - float(s_info["eod"])) >= 0.01:
+                            eod_updates.append((pct, session_date, sym))
+                            s_info["eod"] = pct
+                    else:
+                        eod_val = s_info["eod"]
                 else:
-                    base_val = pct
+                    # Cold-start / unrecorded symbol after hours: do NOT overwrite or fake base_oi_pct with EOD
+                    base_val = None
                     delta_val = 0.0
+                    if not in_mkt and source == "nse":
+                        eod_val = pct
 
                 item["base_oi_pct"] = base_val
                 item["curr_oi_pct"] = pct
+                item["eod_oi_pct"] = eod_val
                 item["delta_oi_pct"] = delta_val
 
             if db_updates:
@@ -761,17 +837,33 @@ def sync_spurt_timestamps(spurt_list):
                     "INSERT OR REPLACE INTO oi_spurt_log (date, symbol, spurt_time, oi_change_pct) VALUES (?, ?, ?, ?)",
                     db_updates
                 )
-            if state_updates:
+            if state_inserts:
                 cursor.executemany(
-                    "INSERT OR REPLACE INTO oi_spurt_session_state (date, symbol, base_oi_pct, last_oi_pct, curr_oi_pct, delta_oi_pct) VALUES (?, ?, ?, ?, ?, ?)",
-                    state_updates
+                    "INSERT INTO oi_spurt_session_state (date, symbol, base_oi_pct, last_oi_pct, curr_oi_pct, delta_oi_pct) "
+                    "VALUES (?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(date, symbol) DO UPDATE SET "
+                    "last_oi_pct = excluded.last_oi_pct, curr_oi_pct = excluded.curr_oi_pct, "
+                    "delta_oi_pct = excluded.delta_oi_pct, updated_at = CURRENT_TIMESTAMP",
+                    state_inserts,
+                )
+            if state_live_updates:
+                cursor.executemany(
+                    "UPDATE oi_spurt_session_state SET last_oi_pct = ?, curr_oi_pct = ?, delta_oi_pct = ?, "
+                    "updated_at = CURRENT_TIMESTAMP WHERE date = ? AND symbol = ?",
+                    state_live_updates,
+                )
+            if eod_updates:
+                cursor.executemany(
+                    "UPDATE oi_spurt_session_state SET eod_oi_pct = ?, updated_at = CURRENT_TIMESTAMP "
+                    "WHERE date = ? AND symbol = ?",
+                    eod_updates,
                 )
             if timeline_inserts:
                 cursor.executemany(
                     "INSERT INTO nse_oi_spurt_timeline (date, symbol, snapshot_time, snapshot_ts, curr_oi_pct, delta_pct, ce_oi_pct, pe_oi_pct, spot_ltp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     timeline_inserts
                 )
-            if db_updates or state_updates or timeline_inserts:
+            if db_updates or state_inserts or state_live_updates or eod_updates or timeline_inserts:
                 conn.commit()
             conn.close()
         except Exception as e:
@@ -1640,7 +1732,7 @@ def api_spurt():
     """GET /api/oi/spurt?min_pct=5  →  NSE OI spurt list."""
     min_pct = float(request.args.get("min_pct", 5.0))
     market_open = is_market_hours()
-    today_str = datetime.date.today().isoformat()
+    today_str = _oi_session_date()
     cache_key = (today_str, min_pct)
 
     # Off-hours caching logic
@@ -1667,7 +1759,7 @@ def api_spurt():
     if err:
         return jsonify({"error": err}), 502
 
-    spurt_list = sync_spurt_timestamps(spurt_list)
+    spurt_list = sync_spurt_timestamps(spurt_list, source=source)
     now_iso = datetime.datetime.now().isoformat()
     if not market_open:
         with _spurt_eod_lock:
@@ -2744,7 +2836,7 @@ def oi_timeline():
     if not symbol:
         return jsonify({"success": False, "error": "symbol is required"}), 400
     if not date_str:
-        date_str = datetime.date.today().isoformat()
+        date_str = _oi_session_date()
 
     try:
         target_date = datetime.date.fromisoformat(date_str)
@@ -2770,9 +2862,9 @@ def oi_timeline():
         conn = _open_oi_db(row_factory=sqlite3.Row)
         _ensure_oi_tables(conn)
 
-        # Read session state (baseline, latest total, delta)
+        # Read session state (baseline, latest total, delta, separate EOD)
         state_row = conn.execute("""
-            SELECT base_oi_pct, curr_oi_pct, delta_oi_pct
+            SELECT base_oi_pct, curr_oi_pct, delta_oi_pct, eod_oi_pct
             FROM oi_spurt_session_state
             WHERE date = ? AND symbol = ?
         """, (date_str, symbol)).fetchone()
@@ -2787,10 +2879,11 @@ def oi_timeline():
 
         conn.close()
 
-        MARKET_SETTLED_TS = datetime.datetime.combine(target_date, datetime.time(9, 15, 30)).timestamp()
-        market_rows = [r for r in tl_rows if float(r["snapshot_ts"]) >= MARKET_SETTLED_TS]
+        MARKET_SETTLED_TS = datetime.datetime.combine(target_date, datetime.time(9, 15, 30), tzinfo=IST).timestamp()
+        MARKET_CLOSE_TS = datetime.datetime.combine(target_date, datetime.time(15, 30, 59), tzinfo=IST).timestamp()
+        market_rows = [r for r in tl_rows if MARKET_SETTLED_TS <= float(r["snapshot_ts"]) <= MARKET_CLOSE_TS]
         has_pre_market_only_state = bool(market_rows and tl_rows and float(tl_rows[0]["snapshot_ts"]) < MARKET_SETTLED_TS)
-        effective_rows = market_rows if market_rows else tl_rows
+        effective_rows = market_rows if market_rows else [r for r in tl_rows if float(r["snapshot_ts"]) <= MARKET_CLOSE_TS] or tl_rows
 
         milestones = []
         last_emitted_int = 0
@@ -2823,10 +2916,14 @@ def oi_timeline():
             last_emitted_int = m_int
             prev_milestone_oi = oi_pct
 
-        if has_pre_market_only_state:
+        if state_row and state_row["base_oi_pct"] is not None:
+            base_pct = float(state_row["base_oi_pct"])
+        elif market_rows:
             base_pct = float(market_rows[0]["curr_oi_pct"])
         else:
-            base_pct = float(state_row["base_oi_pct"]) if state_row else (float(effective_rows[0]["curr_oi_pct"]) if effective_rows else 0.0)
+            base_pct = float(effective_rows[0]["curr_oi_pct"]) if effective_rows else 0.0
+        base_captured_at = effective_rows[0]["snapshot_time"] if effective_rows else None
+        eod_pct = float(state_row["eod_oi_pct"]) if (state_row and state_row["eod_oi_pct"] is not None) else None
         curr_pct = float(state_row["curr_oi_pct"]) if state_row else (milestones[-1]["oi_pct"] if milestones else 0.0)
 
         # If no timeline rows recorded yet today, use latest from memory
@@ -2852,6 +2949,8 @@ def oi_timeline():
             "symbol": symbol,
             "date": date_str,
             "baseline_pct": round(base_pct, 2),
+            "base_captured_at": base_captured_at,
+            "eod_oi_pct": round(eod_pct, 2) if eod_pct is not None else None,
             "current_pct": round(curr_pct, 2),
             "milestones": milestones,
             "snapshot_count": len(milestones),
@@ -2869,3 +2968,51 @@ def oi_timeline():
     except Exception as nse_err:
         log.error(f"[OITimeline-NSE] Error for {symbol}: {nse_err}", exc_info=True)
         return jsonify({"success": False, "error": str(nse_err)}), 500
+
+
+# ── Automatic 09:15 AM OI Baseline & Timeline Background Poller ──────────────
+_spurt_tracker_started = False
+_spurt_tracker_lock = threading.Lock()
+_eod_captured_date = None
+
+
+def start_oi_spurt_tracker():
+    """Start headless background OI spurt capture so 09:15:30 AM base_oi_pct
+    and post-15:30 eod_oi_pct are recorded even if no browser tab is open."""
+    global _spurt_tracker_started
+    with _spurt_tracker_lock:
+        if _spurt_tracker_started:
+            return
+        _spurt_tracker_started = True
+
+    def _loop():
+        global _eod_captured_date
+        import logging
+        log = logging.getLogger(__name__)
+        log.info("[OISpurtTracker] Started background 09:15 baseline & timeline poller")
+        while True:
+            try:
+                now_dt = now_ist()
+                in_mkt = is_market_hours()
+                s_date = _oi_session_date()
+                if in_mkt and now_dt.time() >= datetime.time(9, 15, 30):
+                    sp_list, src, err = fetch_oi_spurt(min_pct=-500.0)
+                    if not err and sp_list:
+                        sync_spurt_timestamps(sp_list, source=src)
+                    time.sleep(45)
+                elif not in_mkt and now_dt.weekday() < 5 and now_dt.date() not in NSE_HOLIDAYS and now_dt.time() >= datetime.time(15, 31, 0):
+                    # After close, capture separate EOD OI once per trading date without touching base_oi_pct
+                    if _eod_captured_date != s_date:
+                        sp_list, src, err = fetch_oi_spurt(min_pct=-500.0)
+                        if not err and sp_list and src == "nse":
+                            sync_spurt_timestamps(sp_list, source=src)
+                            _eod_captured_date = s_date
+                    time.sleep(120)
+                else:
+                    time.sleep(20)
+            except Exception as exc:
+                log.debug(f"[OISpurtTracker] Loop note: {exc}")
+                time.sleep(30)
+
+    t = threading.Thread(target=_loop, daemon=True, name="OISpurtBaselineTracker")
+    t.start()
